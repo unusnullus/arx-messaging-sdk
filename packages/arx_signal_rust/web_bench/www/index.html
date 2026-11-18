@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>arx_signal_rust web bench</title>
+<pre id="out">running…</pre>
+<script type="module">
+import init, { run_bench } from './arx_signal_web_bench.js';
+const t0 = performance.now();
+await init();
+const load = performance.now() - t0;
+const r = JSON.parse(run_bench(9));
+r.wasm_init_ms = +load.toFixed(1);
+r.user_agent = navigator.userAgent;
+window.benchResult = r;
+document.getElementById('out').textContent = JSON.stringify(r, null, 2);
+</script>

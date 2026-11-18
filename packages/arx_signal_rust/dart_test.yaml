@@ -1,0 +1,7 @@
+tags:
+  # Writes cross-runtime transcripts; only tool/generate_cross_runtime.sh runs it.
+  generate:
+    skip: "run by tool/generate_cross_runtime.sh"
+  # Timings; run with --run-skipped -t bench.
+  bench:
+    skip: "timings only: --run-skipped -t bench"

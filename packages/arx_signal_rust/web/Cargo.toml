@@ -1,0 +1,28 @@
+[package]
+name = "arx_signal_web"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "AM-1809 — arx_signal_rust for the browser: a thin wasm-bindgen layer over the same snapshot -> changes API (no flutter_rust_bridge, no threads, no COOP/COEP)."
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arx_signal_rust = { path = "../rust", default-features = false }
+wasm-bindgen = "=0.2.100"
+js-sys = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+serde-wasm-bindgen = "0.6"
+
+[patch.crates-io]
+curve25519-dalek = { git = "https://github.com/signalapp/curve25519-dalek", tag = "signal-curve25519-4.1.3" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+strip = "symbols"

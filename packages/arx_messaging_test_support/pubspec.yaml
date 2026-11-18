@@ -1,0 +1,11 @@
+name: arx_messaging_test_support
+description: Shared contract fixtures for SDK and host integration tests; never an application runtime dependency.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.11.4
+dependencies:
+  comm_pipe:
+    path: ../comm_pipe
+  test: ^1.24.0

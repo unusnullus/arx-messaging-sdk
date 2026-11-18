@@ -1,0 +1,269 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:comm_pipe/comm_pipe.dart';
+import 'package:test/test.dart';
+
+import '../../fixtures/test_event_types.dart';
+import '../../helpers.dart';
+
+/// A loopback Pusher server that counts sockets and subscriptions.
+class _Server {
+  HttpServer? _server;
+  int port = 0;
+  int connections = 0;
+  final Map<WebSocket, int> subscriptions = <WebSocket, int>{};
+  void Function()? onUpgrade;
+
+  int get live => subscriptions.length;
+  int get liveSubscriptions => subscriptions.values.fold(0, (int all, int one) => all + one);
+
+  Future<void> up() async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    port = _server!.port;
+    _server!.listen(_handle);
+  }
+
+  Future<void> _handle(HttpRequest request) async {
+    if (request.uri.path.startsWith('/app/') && WebSocketTransformer.isUpgradeRequest(request)) {
+      connections++;
+      onUpgrade?.call();
+      final WebSocket socket = await WebSocketTransformer.upgrade(request);
+      subscriptions[socket] = 0;
+      socket.add(
+        jsonEncode(<String, dynamic>{
+          'event': 'pusher:connection_established',
+          'data': jsonEncode(<String, dynamic>{'socket_id': '1.$connections', 'activity_timeout': 120}),
+        }),
+      );
+      socket.listen(
+        (dynamic raw) {
+          final Map<String, dynamic> frame = jsonDecode(raw as String) as Map<String, dynamic>;
+          if (frame['event'] != 'pusher:subscribe') return;
+          subscriptions[socket] = (subscriptions[socket] ?? 0) + 1;
+          final Map<String, dynamic> data = (frame['data'] as Map<dynamic, dynamic>).cast<String, dynamic>();
+          socket.add(
+            jsonEncode(<String, dynamic>{'event': 'pusher_internal:subscription_succeeded', 'channel': data['channel'], 'data': '{}'}),
+          );
+        },
+        onError: (_) => subscriptions.remove(socket),
+        onDone: () => subscriptions.remove(socket),
+      );
+      return;
+    }
+    if (request.method == 'POST') {
+      await utf8.decoder.bind(request).join();
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(<String, String>{'auth': 'k:s'}));
+      await request.response.close();
+      return;
+    }
+    request.response.statusCode = HttpStatus.notFound;
+    await request.response.close();
+  }
+
+  void send(String id) {
+    for (final WebSocket socket in subscriptions.keys) {
+      socket.add(
+        jsonEncode(<String, dynamic>{
+          'event': 'direct_message',
+          'channel': 'private-t',
+          'data': jsonEncode(<String, dynamic>{'uuid': id, 'registration_id': 's1', 'timestamp': 123}),
+        }),
+      );
+    }
+  }
+
+  /// The sockets die, the way a lost network kills them.
+  void dropSockets() {
+    for (final WebSocket socket in subscriptions.keys.toList()) {
+      unawaited(socket.close().catchError((Object _) {}));
+    }
+  }
+
+  Future<void> close() async {
+    dropSockets();
+    await _server?.close(force: true);
+    _server = null;
+  }
+}
+
+Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+
+Future<void> _until(bool Function() done, {int ms = 15000}) async {
+  for (int waited = 0; waited < ms && !done(); waited += 5) {
+    await _wait(5);
+  }
+  expect(done(), isTrue);
+}
+
+/// `dart_pusher_channels` does not cancel a reconnect it started when it is
+/// told to disconnect: about a second after a dropped socket, a stopped client
+/// still opens a new one. These run the real client and the real pipe against
+/// a real socket, because the defect lives in how that client orders its work.
+void main() {
+  // The client's delay before its own reconnect, plus room to act on it.
+  const int pastStaleReconnect = 1800;
+  late _Server server;
+  late CommPipe pipe;
+  late PusherProtocolInboundTransport transport;
+  late List<CommPipeConnectionState> states;
+  late List<String> frames;
+  late StreamSubscription<CommPipeConnectionState> watching;
+
+  setUp(() async {
+    server = _Server();
+    await server.up();
+    frames = <String>[];
+    states = <CommPipeConnectionState>[];
+    transport = PusherProtocolInboundTransport.fromPusherChannels(
+      runtimeConfig: PusherChannelsRuntimeConfig(
+        scheme: 'ws',
+        host: '127.0.0.1',
+        port: server.port,
+        key: 'k',
+        channelName: 'private-t',
+        authEndpoint: Uri.parse('http://127.0.0.1:${server.port}/auth'),
+        authBearerTokenProvider: () => 't',
+        healthLogInterval: Duration.zero,
+      ),
+      config: PusherInboundTransportConfig(registry: kTestEventTypeRegistry),
+    );
+    transport.events.listen((RawInboundEvent event) => frames.add(event.id));
+    pipe = CommPipe(
+      config: const CommPipeConfig(batchIntervalMs: 50, processInterval: Duration(milliseconds: 100)),
+      store: InMemoryEventStore(),
+      transports: TransportBundle(inbound: transport, outbound: MockOutboundTransport()),
+      registry: kTestEventTypeRegistry,
+    );
+    watching = pipe.onConnectionState().listen(states.add);
+    await pipe.start();
+    await pipe.waitForConnection();
+  });
+
+  tearDown(() async {
+    await watching.cancel();
+    pipe.stop();
+    await server.close();
+  });
+
+  /// Exactly one live socket, subscribed once, delivering a frame once.
+  Future<void> expectOneLiveSocket(String frame) async {
+    await _until(() => pipe.connectionState == CommPipeConnectionState.connected && server.live == 1 && server.liveSubscriptions == 1);
+    await _wait(pastStaleReconnect);
+    expect(pipe.connectionState, CommPipeConnectionState.connected);
+    expect(server.live, 1, reason: 'one socket');
+    expect(server.liveSubscriptions, 1, reason: 'one subscription');
+    server.send(frame);
+    await _until(() => frames.contains(frame));
+    await _wait(100);
+    expect(frames.where((String id) => id == frame), hasLength(1), reason: 'one delivery');
+  }
+
+  /// The socket drops, and the pipe stops while the client's reconnect waits.
+  Future<void> stopDuringStaleReconnect({bool networkGone = false}) async {
+    server.dropSockets();
+    if (networkGone) await server.close();
+    await _wait(100);
+    pipe.stop();
+    expect(pipe.connectionState, CommPipeConnectionState.disconnected);
+    await _wait(0); // The stop's own event.
+    states.clear();
+  }
+
+  test('a stale reconnect that fails leaves the stopped pipe disconnected, and start() recovers it', () async {
+    await stopDuringStaleReconnect(networkGone: true);
+    await _wait(pastStaleReconnect);
+    expect(states, isEmpty, reason: 'it used to read connecting, for good');
+    expect(pipe.connectionState, CommPipeConnectionState.disconnected);
+
+    await server.up();
+    await pipe.start();
+    await expectOneLiveSocket('after-failed');
+  });
+
+  test('a stale reconnect that succeeds after stop() does not bring the client back', () async {
+    await stopDuringStaleReconnect();
+    await _until(() => server.connections == 2);
+    await _until(() => server.live == 0);
+    await _wait(pastStaleReconnect);
+    expect(states, isEmpty, reason: 'it used to read connected, with its inbound side off');
+    expect(pipe.connectionState, CommPipeConnectionState.disconnected);
+    expect(server.live, 0);
+    expect(server.connections, 2, reason: 'nothing reconnects after it');
+
+    await pipe.start();
+    await expectOneLiveSocket('after-succeeded');
+  });
+
+  test('start() as the stale socket reaches the server ends with one live socket', () async {
+    await stopDuringStaleReconnect();
+    server.onUpgrade = () {
+      server.onUpgrade = null;
+      unawaited(pipe.start());
+    };
+    await _until(() => server.connections >= 2);
+    await expectOneLiveSocket('at-upgrade');
+  });
+
+  for (final int delay in <int>[0, 2, 5, 10, 25, 50]) {
+    test('start() ${delay}ms after the stale socket was opened ends with one live socket', () async {
+      await stopDuringStaleReconnect();
+      await _until(() => server.connections == 2);
+      if (delay > 0) await _wait(delay);
+      await pipe.start();
+      await expectOneLiveSocket('after-$delay');
+    });
+  }
+
+  test('start() before the stale reconnect fires cancels it', () async {
+    await stopDuringStaleReconnect();
+    await pipe.start();
+    await expectOneLiveSocket('before-stale');
+    expect(server.connections, 2, reason: 'the first socket and the new one, no third');
+  });
+
+  test('stop() during a forced reconnect stays stopped', () async {
+    // Its connect leg is bounded by a 20 s timeout; nothing here waits for that.
+    unawaited(pipe.forceRealtimeReconnect(reason: 'test'));
+    await _wait(0);
+    pipe.stop();
+    await _wait(0); // The stop's own event.
+    states.clear();
+    await _wait(pastStaleReconnect);
+    expect(states, isEmpty);
+    expect(pipe.connectionState, CommPipeConnectionState.disconnected);
+    expect(server.live, 0);
+  });
+
+  test('stop() in the same turn as a forced reconnect request stays stopped', () async {
+    unawaited(pipe.forceRealtimeReconnect(reason: 'test'));
+    pipe.stop();
+    await _wait(0); // The stop's own event.
+    states.clear();
+    await _wait(pastStaleReconnect);
+    expect(states, isEmpty);
+    expect(pipe.connectionState, CommPipeConnectionState.disconnected);
+    expect(server.live, 0);
+  });
+
+  test('a dropped socket with no stop still reconnects by itself, without a state change to read', () async {
+    server.dropSockets();
+    await _until(() => server.connections == 2);
+    await expectOneLiveSocket('self-healed');
+  });
+
+  test('repeated stop and start never stack sockets, subscriptions or frames', () async {
+    for (int i = 0; i < 4; i++) {
+      server.dropSockets();
+      await _wait(100 + 300 * i);
+      pipe.stop();
+      await _wait(50);
+      await pipe.start();
+    }
+    await expectOneLiveSocket('after-cycles');
+  });
+}

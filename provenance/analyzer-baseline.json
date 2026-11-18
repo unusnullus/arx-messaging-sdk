@@ -1,0 +1,17 @@
+[
+  "INFO|LINT|PREFER_CONST_CONSTRUCTORS|packages/comm_pipe/test/comm_pipe_extended_test.dart|215|24|106|Use 'const' with the constructor to improve performance.",
+  "INFO|LINT|ANNOTATE_OVERRIDES|packages/signal_crypto/lib/src/store_impl/sqlite_pre_key_store.dart|51|16|15|The member 'getLastPreKeyId' overrides an inherited member but isn't annotated with '@override'.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart|19|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart|34|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart|51|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart|73|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart|85|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart|129|5|5|Missing type annotation.",
+  "INFO|LINT|PREFER_CONST_CONSTRUCTORS|packages/signal_crypto/test/store_impl/buffering_protocol_store_test.dart|25|45|32|Use 'const' with the constructor to improve performance.",
+  "INFO|LINT|PREFER_CONST_CONSTRUCTORS|packages/signal_crypto/test/store_impl/buffering_protocol_store_test.dart|34|45|32|Use 'const' with the constructor to improve performance.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/store_impl/sqlite_kyber_and_raw_session_test.dart|47|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/store_impl/sqlite_kyber_and_raw_session_test.dart|87|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/store_impl/sqlite_kyber_and_raw_session_test.dart|88|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/store_impl/sqlite_kyber_and_raw_session_test.dart|120|5|5|Missing type annotation.",
+  "INFO|LINT|ALWAYS_SPECIFY_TYPES|packages/signal_crypto/test/store_impl/sqlite_kyber_and_raw_session_test.dart|121|5|5|Missing type annotation."
+]

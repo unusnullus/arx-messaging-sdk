@@ -1,0 +1,25 @@
+[package]
+name = "arx_signal_web_bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "AM-1809 Phase 0 spike 2: arx_signal_rust in the browser (size and speed), bridge-independent."
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+arx_signal_rust = { path = "../rust" }
+wasm-bindgen = "=0.2.100"
+js-sys = "0.3"
+
+[patch.crates-io]
+curve25519-dalek = { git = "https://github.com/signalapp/curve25519-dalek", tag = "signal-curve25519-4.1.3" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+strip = "symbols"

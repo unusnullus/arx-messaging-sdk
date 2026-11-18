@@ -1,0 +1,160 @@
+import 'package:comm_pipe/comm_pipe.dart' show EventType, FetchDrainObserver, OutboundPipe, QuarantinedInboundEvent;
+
+import '../logging/secure_messenger_log_config.dart';
+
+/// Configuration for [SecureMessenger] construction.
+///
+/// Per-component logging is configured through [logConfig].
+/// Default is fully silent (all component slots `null`).
+class SecureMessengerConfig {
+  final int batchIntervalMs;
+
+  /// Maximum events per outbound batch.
+  ///
+  /// Forwarded into `CommPipeConfig.batchMaxSize` and ultimately into
+  /// `BatchConfig.maxBatchSize`. PRD-CP-42 hard-caps this at
+  /// `kBatchApiMaxEvents` (150) inside `comm_pipe`; values above 150
+  /// throw `ArgumentError` from `BatchConfig.checked` at construction.
+  final int batchMaxSize;
+  final Duration connectionTimeout;
+
+  /// Per-component logging configuration.
+  ///
+  /// Use [SecureMessengerLogConfig.uniform] for a single callback everywhere,
+  /// [SecureMessengerLogConfig.allCrypto] for crypto-only, or set individual
+  /// component slots for fine-grained control.
+  final SecureMessengerLogConfig logConfig;
+
+  /// PRD-CP-43 — enable the comm_pipe self-heartbeat liveness probe.
+  /// Forwarded verbatim into `CommPipeConfig`. Defaults to `false`.
+  final bool heartbeatEnabled;
+
+  /// PRD-CP-43 — heartbeat idle interval `T` (default 10 s).
+  final Duration heartbeatInterval;
+
+  /// PRD-CP-43 — reconnect threshold as a multiple of [heartbeatInterval]
+  /// (default 1.5).
+  final double heartbeatReconnectMultiplier;
+
+  /// PRD-CP-43 — resolves this device's own address (registration id).
+  /// Required when [heartbeatEnabled] is `true`; `null` disables the probe.
+  final String Function()? heartbeatSelfAddrProvider;
+
+  /// PRD-253 — connectivity predicate gating the heartbeat's grace-expiry
+  /// force-reconnect, so an offline device does not wake the radio every window.
+  final bool Function()? heartbeatIsNetworkAvailable;
+
+  /// PRD-235 IT-2b — when this returns true, the inbound pipe ACKs a `needsAck`
+  /// event only after its ciphertext decrypts (undecryptable events are left
+  /// un-ACKed for the server to redeliver). Re-evaluated per event; `null` →
+  /// the pipe default (ACK-before-decode). Cross-version-visible → flag-gated.
+  final bool Function()? ackAfterDecode;
+
+  /// AM-3011 — how long a SUBMITTED outbound row is kept before the TTL sweep
+  /// deletes it. `Duration.zero` or any negative value DISABLES the sweep.
+  ///
+  /// Read ONCE, when the session's pipe is built — unlike [ackAfterDecode],
+  /// which is a predicate re-evaluated per event. Forwarded verbatim into
+  /// `CommPipeConfig.submittedRetention`.
+  ///
+  /// THERE IS NO REMOTE FLAG BEHIND THIS. An earlier revision of this comment
+  /// promised "a rollback without a store release"; that was never true, and
+  /// saying it hid an unwired composition site through three reviews. Turning
+  /// the sweep off today means editing the value at a composition site and
+  /// shipping. Making it genuinely remote needs a feature gate, a field on the
+  /// remote-control config and a backend flag — none of which exist, and none
+  /// of which AM-3011 asked for. Say so plainly rather than implying otherwise.
+  final Duration submittedRetention;
+
+  /// PRD-235 IT-8 — notified when an inbound event is quarantined for an
+  /// undecryptable ciphertext, so the host can insert a "couldn't decrypt"
+  /// placeholder. Forwarded verbatim into `CommPipeConfig.onQuarantined`.
+  final void Function(QuarantinedInboundEvent)? onQuarantined;
+
+  /// AM-3269 — notified once per catch-up drain, with the drain's outcome
+  /// and the pipe's trigger label, so a host can count the drains that did
+  /// NOT complete (a 5xx, a timeout or a thrown request used to look exactly
+  /// like an empty server queue). Forwarded verbatim into
+  /// `CommPipeConfig.onFetchDrain`.
+  final FetchDrainObserver? onFetchDrain;
+
+  /// PRD-235B Phase C — commit-ledger gate. When it returns true for an event
+  /// type, that dispatched event's inbound row is kept until the host confirms a
+  /// durable commit via [SecureMessenger.confirmInboundCommitted], closing the
+  /// dispatch→commit crash-loss window. Forwarded verbatim into
+  /// `CommPipeConfig.awaitInboundCommit`; `null` keeps every event on the legacy
+  /// grace path (the feature ships dark until the host supplies a predicate).
+  final bool Function(EventType)? awaitInboundCommit;
+
+  /// AM-2066 — forwarded to `CommPipeConfig.isDurableContent`: set membership
+  /// only, independent of any feature flag. Lets the pipe tell "not durable
+  /// content" apart from "durable content, ledger currently off".
+  final bool Function(EventType)? isDurableContent;
+
+  /// PRD-261 IT-1 — host-provided ATOMIC committed discriminator (keyed by wire
+  /// eventId, written atomically with the durable content commit). Forwarded
+  /// verbatim into `CommPipeConfig.wasContentCommitted`; the pipe consults it
+  /// before promoting a group `duplicate` to a hole (which deletes the sender's
+  /// key). `null` (default) → the promotion never fires (no risk of deleting a
+  /// healthy chain in a crash window); the host wires it only once it can write
+  /// the marker atomically with the content insert.
+  final Future<bool> Function(String eventId)? wasContentCommitted;
+
+  /// AM-1261 — one-time repair of a server one-time-pre-key pool corrupted by
+  /// the pre-fix replenish race. On the first start where [shouldResyncPreKeys]
+  /// returns true, the device forces one full replenish so the server (which
+  /// REPLACEs its pool with exactly what is sent) overwrites the bad material
+  /// with a fresh full batch; [onPreKeyResyncComplete] then persists the
+  /// done-flag so it runs exactly once. Both null → resync disabled (default).
+  final Future<bool> Function()? shouldResyncPreKeys;
+  final Future<void> Function()? onPreKeyResyncComplete;
+
+  /// AM-1809 — SQLCipher passphrase for the databases the DI opens itself
+  /// (`eventStoreDbPath` → `comm_pipe_events.db`, `protocolStoreDbPath` →
+  /// `signal_keys.db`). Ignored for a store the host passes in, as with
+  /// `SecureMessengerFactory.create`: open those with
+  /// `EventStoreSqlite.open(encryptionKey:)` and
+  /// `SignalKeyDatabase.open(encryptionKey:)`. `null`
+  /// (default, arx) keeps both databases unencrypted. When set, the host must
+  /// link SQLCipher (`sqlcipher_flutter_libs`); the open fails otherwise, and
+  /// also when the key does not open an existing file.
+  final String? databaseEncryptionKey;
+
+  /// AM-1809 — temporary non-gzip decoder fallback, forwarded to
+  /// `SignalCodec.acceptUncompressedPayloads`. xmessenger-android sets it for
+  /// its first comm_pipe release so mailbox messages from old (non-gzip)
+  /// clients still decode. Default `false`; remove one release later.
+  final bool acceptUncompressedPayloads;
+
+  /// AM-1809 — rollout switch for post-quantum keys, read on every use so a
+  /// remote flag takes effect without a restart. While it returns false
+  /// (also the default, `null`) the messenger generates and uploads no Kyber
+  /// prekey and starts every session as X3DH; sessions a peer starts with
+  /// PQXDH against keys already uploaded keep working. The backend must
+  /// accept the Kyber fields (`api-v3-kyber-prekeys.md`) before this is on.
+  final bool Function()? postQuantumEnabled;
+
+  const SecureMessengerConfig({
+    this.batchIntervalMs = 500,
+    this.batchMaxSize = 100,
+    this.connectionTimeout = const Duration(seconds: 10),
+    this.logConfig = const SecureMessengerLogConfig(),
+    this.heartbeatEnabled = false,
+    this.heartbeatInterval = const Duration(seconds: 10),
+    this.heartbeatReconnectMultiplier = 1.5,
+    this.heartbeatSelfAddrProvider,
+    this.heartbeatIsNetworkAvailable,
+    this.ackAfterDecode,
+    this.submittedRetention = OutboundPipe.kDefaultSubmittedRetention,
+    this.onQuarantined,
+    this.onFetchDrain,
+    this.awaitInboundCommit,
+    this.isDurableContent,
+    this.wasContentCommitted,
+    this.shouldResyncPreKeys,
+    this.onPreKeyResyncComplete,
+    this.databaseEncryptionKey,
+    this.acceptUncompressedPayloads = false,
+    this.postQuantumEnabled,
+  });
+}

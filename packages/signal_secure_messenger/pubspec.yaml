@@ -1,0 +1,26 @@
+name: signal_secure_messenger
+description: >
+  Unified secure messaging facade for ARX Messenger.
+  Composes CommPipe transport with Signal Protocol E2E encryption.
+  Application code depends only on this package.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  comm_pipe:
+    path: ../comm_pipe
+  get_it: ^8.0.0
+  pipe_log:
+    path: ../pipe_log
+  signal_crypto:
+    path: ../signal_crypto
+
+dev_dependencies:
+  crypto: any
+  sqlite3: ^2.9.3
+  test: ^1.24.0
+  lints: any

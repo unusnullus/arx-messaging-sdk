@@ -1,0 +1,43 @@
+[
+  {
+    "type": "direct_message",
+    "payload": {
+      "message": "sample direct message"
+    }
+  },
+  {
+    "type": "location_message",
+    "payload": {
+      "lat": 50.45,
+      "lng": 30.523,
+      "label": "sample location"
+    }
+  },
+  {
+    "type": "file_metadata",
+    "payload": {
+      "fileName": "sample.txt",
+      "sizeBytes": 128
+    }
+  },
+  {
+    "type": "chat_settings",
+    "payload": {
+      "muted": false
+    }
+  },
+  {
+    "type": "chat_event",
+    "payload": {
+      "event": "chat_created",
+      "chatId": "sample-chat-id"
+    }
+  },
+  {
+    "type": "chat_typing",
+    "payload": {
+      "isTyping": true,
+      "chatId": "sample-chat-id"
+    }
+  }
+]

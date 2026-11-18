@@ -1,0 +1,25 @@
+# Extraction provenance
+
+Source: `unusnullus/arx-messnenger`, commit
+`120be8e734dae17f81cf31f26d1416ff6a77775e` (merged AM-4189 baseline).
+All five package trees and the application lock match the frozen
+`a926b7f7e21d96f9e1c469ad0b557823b4bddd28` baseline.
+
+`provenance/source-manifest.json` lists every exported source file, original and
+candidate SHA-256, and any deliberate adaptation. It also lists excluded internal
+planning documents. No private Git history is copied. This is a source manifest,
+not proof that an installed application equals a public build.
+
+Production `lib/`, native Rust and WASM source, generated bindings, fixtures and
+existing tests are retained unchanged. Packaging changes are confined to workspace
+resolution, standalone tooling/documentation and developer CLI defaults. Those
+defaults use loopback endpoints and empty credentials rather than private backend
+configuration. They are not the runtime configuration ARX injects.
+
+The root lock retains the 88 hosted packages reachable by runtime, build hooks
+and default package tests. Applicable application overrides are retained; unrelated
+Flutter/application dependencies are excluded. Dependency role labels may change
+in pubspec.lock, but version, source, content hash and package set are checked.
+
+There is no new first-party license declaration. Attribution and third-party
+notices remain subject to the exact-snapshot review in AM-4193.

@@ -1,0 +1,11 @@
+name: pipe_log
+description: Shared log level and callback type for ARX communication packages.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.9.0
+
+dev_dependencies:
+  test: any

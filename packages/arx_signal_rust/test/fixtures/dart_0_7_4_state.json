@@ -1,0 +1,189 @@
+{
+  "source": "libsignal_protocol_dart 0.7.4",
+  "note": "records = CypherKey.key blobs; in_flight not yet decrypted by the recipient",
+  "devices": {
+    "alice": {
+      "registration_id": 11643,
+      "identity_key_pair": "CiEFBJXAer1lXFBWnmrHWO/Czh7J6Dac3Qw2UfCjca0WwRkSILj0WRJyMIX6rGRhycq2Ldt8yRAbNSZKaZbyg3dnaj1s",
+      "public_key": "BQSVwHq9ZVxQVp5qx1jvws4eyeg2nN0MNlHwo3GtFsEZ",
+      "sessions": [
+        {
+          "name": "bob",
+          "device_id": 1,
+          "record": "CqwECAMSIQUElcB6vWVcUFaeasdY78LOHsnoNpzdDDZR8KNxrRbBGRohBf+KjWizi+U20992CA5gfkVe+RxP+B20AhhUVbDWXhAGIiD5jwSvcDrAw+61N6xiHv05ZyWIDP/RMk8Nzo6pOMpsLygAMmsKIQVznL5RrKYfChJOIVyEIWo8KBGRxYao3vwl+pldcy9WQhIgsEXJcUPeC0fr7rdScnFSl2SzUuMDuOGucsdFJDNd40IaJAgEEiCy37jT/r4ZtLzOwrcAB+cHPCQnkCWcy3Wxfe15UiyfFzpHCiEFxXMOLh7aJnPVyBmU3TIk15pDdYgivzxiEnMXKi7cbhYaIhIgm35HPAXmummWkeiF1C7b45Swe/LYGT7JyFDVV5i6NNw6SQohBUzupc+ivnEVvuMzcUg/5rNq/ryBfyAyhk+PtwMcC0EDGiQIARIgPClLk3A0C4BhTLTaW2j3L3q20J0d1rLAz8hKc7W2IBg6SQohBSTKz4dKpKLm9p1BSAuHgijz0xsffeVtjUJD5awG37ZlGiQIARIgq7wnlUKXOSial0VpIngWfnZhUoI5QVbG9g4Z51SsDcU6SQohBaz2t9BslUnRZaYmhmtaEYmlBnOA1nV9Qb30hSkFZVUnGiQIARIg2kZveMqbxa5hav1A7xrje2BXqu+A9Qmuqvjv9sF1wXlQi3tY+1pqIQXrzUWvS6GVsuy5U04vO9GlzKvfVZhjFDY+18TJqNlbYg=="
+        }
+      ],
+      "identities": [
+        {
+          "name": "bob",
+          "device_id": 1,
+          "record": "Bf+KjWizi+U20992CA5gfkVe+RxP+B20AhhUVbDWXhAG"
+        }
+      ],
+      "pre_keys": [
+        {
+          "id": 1,
+          "record": "CAESIQXoyIzTKIiy0kBaVJdyut1/E6f5MCDFTtLR1hLNsSjXbRog0Hl+eF5zajzuLmHfxD5Typu/id8Qn+0oH1qIZxhVg3k="
+        },
+        {
+          "id": 2,
+          "record": "CAISIQWfdJYGZX6AXU6v3vR0JPsjgTKweK210OtqIaRa/u9ucBog+GH/xJBF1ezCqhA6GX1LfWrMVM7RLSYoa2nA161sFm8="
+        },
+        {
+          "id": 3,
+          "record": "CAMSIQU2Lo8i/mhRguQgF9OP9Yj4vtTwPQEnDKo2l7AoHnKeKBog6F/OAwherflzDfIVuOtreZa4HtOLNFHvRYIa0ZTGuFI="
+        }
+      ],
+      "signed_pre_keys": [
+        {
+          "id": 1,
+          "record": "CAESIQWbuiPb21uaHJDXzwIxkSsAv7PCHoTddh+woJB0r01rRhogcAiLdyC5QrRKAZpNtwPRdjhQX2XmOaJr3NJaGUvlWFciQNGfm6N0oUh55bR8Z1c/rDCPBwTZgPMNsogkJ221c+QGbVuQByHfyrOxXQcjzUSrpoq/2uO5LbfkSbXzd+m6SQYpDRJlwKEBAAA="
+        }
+      ],
+      "sender_keys": [
+        {
+          "group_id": "arx-group-0001",
+          "name": "alice",
+          "device_id": 1,
+          "record": "CnMIxcKk/QcSJAgFEiCJUwcieVhMi+4Casqtllllv0BAN99y4EPvzNBdTXFUIhpFCiEFzmx/Eeulse0ItkUu1uoL8+/8cpPLW6AV4hVFfNmvfUcSINh36rGKKcgxyDX4PpHS0tQFdF1eVy56QQ3DmDBSjiN3"
+        }
+      ]
+    },
+    "bob": {
+      "registration_id": 15755,
+      "identity_key_pair": "CiEF/4qNaLOL5TbT33YIDmB+RV75HE/4HbQCGFRVsNZeEAYSIAjvL+Tmme0ki4OuvBtoT6KLJ4WlKGFH0XYU5Wu2JINL",
+      "public_key": "Bf+KjWizi+U20992CA5gfkVe+RxP+B20AhhUVbDWXhAG",
+      "sessions": [
+        {
+          "name": "alice",
+          "device_id": 1,
+          "record": "Cq4ECAMSIQX/io1os4vlNtPfdggOYH5FXvkcT/gdtAIYVFWw1l4QBhohBQSVwHq9ZVxQVp5qx1jvws4eyeg2nN0MNlHwo3GtFsEZIiBgL5shxHMYmTj0YZtiElwj4S2gfRtxQiGs+iPSZvbKCCgAMmsKIQVyAhB6Smukv931u+tpsMLNRm/BVfyqDVIWzy+gtxAKQBIg+EZEwi2hF8KcBDICjIrAKnLakXUd7GBqL2SPaeqlpFoaJAgBEiBaPg6k77crT4ILSVUitGKYnW9KEyo4/EOb1qWt9zzh2DpJCiEFL1kIzvTigf/eusixbkeeStrQXXT7AS2p2ByJyQVcbjMaJAgBEiA6egOAceirK8ltLLtrqydRlU9hoa0zm6G5r2DoLNwWEzpJCiEFuya8nI1XpsD4EkDuAX0vmcXkiPsR/SdO99umz12rUDwaJAgBEiAVKq1uYebwNE3nv52OR/g/5kR3tYZSa21dWmlQD8vivzpJCiEFFAcyUpCQWxe2d5RxVXJlaFqKbFs/RHtM2OVbiB7q5kAaJAgBEiCGNrQq9ngzPN7yVYC/On+yyOoONx+LSZvYe/9/ELbjaDpJCiEFc5y+UaymHwoSTiFchCFqPCgRkcWGqN78JfqZXXMvVkIaJAgCEiC6bsy8RXWUp04S501N6EQQA2QQzFeBeH+iUECoZYveD1D7WliLe2ohBevNRa9LoZWy7LlTTi870aXMq99VmGMUNj7XxMmo2Vti"
+        }
+      ],
+      "identities": [
+        {
+          "name": "alice",
+          "device_id": 1,
+          "record": "BQSVwHq9ZVxQVp5qx1jvws4eyeg2nN0MNlHwo3GtFsEZ"
+        }
+      ],
+      "pre_keys": [
+        {
+          "id": 102,
+          "record": "CGYSIQVqqDXJXSKJhUHslutIlIQ42TL3hrHzBrczdpSJ0ZryVhogeMzc/nXdfc5uDc9S4dU92jIKfW31pv2QjP9u1jUw1V4="
+        },
+        {
+          "id": 103,
+          "record": "CGcSIQVusXiPXduhuCQfbfuFuy5PNImbvDc40NEuuOSvmK+7bxogwOptNxMNvD8i06A0Lkb1o+rMr0vJJmoBr1GKUiP2yWI="
+        }
+      ],
+      "signed_pre_keys": [
+        {
+          "id": 1,
+          "record": "CAESIQXFcw4uHtomc9XIGZTdMiTXmkN1iCK/PGIScxcqLtxuFhogINzFIH0gHU/e60D/CpMtMnKQIrCSeh/BgRjilgZVFEsiQKyOefs4jS2eAbYLRcGQ7prwZ0WanjaEygmha8gy25t/IKDeytbWrrfVz/U8XFXNcd5ddE2QUdY2pmaYUDHeyggpMhJlwKEBAAA="
+        }
+      ],
+      "sender_keys": [
+        {
+          "group_id": "arx-group-0001",
+          "name": "alice",
+          "device_id": 1,
+          "record": "ClEIxcKk/QcSJAgDEiDjT0AB5Y4uI6MBjZ61DcpzbQy8F2bymup6VyxF52bn8xojCiEFzmx/Eeulse0ItkUu1uoL8+/8cpPLW6AV4hVFfNmvfUc="
+        }
+      ]
+    },
+    "carol": {
+      "registration_id": 16247,
+      "identity_key_pair": "CiEFDpng+jVOKPFTP2lj8lechfE13iEcChGtTyLbssjS90USIEBRlWQQOtil35lmnKnvOTXa4RuJi62SJCrx+kQu74t5",
+      "public_key": "BQ6Z4Po1TijxUz9pY/JXnIXxNd4hHAoRrU8i27LI0vdF",
+      "sessions": [
+        {
+          "name": "bob",
+          "device_id": 1,
+          "record": "CvICCAMSIQUOmeD6NU4o8VM/aWPyV5yF8TXeIRwKEa1PItuyyNL3RRohBf+KjWizi+U20992CA5gfkVe+RxP+B20AhhUVbDWXhAGIiB5/HVtIwa10K9uACPU8Zol7l5CILQi2uJduBUjNK5vUzJrCiEFg3yqNgd0qCsZN66GqdgDHHUhTvAfOnlOnAko7s+2WnwSICAajAaF9Uahv238FIGsdOf7Q0IywfI1Gwn5p7/mjUBlGiQIARIgYKYZVxcHwpZ+/PZRxAeDaEPucrNqJK0iPJMIeh0fWh06RwohBcVzDi4e2iZz1cgZlN0yJNeaQ3WIIr88YhJzFyou3G4WGiISIFNN9bHVjRrjBVi2N2Hhi2cp24xIeBlQpEA6iNp0Ab7CSicIZhIhBRyQn9ywCFpsiLFOvgjMYYBxDz6BZCGAxoVJlyPCVYpXGAFQi3tY935qIQUckJ/csAhabIixTr4IzGGAcQ8+gWQhgMaFSZcjwlWKVw=="
+        }
+      ],
+      "identities": [
+        {
+          "name": "bob",
+          "device_id": 1,
+          "record": "Bf+KjWizi+U20992CA5gfkVe+RxP+B20AhhUVbDWXhAG"
+        }
+      ],
+      "pre_keys": [
+        {
+          "id": 201,
+          "record": "CMkBEiEFHayJ8kKYbCcI00zR/cokhkDSwBRdh8SFWfDEjPqBSAcaIDjiYcI6rAd/MZ/Uj1WFFKAoJ+enwgvVqFHV4FbK0EZp"
+        },
+        {
+          "id": 202,
+          "record": "CMoBEiEFxCDc5BkwCWbx9a/6sc7TwsHrQb0uHrPfWdnAH/xP5ToaIFj+aWm96Xi0c5NozsFSHxScfb5DFBARg/MDBw2YSzZF"
+        },
+        {
+          "id": 203,
+          "record": "CMsBEiEFp3ZjayoIygeyWA8L42+K6ksgs8PrJYjaVio8d+7DlAcaIPgfkNiPzKdQHzqZ/a3cFfHFS0uBxeWuXauRBlHCAGli"
+        }
+      ],
+      "signed_pre_keys": [
+        {
+          "id": 1,
+          "record": "CAESIQXmU0rOLOkr5ajagCaxt6MyZlzsMo/pb5IFbx4d26ftRRog6N6a6DfEisBpIlw1pbf/Qh1oBRmMVIRDuHvQgv081XoiQNsGr0/jn5YSypNOnXRutUBDyZTYakCMwn2Asbn8NOU942IQoVHCEIEZyfrZykkToZhheFKc3mEyqQC+6w34CwIpSxJlwKEBAAA="
+        }
+      ],
+      "sender_keys": []
+    }
+  },
+  "sender_key_distribution": {
+    "from": "alice",
+    "group_id": "arx-group-0001",
+    "message": "MwjFwqT9BxAAGiD+/hPb+AZLoIxmWCMmz5J2WbattlQUEvrRRGtLmed0DiIhBc5sfxHrpbHtCLZFLtbqC/Pv/HKTy1ugFeIVRXzZr31H"
+  },
+  "in_flight": [
+    {
+      "from": "bob",
+      "to": "alice",
+      "kind": "whisper",
+      "ciphertext": "MwohBXICEHpKa6S/3fW762mwws1Gb8FV/KoNUhbPL6C3EApAEAAYACIQ/5IwDylKmpGj4LcCiXODYCqcUs3daRzi",
+      "plaintext": "bob pending 1",
+      "label": "bob_to_alice"
+    },
+    {
+      "from": "alice",
+      "to": "bob",
+      "kind": "whisper",
+      "ciphertext": "MwohBXOcvlGsph8KEk4hXIQhajwoEZHFhqje/CX6mV1zL1ZCEAMYACIQ7h83H1AMxCzcvXr+suuWyEuJdFbBMe/t",
+      "plaintext": "alice pending 2",
+      "label": "alice_to_bob_second"
+    },
+    {
+      "from": "alice",
+      "to": "bob",
+      "kind": "whisper",
+      "ciphertext": "MwohBXOcvlGsph8KEk4hXIQhajwoEZHFhqje/CX6mV1zL1ZCEAIYACIQoe8onqahGATmD2XWgoCwBF3CFWAEJOVP",
+      "plaintext": "alice pending 1",
+      "label": "alice_to_bob_first"
+    },
+    {
+      "from": "carol",
+      "to": "bob",
+      "kind": "prekey",
+      "ciphertext": "MwhmEiEFHJCf3LAIWmyIsU6+CMxhgHEPPoFkIYDGhUmXI8JVilcaIQUOmeD6NU4o8VM/aWPyV5yF8TXeIRwKEa1PItuyyNL3RSJSMwohBYN8qjYHdKgrGTeuhqnYAxx1IU7wHzp5TpwJKO7Ptlp8EAAYACIgLV7+qMRthKCJmyYc688UP4WWIcnRpM3k0eYhLtABGW8MLVLZ2BUQxyj3fjAB",
+      "plaintext": "carol first contact",
+      "label": "carol_to_bob_prekey"
+    }
+  ],
+  "group_in_flight": [
+    {
+      "from": "alice",
+      "group_id": "arx-group-0001",
+      "ciphertext": "MwjFwqT9BxADGhDzoIMHJ3GfVZNJuiJ005GO5mJZiC+8lOWhJj91PLowIs16kqtT8tbM3HaMpVz+mVOIKMa3burShM9qgXAX/2kKXjETtVfQPJB1u8kNQm9wBw==",
+      "plaintext": "group pending 0"
+    },
+    {
+      "from": "alice",
+      "group_id": "arx-group-0001",
+      "ciphertext": "MwjFwqT9BxAEGhB646aW27HFUjGAYAqfSaxFpFwMEw0yatoJYEanVGeHSlh9+V9yUxtTPfFOVwKi++TuRHnREIrF94OU7PqFN4oT54qbkK3+fuyR6cB+CMfNDw==",
+      "plaintext": "group pending 1"
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+name: Standalone SDK validation
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, develop, am-4190-standalone-messaging-sdk]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUSTUP_TOOLCHAIN: 1.96.0
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Keep source bytes on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Rust and interop on every desktop
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path packages/arx_signal_rust/rust/Cargo.toml
+          (cd packages/arx_signal_rust && dart test)
+      - name: Storage, transport, composition and local HTTP example
+        run: |
+          set -euo pipefail
+          for package in pipe_log comm_pipe signal_crypto signal_secure_messenger; do
+            (cd "packages/$package" && dart test)
+          done
+          (cd examples/local_delivery && dart run bin/main.dart)
+      - name: Analyze without new diagnostics
+        run: python3 scripts/check_analysis.py
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Browser toolchain
+        run: |
+          rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.100 --locked
+      - name: Chrome
+        run: bash scripts/test_web.sh
+      - name: Firefox
+        run: SDK_BROWSER=firefox bash scripts/test_web.sh
+
+  mobile-build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Unsigned example builds
+        working-directory: packages/arx_signal_rust/example
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter build apk --debug --target-platform android-arm64 --no-pub
+          flutter build ios --simulator --debug --no-pub
+
+  fixture-compat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Future-version fixture project only
+        run: cargo test --locked --manifest-path packages/arx_signal_rust/compat/v0_106/Cargo.toml
+
+  source-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Pinned scanner and exact source snapshot
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/sdk-scanner
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp/sdk-scanner
+          PATH="/tmp/sdk-scanner:$PATH" python3 scripts/scan_secrets.py
+
+  generated-bindings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Reproduce committed FFI output
+        run: |
+          set -euo pipefail
+          cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+          cargo install cargo-expand --version 1.0.127 --locked
+          rustup component add rustfmt --toolchain 1.96.0
+          source .venv/bin/activate
+          bash scripts/regenerate_bridge.sh
+          git diff --exit-code -- packages/arx_signal_rust/lib/src/rust packages/arx_signal_rust/rust/src/frb_generated.rs

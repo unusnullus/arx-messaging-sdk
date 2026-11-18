@@ -1,0 +1,13 @@
+.dart_tool/
+**/target/
+build/
+**/build/
+**/.flutter-plugins*
+**/pubspec_overrides.yaml
+**/.env
+**/local.properties
+.DS_Store
+artifacts/
+.venv/
+**/Flutter/GeneratedPluginRegistrant.swift
+__pycache__/

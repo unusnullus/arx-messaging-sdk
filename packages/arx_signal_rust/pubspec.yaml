@@ -1,0 +1,23 @@
+name: arx_signal_rust
+description: >-
+  AM-1809 — Signal protocol on signalapp/libsignal (Rust, v0.74.1) through
+  flutter_rust_bridge, built by a Dart build hook (native assets).
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter_rust_bridge: 2.13.0
+  # Build hook: compiles rust/ with cargo for the requested target and bundles
+  # it as a code asset (wraps native_toolchain_rust). Needs rustup + protoc on
+  # every machine that builds the app.
+  flutter_rust_bridge_hooks: 2.13.0
+
+dev_dependencies:
+  # Interop tests against the Dart client fleet the Rust clients must talk to.
+  libsignal_protocol_dart: ^0.7.2
+  lints: any
+  test: ^1.24.0

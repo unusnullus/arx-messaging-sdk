@@ -1,0 +1,417 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:pipe_log/pipe_log.dart';
+
+/// Format a connection error log line with rich diagnostic context.
+///
+/// PRD-125 §5 — extracted to a public helper so the format is unit
+/// testable without spinning up a real `dart_pusher_channels`
+/// runtime. The runner inside `inbound_transport.dart` calls this from
+/// its `connectionErrorHandler` so every observed error log includes:
+///
+/// * `error.runtimeType` (e.g. `SocketException`, `HttpException`);
+/// * `OSError.errorCode` and `osError.message` when the error wraps a
+///   `SocketException` with a non-null `osError` — `errorCode=9` is
+///   the EBADF case observed in the 2026-05-13 production capture;
+/// * the most-recent observed lifecycle state name (or `none` if no
+///   lifecycle event has been observed yet);
+/// * a monotonic `errorsSinceStartup` counter so logs from multiple
+///   error waves are easy to correlate.
+String formatInboundConnectionError({required Object? error, required String? lastLifecycle, required int errorsSinceStartup}) {
+  final StringBuffer buffer = StringBuffer('connection error: ');
+  if (error == null) {
+    buffer.write('null');
+  } else {
+    final dynamic dyn = error;
+    try {
+      final dynamic message = dyn.message;
+      buffer.write(message ?? error);
+    } catch (_) {
+      buffer.write(error);
+    }
+  }
+  buffer.write(' runtimeType=${error?.runtimeType}');
+  final dynamic dyn = error;
+  try {
+    final dynamic osError = dyn.osError;
+    if (osError != null) {
+      buffer.write(' osErrorCode=${osError.errorCode} osErrorMessage=${osError.message}');
+    }
+  } catch (_) {
+    // No osError property — non-SocketException error, ignore.
+  }
+  buffer.write(' lastLifecycle=${lastLifecycle ?? 'none'}');
+  buffer.write(' errorsSinceStartup=$errorsSinceStartup');
+  return buffer.toString();
+}
+
+/// Tunable parameters for [PusherInboundReconnectController].
+///
+/// Defaults: backoff 500 ms → 1 s → 2 s → 5 s → 10 s, capped at 15 s,
+/// ± 20 % jitter, hard-reset after 3 consecutive errors of the same
+/// runtime type.
+class PusherInboundReconnectPolicy {
+  /// First backoff delay (attempt 1). Subsequent attempts grow by the
+  /// schedule defined inside the controller (1 s, 2 s, 5 s, 10 s) and
+  /// are capped at [maxDelay].
+  final Duration initialDelay;
+
+  /// Hard cap on the backoff delay regardless of attempt count.
+  final Duration maxDelay;
+
+  /// Symmetric jitter applied to every scheduled delay. With
+  /// [jitterFraction] = 0.2 and a base of 1 s the actual delay is
+  /// uniformly chosen from [800 ms, 1200 ms].
+  final double jitterFraction;
+
+  /// Number of consecutive errors with the same `runtimeType` after
+  /// which the next reconnect attempt is escalated from `refresh()` to
+  /// a full `disconnect() + connect()` hard reset. The default of 3
+  /// means: after observing three Bad-FD errors in a row, attempt 3 is
+  /// a hard reset.
+  final int hardResetAfterRepeatedErrors;
+
+  /// PRD-229 A3 — attempt count at which the backoff leaves the
+  /// [maxDelay] plateau and settles on the [idleDelay] slow poll. A
+  /// prolonged outage (flaky proxy, server that accepts TCP but drops
+  /// the ws upgrade) otherwise retries TLS + auth + upgrade every
+  /// [maxDelay] forever — each attempt is several radio wakeups.
+  final int idleAfterAttempts;
+
+  /// PRD-229 A3 — slow-poll cadence once [idleAfterAttempts] is
+  /// reached, and the probe cadence while the injected
+  /// network-availability predicate reports offline. Must be ≥
+  /// [maxDelay]; the counters still reset on `establishedConnection`,
+  /// so this is a floor, never a give-up.
+  final Duration idleDelay;
+
+  const PusherInboundReconnectPolicy({
+    this.initialDelay = const Duration(milliseconds: 500),
+    this.maxDelay = const Duration(seconds: 15),
+    this.jitterFraction = 0.2,
+    this.hardResetAfterRepeatedErrors = 3,
+    this.idleAfterAttempts = 8,
+    this.idleDelay = const Duration(seconds: 60),
+  }) : assert(idleAfterAttempts > 0, 'idleAfterAttempts must be >= 1');
+}
+
+/// Test seam for [PusherInboundReconnectController].
+///
+/// Production wires this to `Timer` + `dart:math`. Unit tests inject a
+/// fake that records scheduled delays and lets the test fire the
+/// pending callback synchronously.
+abstract class ReconnectClock {
+  /// Schedule [callback] to run after [delay]. Returns a [Timer]
+  /// handle. Implementations must not invoke [callback] synchronously
+  /// from inside this method.
+  Timer schedule(Duration delay, void Function() callback);
+
+  /// Returns a uniformly distributed double in `[0, 1)`. Used to
+  /// compute jitter.
+  double nextDouble();
+}
+
+/// Default network-availability predicate — assume available. Callers
+/// that want reconnect attempts gated on real device connectivity
+/// inject their own (the app passes a closure over its connectivity
+/// service; comm_pipe stays app-agnostic). Mirrors the
+/// `HeartbeatController.isConnected` seam.
+bool _networkAlwaysAvailable() => true;
+
+/// Default [ReconnectClock] backed by `Timer` and `math.Random`.
+class SystemReconnectClock implements ReconnectClock {
+  SystemReconnectClock([math.Random? random]) : _random = random ?? math.Random();
+
+  final math.Random _random;
+
+  @override
+  Timer schedule(Duration delay, void Function() callback) => Timer(delay, callback);
+
+  @override
+  double nextDouble() => _random.nextDouble();
+}
+
+/// Whether the next scheduled reconnect should call the cheap
+/// `refresh()` path or perform a full `disconnect() + connect()` hard
+/// reset.
+enum ReconnectAttemptKind { refresh, hardReset }
+
+/// Reconnect orchestrator for the Pusher inbound transport.
+///
+/// Owns no transport state of its own: callers drive it via [onError]
+/// (transport reported a connection error), [onLifecycleEstablished]
+/// (transport reached `establishedConnection`), [markAuthFailure]
+/// (auth delegate produced an error — non-recoverable), [stop] (called
+/// from `disconnect()` / `dispose()`), and [resume] (called from a
+/// fresh `connect()`).
+///
+/// The controller is single-threaded — Dart's event loop guarantees no
+/// callback re-enters another. Re-entrancy from synchronous error
+/// throws inside the action callback is guarded by [_actionInFlight].
+class PusherInboundReconnectController {
+  PusherInboundReconnectController({
+    required this.policy,
+    required this.onRefresh,
+    required this.onHardReset,
+    this.onLog,
+    this.onAttemptScheduled,
+    this.isNetworkAvailable = _networkAlwaysAvailable,
+    ReconnectClock? clock,
+  }) : assert(
+         policy.idleDelay >= policy.maxDelay,
+         'PusherInboundReconnectPolicy.idleDelay must be >= maxDelay — a lower '
+         'idle floor would make reconnects MORE aggressive past idleAfterAttempts. '
+         '(Enforced here because Duration comparison is not const-evaluable in '
+         'the policy\'s const constructor.)',
+       ),
+       _clock = clock ?? SystemReconnectClock();
+
+  final PusherInboundReconnectPolicy policy;
+
+  /// Cheap recovery path — invokes `refresh()` exposed by the
+  /// underlying Pusher client.
+  final void Function() onRefresh;
+
+  /// Heavy recovery path — fully tears down the WebSocket and
+  /// reconnects. Used when consecutive `refresh()` attempts keep
+  /// reproducing the same error type.
+  final Future<void> Function() onHardReset;
+
+  /// Optional log sink. Errors and scheduling decisions are emitted
+  /// here at warning/error level.
+  final LogFn? onLog;
+
+  /// Optional hook fired the moment a reconnect attempt is scheduled
+  /// (before the timer fires). Used by the runner to surface a
+  /// `connecting` lifecycle event so consumers see the recovery cycle
+  /// on `CommPipe.onConnectionState()`.
+  final void Function()? onAttemptScheduled;
+
+  /// PRD-229 A3 — injected connectivity predicate. While it returns
+  /// `false`, [onError] schedules a slow [PusherInboundReconnectPolicy.idleDelay]
+  /// probe WITHOUT burning attempt counters — a device with no network
+  /// cannot benefit from the fast ladder, and each futile attempt is a
+  /// radio wakeup. Fails open: the default always returns `true`.
+  final bool Function() isNetworkAvailable;
+
+  final ReconnectClock _clock;
+
+  Timer? _pendingTimer;
+  int _attempts = 0;
+  String? _lastErrorTypeName;
+  int _consecutiveSameTypeErrors = 0;
+  bool _stopped = false;
+  bool _halted = false;
+  bool _actionInFlight = false;
+  Duration? _lastScheduledDelay;
+  ReconnectAttemptKind? _lastScheduledKind;
+
+  /// Number of times an error has triggered a scheduled reconnect
+  /// since the controller was last reset.
+  int get attempts => _attempts;
+
+  /// True once [stop] has been called (and not subsequently [resume]).
+  bool get isStopped => _stopped;
+
+  /// True once [markAuthFailure] has been called (and not subsequently
+  /// [resume]).
+  bool get isHalted => _halted;
+
+  /// True while a timer is pending (scheduled but not yet fired).
+  bool get hasPendingAttempt => _pendingTimer != null;
+
+  /// Last delay returned by the internal scheduler. Exposed for tests
+  /// and observability — never null after the first [onError] call.
+  Duration? get lastScheduledDelay => _lastScheduledDelay;
+
+  /// Last action kind chosen by [onError]. Exposed for tests.
+  ReconnectAttemptKind? get lastScheduledKind => _lastScheduledKind;
+
+  /// Schedules the next reconnect attempt in response to an inbound
+  /// connection error.
+  ///
+  /// Coalesces calls: when an attempt is already pending or a previous
+  /// attempt is mid-flight, additional [onError] calls update the
+  /// consecutive-error tracking but do not schedule a second timer.
+  /// This is essential — the underlying Pusher client can fire the
+  /// error handler multiple times in quick succession for the same
+  /// dead socket.
+  void onError(Object? error) {
+    if (_stopped || _halted) return;
+
+    // PRD-229 A3 — no network, no fast ladder: schedule a slow probe
+    // without touching ANY ladder state. Deliberately before the
+    // consecutive-error tracking: errors observed while offline say
+    // nothing about the error *type* the next online attempt will see,
+    // and letting them inflate the same-type streak would escalate the
+    // first post-recovery attempt straight to a hard reset. Recovery
+    // normally arrives via the app stopping/starting the transport on a
+    // connectivity edge; this poll is the safety net for
+    // predicate/transport disagreement.
+    if (!isNetworkAvailable()) {
+      if (_actionInFlight || _pendingTimer != null) return;
+      _scheduleIdleProbe(reason: 'network unavailable');
+      return;
+    }
+
+    final String typeName = error?.runtimeType.toString() ?? 'unknown';
+    if (_lastErrorTypeName == typeName) {
+      _consecutiveSameTypeErrors++;
+    } else {
+      _consecutiveSameTypeErrors = 1;
+      _lastErrorTypeName = typeName;
+    }
+
+    if (_actionInFlight || _pendingTimer != null) {
+      return;
+    }
+
+    final ReconnectAttemptKind kind = _consecutiveSameTypeErrors >= policy.hardResetAfterRepeatedErrors
+        ? ReconnectAttemptKind.hardReset
+        : ReconnectAttemptKind.refresh;
+
+    _attempts++;
+    final Duration delay = _computeDelay(_attempts);
+    _lastScheduledDelay = delay;
+    _lastScheduledKind = kind;
+
+    onLog?.call(
+      LogLevel.warn,
+      'reconnect scheduled: attempt=$_attempts kind=${kind.name} delayMs=${delay.inMilliseconds} '
+      'consecutiveSameType=$_consecutiveSameTypeErrors errorType=$typeName',
+    );
+    onAttemptScheduled?.call();
+
+    _pendingTimer = _clock.schedule(delay, () {
+      _pendingTimer = null;
+      unawaited(_runAction(kind));
+    });
+  }
+
+  /// Resets attempt tracking when the underlying client confirms a
+  /// fresh `establishedConnection` lifecycle transition. Cancels any
+  /// pending reconnect timer — the connection is healthy again.
+  void onLifecycleEstablished() {
+    final bool hadProgress = _attempts > 0 || _consecutiveSameTypeErrors > 0;
+    _attempts = 0;
+    _consecutiveSameTypeErrors = 0;
+    _lastErrorTypeName = null;
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
+    if (hadProgress) {
+      onLog?.call(LogLevel.info, 'reconnect counters reset on establishedConnection');
+    }
+  }
+
+  /// Halts the controller permanently (until [resume]) — auth has
+  /// failed and retrying would just produce the same auth error in a
+  /// tight loop. Cancels any pending timer.
+  void markAuthFailure() {
+    if (_halted) return;
+    _halted = true;
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
+    onLog?.call(LogLevel.warn, 'reconnect halted: auth failure');
+  }
+
+  /// Suspends the controller. Called from `_disconnect()` and
+  /// `dispose()` so a pending reconnect cannot fire after the
+  /// underlying client has been torn down.
+  void stop() {
+    if (_stopped) return;
+    _stopped = true;
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
+  }
+
+  /// Re-arms the controller. Called from `_connect()` so a fresh
+  /// connection cycle starts with clean attempt counters and the
+  /// auth-halt and stop flags cleared.
+  void resume() {
+    _stopped = false;
+    _halted = false;
+    _attempts = 0;
+    _consecutiveSameTypeErrors = 0;
+    _lastErrorTypeName = null;
+  }
+
+  /// PRD-229 A3 — schedules a single [PusherInboundReconnectPolicy.idleDelay]
+  /// probe without touching the attempt ladder. Used while the network
+  /// predicate reports offline. Coalescing works exactly like a normal
+  /// attempt: the pending timer suppresses further [onError] scheduling.
+  void _scheduleIdleProbe({required String reason}) {
+    final Duration delay = _jitter(policy.idleDelay);
+    _lastScheduledDelay = delay;
+    _lastScheduledKind = ReconnectAttemptKind.refresh;
+    onLog?.call(LogLevel.warn, 'reconnect idle probe scheduled ($reason): delayMs=${delay.inMilliseconds}');
+    onAttemptScheduled?.call();
+    _pendingTimer = _clock.schedule(delay, () {
+      _pendingTimer = null;
+      unawaited(_runAction(ReconnectAttemptKind.refresh));
+    });
+  }
+
+  Duration _computeDelay(int attempt) {
+    // PRD-229 A3 — prolonged-outage floor: past the ladder, settle on
+    // the slow idle poll instead of hammering at maxDelay forever.
+    // Deliberately BEFORE the maxDelay clamp (idleDelay > maxDelay).
+    if (attempt >= policy.idleAfterAttempts) {
+      return _jitter(policy.idleDelay);
+    }
+
+    Duration base;
+    switch (attempt) {
+      case 1:
+        base = policy.initialDelay;
+        break;
+      case 2:
+        base = const Duration(seconds: 1);
+        break;
+      case 3:
+        base = const Duration(seconds: 2);
+        break;
+      case 4:
+        base = const Duration(seconds: 5);
+        break;
+      case 5:
+        base = const Duration(seconds: 10);
+        break;
+      default:
+        base = policy.maxDelay;
+    }
+    if (base > policy.maxDelay) base = policy.maxDelay;
+    return _jitter(base);
+  }
+
+  Duration _jitter(Duration base) {
+    final double jitterRange = policy.jitterFraction * 2.0;
+    final double multiplier = 1.0 + (_clock.nextDouble() * jitterRange - policy.jitterFraction);
+    final int jitteredMs = (base.inMilliseconds * multiplier).round();
+    return Duration(milliseconds: jitteredMs);
+  }
+
+  Future<void> _runAction(ReconnectAttemptKind kind) async {
+    if (_stopped || _halted) return;
+    // PRD-229 A3 — offline at fire time: don't waste the attempt on a
+    // guaranteed-failing TLS/auth/upgrade cycle; keep the slow poll.
+    if (!isNetworkAvailable()) {
+      _scheduleIdleProbe(reason: 'network still unavailable at fire time');
+      return;
+    }
+    _actionInFlight = true;
+    try {
+      await Future<void>.microtask(() async {
+        if (kind == ReconnectAttemptKind.hardReset) {
+          await onHardReset();
+        } else {
+          onRefresh();
+        }
+      });
+    } catch (error, stackTrace) {
+      onLog?.call(LogLevel.error, 'reconnect action failed: kind=${kind.name} error=$error\n$stackTrace');
+    } finally {
+      _actionInFlight = false;
+    }
+  }
+}

@@ -1,0 +1,660 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:fixnum/fixnum.dart';
+import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
+import 'package:signal_crypto/signal_crypto.dart';
+import 'package:signal_crypto/signal_crypto_lifecycle.dart';
+import 'package:signal_crypto/src/codec/internal_session_manager.dart';
+import 'package:signal_crypto/testing.dart';
+import 'package:test/test.dart';
+
+/// A [PreKeyProvider] backed by a local [InMemoryProtocolStore] for testing.
+/// Returns pre-key data derived from the store's identity and key material.
+class _FakePreKeyProvider implements PreKeyProvider {
+  final IdentityKeyPair _identity;
+  final ECKeyPair _signedPreKeyPair;
+  final Uint8List _signedPreKeySignature;
+  final ECKeyPair _oneTimePreKeyPair;
+  final int _signedPreKeyId;
+  final int _oneTimePreKeyId;
+
+  int fetchCount = 0;
+
+  _FakePreKeyProvider({
+    required IdentityKeyPair identity,
+    required ECKeyPair signedPreKeyPair,
+    required Uint8List signedPreKeySignature,
+    required ECKeyPair oneTimePreKeyPair,
+    int signedPreKeyId = 22,
+    int oneTimePreKeyId = 31337,
+  }) : _identity = identity,
+       _signedPreKeyPair = signedPreKeyPair,
+       _signedPreKeySignature = signedPreKeySignature,
+       _oneTimePreKeyPair = oneTimePreKeyPair,
+       _signedPreKeyId = signedPreKeyId,
+       _oneTimePreKeyId = oneTimePreKeyId;
+
+  @override
+  Future<RemotePreKeyData> fetchPreKeys(String peerId) async {
+    fetchCount++;
+    return RemotePreKeyData(
+      publicIdentityKey: base64Encode(_identity.getPublicKey().serialize()),
+      publicSignedPreKey: base64Encode(_signedPreKeyPair.publicKey.serialize()),
+      signedPreKeySignature: base64Encode(_signedPreKeySignature),
+      signedPreKeyId: _signedPreKeyId,
+      publicOneTimePreKey: base64Encode(_oneTimePreKeyPair.publicKey.serialize()),
+      oneTimePreKeyId: _oneTimePreKeyId,
+    );
+  }
+}
+
+/// A [PreKeyProvider] that delays its response, allowing concurrency tests
+/// to verify that only one session build happens at a time.
+class _DelayedPreKeyProvider implements PreKeyProvider {
+  final _FakePreKeyProvider _inner;
+  final Duration _delay;
+
+  _DelayedPreKeyProvider({required _FakePreKeyProvider inner, Duration delay = const Duration(milliseconds: 50)})
+    : _inner = inner,
+      _delay = delay;
+
+  int get fetchCount => _inner.fetchCount;
+
+  @override
+  Future<RemotePreKeyData> fetchPreKeys(String peerId) async {
+    await Future<void>.delayed(_delay);
+    return _inner.fetchPreKeys(peerId);
+  }
+}
+
+class _FailingPreKeyProvider implements PreKeyProvider {
+  @override
+  Future<RemotePreKeyData> fetchPreKeys(String peerId) async {
+    throw Exception('network error');
+  }
+}
+
+void main() {
+  const int signedPreKeyId = 22;
+  const int oneTimePreKeyId = 31337;
+  const String bobPeerId = 'bob';
+
+  late InMemoryProtocolStore aliceStore;
+  late InMemoryProtocolStore bobStore;
+  late IdentityKeyPair bobIdentity;
+  late ECKeyPair bobSignedPreKeyPair;
+  late Uint8List bobSignedPreKeySignature;
+  late ECKeyPair bobOneTimePreKeyPair;
+
+  late SignalSessionService sessionService;
+  late SignalAddressParser addressParser;
+  late PreKeyBundleBuilder bundleBuilder;
+  late SignalCryptoEventStreamImpl eventStream;
+
+  setUp(() async {
+    aliceStore = InMemoryProtocolStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: generateRegistrationId(false));
+
+    bobIdentity = generateIdentityKeyPair();
+    bobSignedPreKeyPair = Curve.generateKeyPair();
+    bobSignedPreKeySignature = Curve.calculateSignature(bobIdentity.getPrivateKey(), bobSignedPreKeyPair.publicKey.serialize());
+    bobOneTimePreKeyPair = Curve.generateKeyPair();
+
+    bobStore = InMemoryProtocolStore(identityKeyPair: bobIdentity, localAddressId: generateRegistrationId(false));
+    await bobStore.storePreKey(oneTimePreKeyId, PreKeyRecord(oneTimePreKeyId, bobOneTimePreKeyPair));
+    await bobStore.storeSignedPreKey(
+      signedPreKeyId,
+      SignedPreKeyRecord(signedPreKeyId, Int64(DateTime.now().millisecondsSinceEpoch), bobSignedPreKeyPair, bobSignedPreKeySignature),
+    );
+
+    sessionService = SignalSessionService(protocolStore: aliceStore);
+    addressParser = SignalAddressParser();
+    bundleBuilder = PreKeyBundleBuilder();
+    eventStream = SignalCryptoEventStreamImpl();
+  });
+
+  tearDown(() {
+    eventStream.dispose();
+  });
+
+  InternalSessionManager buildManager({PreKeyProvider? provider}) {
+    return InternalSessionManager(
+      sessionService: sessionService,
+      preKeyProvider:
+          provider ??
+          _FakePreKeyProvider(
+            identity: bobIdentity,
+            signedPreKeyPair: bobSignedPreKeyPair,
+            signedPreKeySignature: bobSignedPreKeySignature,
+            oneTimePreKeyPair: bobOneTimePreKeyPair,
+            signedPreKeyId: signedPreKeyId,
+            oneTimePreKeyId: oneTimePreKeyId,
+          ),
+      bundleBuilder: bundleBuilder,
+      addressParser: addressParser,
+      eventSink: eventStream,
+    );
+  }
+
+  group('InternalSessionManager', () {
+    test('ensureSession: no-op when session already exists', () async {
+      final _FakePreKeyProvider provider = _FakePreKeyProvider(
+        identity: bobIdentity,
+        signedPreKeyPair: bobSignedPreKeyPair,
+        signedPreKeySignature: bobSignedPreKeySignature,
+        oneTimePreKeyPair: bobOneTimePreKeyPair,
+        signedPreKeyId: signedPreKeyId,
+        oneTimePreKeyId: oneTimePreKeyId,
+      );
+
+      final InternalSessionManager manager = buildManager(provider: provider);
+
+      await manager.ensureSession(bobPeerId);
+      expect(provider.fetchCount, equals(1));
+
+      await manager.ensureSession(bobPeerId);
+      expect(provider.fetchCount, equals(1));
+    });
+
+    test('ensureSession: builds session when none exists', () async {
+      final InternalSessionManager manager = buildManager();
+
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+
+      await manager.ensureSession(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+    });
+
+    test('ensureSession: throws SessionNotEstablished on PreKeyProvider failure', () async {
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+
+      await expectLater(
+        manager.ensureSession(bobPeerId),
+        throwsA(isA<SessionNotEstablished>().having((SessionNotEstablished e) => e.peerId, 'peerId', equals(bobPeerId))),
+      );
+    });
+
+    test('ensureSession: second call for same peer is no-op', () async {
+      final _FakePreKeyProvider provider = _FakePreKeyProvider(
+        identity: bobIdentity,
+        signedPreKeyPair: bobSignedPreKeyPair,
+        signedPreKeySignature: bobSignedPreKeySignature,
+        oneTimePreKeyPair: bobOneTimePreKeyPair,
+        signedPreKeyId: signedPreKeyId,
+        oneTimePreKeyId: oneTimePreKeyId,
+      );
+
+      final InternalSessionManager manager = buildManager(provider: provider);
+
+      await manager.ensureSession(bobPeerId);
+      await manager.ensureSession(bobPeerId);
+
+      expect(provider.fetchCount, equals(1));
+    });
+
+    test('resetPeerSession: deletes existing session and emits event', () async {
+      final InternalSessionManager manager = buildManager();
+
+      await manager.ensureSession(bobPeerId);
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+
+      final List<CryptoEvent> emitted = <CryptoEvent>[];
+      eventStream.events.listen(emitted.add);
+
+      await manager.resetPeerSession(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(emitted, hasLength(1));
+      expect(emitted.first, isA<PeerSecureChannelReset>());
+      expect((emitted.first as PeerSecureChannelReset).peerId, equals(bobPeerId));
+    });
+
+    test('resetPeerSession: preserves stored remote identity (no TOFU downgrade)', () async {
+      final InternalSessionManager manager = buildManager();
+
+      await manager.ensureSession(bobPeerId);
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await aliceStore.getIdentity(bobAddr), isNotNull, reason: 'identity stored after build');
+
+      await manager.resetPeerSession(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+      expect((await aliceStore.getIdentity(bobAddr))!.serialize(), bobIdentity.getPublicKey().serialize());
+
+      // A restore signal does not authorize a replacement key.
+      final IdentityKey arbitraryNewKey = generateIdentityKeyPair().getPublicKey();
+      expect(await aliceStore.isTrustedIdentity(bobAddr, arbitraryNewKey, Direction.receiving), isFalse);
+    });
+
+    test('resetSessionKeepIdentity: deletes session but KEEPS the pinned identity (no TOFU downgrade)', () async {
+      // PRD-235 IT-1 — the heal path resets via this method. An unauthenticated
+      // decrypt failure must delete the desynced session WITHOUT unpinning the
+      // identity: a spoofed/changed identity must still be rejected afterwards.
+      // Server-signaled resets now preserve the same pin invariant.
+      final InternalSessionManager manager = buildManager();
+
+      await manager.ensureSession(bobPeerId);
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+      expect(await aliceStore.getIdentity(bobAddr), isNotNull, reason: 'identity stored after build');
+
+      final List<CryptoEvent> emitted = <CryptoEvent>[];
+      eventStream.events.listen(emitted.add);
+
+      await manager.resetSessionKeepIdentity(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isFalse, reason: 'session deleted');
+      expect(await aliceStore.getIdentity(bobAddr), isNotNull, reason: 'identity KEPT (not unpinned) on an unauthenticated reset');
+
+      // TOFU is NOT restored: an arbitrary different identity is still rejected,
+      // because the original identity remains pinned (Global Plan §31/§33/§35).
+      final IdentityKey arbitraryNewKey = generateIdentityKeyPair().getPublicKey();
+      expect(
+        await aliceStore.isTrustedIdentity(bobAddr, arbitraryNewKey, Direction.receiving),
+        isFalse,
+        reason: 'a changed identity is still rejected — decrypt failure never downgrades to TOFU',
+      );
+
+      await Future<void>.delayed(Duration.zero);
+      expect(emitted, hasLength(1));
+      expect(emitted.first, isA<PeerSecureChannelReset>());
+      expect((emitted.first as PeerSecureChannelReset).peerId, equals(bobPeerId));
+    });
+
+    test('resetPeerSession: emits event even when no session existed', () async {
+      final InternalSessionManager manager = buildManager();
+
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+
+      final List<CryptoEvent> emitted = <CryptoEvent>[];
+      eventStream.events.listen(emitted.add);
+
+      await manager.resetPeerSession(bobPeerId);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(emitted, hasLength(1));
+      expect(emitted.first, isA<PeerSecureChannelReset>());
+      expect((emitted.first as PeerSecureChannelReset).peerId, equals(bobPeerId));
+    });
+
+    test('rebuildSession: fetch failure leaves the existing session intact and emits no reset', () async {
+      // Build a live session first with a working provider.
+      final InternalSessionManager working = buildManager();
+      await working.ensureSession(bobPeerId);
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+
+      final List<CryptoEvent> emitted = <CryptoEvent>[];
+      eventStream.events.listen(emitted.add);
+
+      // A rebuild whose pre-key fetch fails must NOT tear the session down —
+      // this is the PRD-203 stranding fix: a heal that cannot fetch a bundle
+      // leaves the live session in place instead of deleting it.
+      final InternalSessionManager failing = buildManager(provider: _FailingPreKeyProvider());
+      await expectLater(
+        failing.rebuildSession(bobPeerId),
+        throwsA(isA<SessionNotEstablished>().having((SessionNotEstablished e) => e.peerId, 'peerId', equals(bobPeerId))),
+      );
+
+      expect(await sessionService.hasSession(bobAddr), isTrue, reason: 'session preserved on fetch failure');
+      await Future<void>.delayed(Duration.zero);
+      expect(emitted, isEmpty, reason: 'no PeerSecureChannelReset when nothing was reset');
+    });
+
+    test('rebuildSession: on fetch success replaces the session and preserves delayed ciphertext', () async {
+      final InternalSessionManager manager = buildManager();
+      await manager.ensureSession(bobPeerId);
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+
+      final Uint8List originalBaseKey = Uint8List.fromList((await aliceStore.loadSession(bobAddr)).sessionState.aliceBaseKey);
+      final SignalProtocolAddress aliceAddr = addressParser.parse('alice');
+      final Uint8List first = await SignalEncryptionService(protocolStore: aliceStore).encryptBytes(Uint8List.fromList(<int>[1]), bobAddr);
+      await SignalDecryptionService(protocolStore: bobStore).decryptBytes(first, aliceAddr);
+      final Uint8List delayed = await SignalEncryptionService(
+        protocolStore: bobStore,
+      ).encryptBytes(Uint8List.fromList(<int>[2]), aliceAddr);
+
+      final List<CryptoEvent> emitted = <CryptoEvent>[];
+      eventStream.events.listen(emitted.add);
+
+      // Production stores round-trip serialized records on load; the in-memory
+      // helper retains SessionRecord.isFresh otherwise and skips archiving.
+      await aliceStore.storeSession(bobAddr, SessionRecord.fromSerialized((await aliceStore.loadSession(bobAddr)).serialize()));
+      await manager.rebuildSession(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isTrue, reason: 'a fresh session exists after rebuild');
+      expect((await aliceStore.loadSession(bobAddr)).sessionState.aliceBaseKey, isNot(equals(originalBaseKey)));
+      final DecryptionResult result = await SignalDecryptionService(protocolStore: aliceStore).decryptBytes(delayed, bobAddr);
+      expect(result.bytes, <int>[2], reason: 'libsignal retains the previous session for delayed authenticated ciphertext');
+      await Future<void>.delayed(Duration.zero);
+      expect(emitted.whereType<PeerSecureChannelReset>(), hasLength(1), reason: 'reset emitted exactly once on the success path');
+    });
+
+    // AM-1720 Phase 1a — the heal path is UNAUTHENTICATED (a decrypt failure is
+    // attacker-triggerable). `resetSessionKeepIdentity` kept the pin, but the
+    // rebuild that followed used to auto-rotate it one call later inside
+    // `SignalSessionService.buildSession`, so the guarantee documented on
+    // `resetSessionKeepIdentity` was false. These two tests pin the real
+    // contract: heal never rotates; legacy establishment still can.
+    test('resetPeerSession then rebuildSession still refuses a changed identity', () async {
+      final InternalSessionManager manager = buildManager();
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+
+      // Pin an identity for Bob that differs from the one the fetched bundle
+      // carries — "the peer re-registered", or an attacker swapped the bundle.
+      final IdentityKey pinned = generateIdentityKeyPair().getPublicKey();
+      await aliceStore.saveIdentity(bobAddr, pinned);
+
+      final List<CryptoEvent> emitted = <CryptoEvent>[];
+      eventStream.events.listen(emitted.add);
+
+      await manager.resetPeerSession(bobPeerId);
+      expect((await aliceStore.getIdentity(bobAddr))!.serialize(), pinned.serialize());
+      await expectLater(
+        manager.rebuildSession(bobPeerId),
+        throwsA(
+          isA<SessionNotEstablished>()
+              .having((SessionNotEstablished e) => e.peerId, 'peerId', equals(bobPeerId))
+              // Review follow-up: the reason must name the POLICY, so this case
+              // is distinguishable in a log from an authenticated caller whose
+              // rotate-and-retry also failed. Reporting both as "rotation not
+              // permitted" would send a reader hunting for a gate that was
+              // never closed on that path.
+              .having((SessionNotEstablished e) => e.reason, 'reason', contains('rotation not permitted')),
+        ),
+      );
+
+      final IdentityKey? stored = await aliceStore.getIdentity(bobAddr);
+      expect(stored, isNotNull);
+      expect(stored!.serialize(), equals(pinned.serialize()), reason: 'an unauthenticated heal must NOT adopt the new identity');
+      expect(await sessionService.hasSession(bobAddr), isFalse, reason: 'no session built from an untrusted bundle');
+      expect(
+        await aliceStore.isTrustedIdentity(bobAddr, bobIdentity.getPublicKey(), Direction.receiving),
+        isFalse,
+        reason: 'the pin still rejects the changed identity after the failed heal',
+      );
+    });
+
+    test('resetPeerSession + ensureSession still adopts a changed identity (legacy policy unchanged)', () async {
+      final InternalSessionManager manager = buildManager();
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+
+      final IdentityKey stale = generateIdentityKeyPair().getPublicKey();
+      await aliceStore.saveIdentity(bobAddr, stale);
+
+      // The restore reset now retains the pin. Legacy session establishment
+      // still auto-accepts a changed key separately. AM-3192 must replace that
+      // legacy policy with explicit approval and retry.
+      await manager.resetPeerSession(bobPeerId);
+      await manager.ensureSession(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+      final IdentityKey? stored = await aliceStore.getIdentity(bobAddr);
+      expect(stored, isNotNull);
+      expect(
+        stored!.serialize(),
+        equals(bobIdentity.getPublicKey().serialize()),
+        reason: 'legacy establishment still auto-accepts the new identity',
+      );
+    });
+
+    for (final bool changedIdentity in <bool>[true, false]) {
+      test('rebuildSession preserves a live session on ${changedIdentity ? 'changed identity' : 'invalid signature'}', () async {
+        final InternalSessionManager working = buildManager();
+        await working.ensureSession(bobPeerId);
+        final SignalProtocolAddress address = addressParser.parse(bobPeerId);
+        final Uint8List before = (await aliceStore.loadSession(address)).serialize();
+        final IdentityKeyPair candidate = changedIdentity ? generateIdentityKeyPair() : bobIdentity;
+        final InternalSessionManager refusing = buildManager(
+          provider: _FakePreKeyProvider(
+            identity: candidate,
+            signedPreKeyPair: bobSignedPreKeyPair,
+            signedPreKeySignature: changedIdentity
+                ? Curve.calculateSignature(candidate.getPrivateKey(), bobSignedPreKeyPair.publicKey.serialize())
+                : Uint8List(64),
+            oneTimePreKeyPair: bobOneTimePreKeyPair,
+          ),
+        );
+        final List<CryptoEvent> emitted = <CryptoEvent>[];
+        final StreamSubscription<CryptoEvent> subscription = eventStream.events.listen(emitted.add);
+        try {
+          await expectLater(refusing.rebuildSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+          expect(await aliceStore.containsSession(address), isTrue);
+          expect((await aliceStore.loadSession(address)).serialize(), before);
+          expect((await aliceStore.getIdentity(address))!.serialize(), bobIdentity.getPublicKey().serialize());
+          await Future<void>(() {});
+          expect(emitted, isEmpty, reason: 'failed repair must not announce a successful reset');
+        } finally {
+          await subscription.cancel();
+        }
+      });
+    }
+
+    test('rebuildSession: no prior session — fetch failure still throws and creates nothing', () async {
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+
+      final List<CryptoEvent> emitted = <CryptoEvent>[];
+      eventStream.events.listen(emitted.add);
+
+      final InternalSessionManager failing = buildManager(provider: _FailingPreKeyProvider());
+      await expectLater(failing.rebuildSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(emitted, isEmpty);
+    });
+
+    test('ensureSession after resetPeerSession: builds a new session', () async {
+      final _FakePreKeyProvider provider = _FakePreKeyProvider(
+        identity: bobIdentity,
+        signedPreKeyPair: bobSignedPreKeyPair,
+        signedPreKeySignature: bobSignedPreKeySignature,
+        oneTimePreKeyPair: bobOneTimePreKeyPair,
+        signedPreKeyId: signedPreKeyId,
+        oneTimePreKeyId: oneTimePreKeyId,
+      );
+
+      final InternalSessionManager manager = buildManager(provider: provider);
+
+      await manager.ensureSession(bobPeerId);
+      expect(provider.fetchCount, equals(1));
+
+      await manager.resetPeerSession(bobPeerId);
+
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+
+      // Need fresh one-time pre-key material since the first was consumed
+      final ECKeyPair freshOneTimePreKeyPair = Curve.generateKeyPair();
+      const int freshOneTimePreKeyId = 99999;
+      await bobStore.storePreKey(freshOneTimePreKeyId, PreKeyRecord(freshOneTimePreKeyId, freshOneTimePreKeyPair));
+
+      final _FakePreKeyProvider freshProvider = _FakePreKeyProvider(
+        identity: bobIdentity,
+        signedPreKeyPair: bobSignedPreKeyPair,
+        signedPreKeySignature: bobSignedPreKeySignature,
+        oneTimePreKeyPair: freshOneTimePreKeyPair,
+        signedPreKeyId: signedPreKeyId,
+        oneTimePreKeyId: freshOneTimePreKeyId,
+      );
+
+      final InternalSessionManager freshManager = InternalSessionManager(
+        sessionService: sessionService,
+        preKeyProvider: freshProvider,
+        bundleBuilder: bundleBuilder,
+        addressParser: addressParser,
+        eventSink: eventStream,
+      );
+
+      await freshManager.ensureSession(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+      expect(freshProvider.fetchCount, equals(1));
+    });
+
+    test('concurrent ensureSession calls coalesce into one build', () async {
+      final _FakePreKeyProvider inner = _FakePreKeyProvider(
+        identity: bobIdentity,
+        signedPreKeyPair: bobSignedPreKeyPair,
+        signedPreKeySignature: bobSignedPreKeySignature,
+        oneTimePreKeyPair: bobOneTimePreKeyPair,
+        signedPreKeyId: signedPreKeyId,
+        oneTimePreKeyId: oneTimePreKeyId,
+      );
+      final _DelayedPreKeyProvider provider = _DelayedPreKeyProvider(inner: inner);
+      final InternalSessionManager manager = buildManager(provider: provider);
+
+      final Future<void> first = manager.ensureSession(bobPeerId);
+      final Future<void> second = manager.ensureSession(bobPeerId);
+
+      await Future.wait(<Future<void>>[first, second]);
+
+      expect(provider.fetchCount, equals(1), reason: 'only one fetch for concurrent calls');
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+    });
+
+    test('concurrent ensureSession: both callers see error if build fails', () async {
+      final _FailingPreKeyProvider failProvider = _FailingPreKeyProvider();
+      final InternalSessionManager manager = buildManager(provider: failProvider);
+
+      final Future<void> first = manager.ensureSession(bobPeerId);
+      final Future<void> second = manager.ensureSession(bobPeerId);
+
+      await expectLater(first, throwsA(isA<SessionNotEstablished>()));
+      await expectLater(second, throwsA(isA<SessionNotEstablished>()));
+    });
+  });
+
+  // PRD-153D — proactive session establishment from an already-fetched bundle
+  // (sibling devices' signal_identities) and quiet teardown on device removal.
+  group('InternalSessionManager (PRD-153D bundle path)', () {
+    RemotePreKeyData bobBundle({ECKeyPair? oneTimePreKeyPair, int? oneTimePreKeyId}) {
+      return RemotePreKeyData(
+        publicIdentityKey: base64Encode(bobIdentity.getPublicKey().serialize()),
+        publicSignedPreKey: base64Encode(bobSignedPreKeyPair.publicKey.serialize()),
+        signedPreKeySignature: base64Encode(bobSignedPreKeySignature),
+        signedPreKeyId: signedPreKeyId,
+        publicOneTimePreKey: oneTimePreKeyPair == null ? null : base64Encode(oneTimePreKeyPair.publicKey.serialize()),
+        oneTimePreKeyId: oneTimePreKeyId,
+      );
+    }
+
+    test('ensureSessionWithBundle: builds a session from the provided bundle (no fetch)', () async {
+      // A provider that fails if touched — proves the bundle path never fetches.
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+
+      await manager.ensureSessionWithBundle(
+        bobPeerId,
+        bobBundle(oneTimePreKeyPair: bobOneTimePreKeyPair, oneTimePreKeyId: oneTimePreKeyId),
+      );
+
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+    });
+
+    test('ensureSessionWithBundle: idempotent no-op when a session already exists', () async {
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+
+      await manager.ensureSessionWithBundle(
+        bobPeerId,
+        bobBundle(oneTimePreKeyPair: bobOneTimePreKeyPair, oneTimePreKeyId: oneTimePreKeyId),
+      );
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+
+      // Second call (even with a different bundle) must not throw or rebuild.
+      final ECKeyPair otherOtp = Curve.generateKeyPair();
+      await manager.ensureSessionWithBundle(bobPeerId, bobBundle(oneTimePreKeyPair: otherOtp, oneTimePreKeyId: 4242));
+
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+    });
+
+    test('ensureSessionWithBundle: establishes a session even when the bundle has no one-time pre-key (OPKs exhausted)', () async {
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+
+      await manager.ensureSessionWithBundle(bobPeerId, bobBundle());
+
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+    });
+
+    test('deleteSession: removes the session and preserves the stored identity', () async {
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+
+      await manager.ensureSessionWithBundle(
+        bobPeerId,
+        bobBundle(oneTimePreKeyPair: bobOneTimePreKeyPair, oneTimePreKeyId: oneTimePreKeyId),
+      );
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+      expect(await aliceStore.getIdentity(bobAddr), isNotNull);
+
+      await manager.deleteSession(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+      expect((await aliceStore.getIdentity(bobAddr))!.serialize(), bobIdentity.getPublicKey().serialize());
+    });
+
+    test('deleteSession: no-op (no throw) when there is no session', () async {
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+
+      await manager.deleteSession(bobPeerId);
+
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+    });
+
+    // AM-1720 Phase 1a — the bundle path is an AUTHENTICATED sibling-device
+    // establish (`me/presence`), not a heal, so it keeps the default
+    // `allowIdentityRotation: true`. Guards against the flag being threaded
+    // through this call site by mistake.
+    test('ensureSessionWithBundle: still rotates a changed identity (default rotation policy)', () async {
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+      final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
+
+      final IdentityKey stale = generateIdentityKeyPair().getPublicKey();
+      await aliceStore.saveIdentity(bobAddr, stale);
+
+      await manager.ensureSessionWithBundle(
+        bobPeerId,
+        bobBundle(oneTimePreKeyPair: bobOneTimePreKeyPair, oneTimePreKeyId: oneTimePreKeyId),
+      );
+
+      expect(await sessionService.hasSession(bobAddr), isTrue);
+      final IdentityKey? stored = await aliceStore.getIdentity(bobAddr);
+      expect(stored!.serialize(), equals(bobIdentity.getPublicKey().serialize()));
+    });
+
+    test('two sibling addresses (same account, different installation_token) get independent sessions', () async {
+      // Option Y addressing: name = "{registrationId}::{installation_token}".
+      // Confirms the name-keyed session store keeps sibling sessions distinct
+      // (no collision), which is the crux of PRD-153D.
+      final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
+      const String siblingA = '0xacc::tokenA';
+      const String siblingB = '0xacc::tokenB';
+
+      await manager.ensureSessionWithBundle(siblingA, bobBundle(oneTimePreKeyPair: bobOneTimePreKeyPair, oneTimePreKeyId: oneTimePreKeyId));
+      final ECKeyPair otpB = Curve.generateKeyPair();
+      await manager.ensureSessionWithBundle(siblingB, bobBundle(oneTimePreKeyPair: otpB, oneTimePreKeyId: 555));
+
+      expect(await sessionService.hasSession(addressParser.parse(siblingA)), isTrue);
+      expect(await sessionService.hasSession(addressParser.parse(siblingB)), isTrue);
+
+      // Removing one sibling leaves the other intact.
+      await manager.deleteSession(siblingA);
+      expect(await sessionService.hasSession(addressParser.parse(siblingA)), isFalse);
+      expect(await sessionService.hasSession(addressParser.parse(siblingB)), isTrue);
+    });
+  });
+}

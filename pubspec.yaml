@@ -1,0 +1,20 @@
+name: arx_messaging_sdk_workspace
+publish_to: none
+environment:
+  sdk: ^3.11.4
+workspace:
+- packages/pipe_log
+- packages/comm_pipe
+- packages/arx_signal_rust
+- packages/signal_crypto
+- packages/signal_secure_messenger
+- packages/arx_messaging_test_support
+- examples/local_delivery
+dependency_overrides:
+  web: any
+  pointycastle: ^4.0.0
+  analyzer: 8.2.0
+  protobuf: 4.1.0
+  web3dart: ^3.0.2
+  web_socket_channel: ^3.0.0
+  http: 1.6.0

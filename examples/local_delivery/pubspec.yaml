@@ -1,0 +1,17 @@
+name: local_delivery
+description: Synthetic encrypted delivery over a loopback HTTP server.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.11.4
+dependencies:
+  comm_pipe:
+    path: ../../packages/comm_pipe
+  signal_crypto:
+    path: ../../packages/signal_crypto
+  signal_secure_messenger:
+    path: ../../packages/signal_secure_messenger
+  libsignal_protocol_dart: ^0.7.2
+  sqlite3: ^2.9.3
+dev_dependencies:
+  lints: any

@@ -1,0 +1,1 @@
+enum EventAck { noAck, needsAck }

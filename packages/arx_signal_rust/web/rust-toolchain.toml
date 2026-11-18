@@ -1,0 +1,4 @@
+[toolchain]
+# Same pinned compiler as ../rust; the browser target only.
+channel = "1.96.0"
+targets = ["wasm32-unknown-unknown"]

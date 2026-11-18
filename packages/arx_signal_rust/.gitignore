@@ -1,0 +1,7 @@
+rust/target/
+.dart_tool/
+# The root .gitignore drops *.lock; the crate lock pins libsignal and the
+# crypto crates, so it is tracked.
+!rust/Cargo.lock
+lib/src/web/pkg/
+!web/Cargo.lock

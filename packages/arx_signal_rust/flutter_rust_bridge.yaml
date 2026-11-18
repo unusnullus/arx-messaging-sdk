@@ -1,0 +1,6 @@
+rust_input: crate::api
+rust_root: rust/
+dart_output: lib/src/rust
+# Plain Dart package (no Flutter dependency) so signal_crypto can keep running
+# under `dart test`.
+dart_entrypoint_class_name: ArxSignalRust
