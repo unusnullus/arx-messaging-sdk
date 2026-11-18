@@ -242,14 +242,14 @@ Future<void> main() async {
     open.add(bob);
     final IdentityKeyPair identity = await bob.protocol.getIdentityKeyPair();
     final String first = await alice.messenger.generateEventId();
-    await alice.messenger.send(
+    final Map<String, SendTicket> firstTickets = await alice.messenger.send(
       type: messageType,
       payload: <String, dynamic>{'text': 'synthetic-secret-1'},
       recipients: <String>['bob'],
       eventId: first,
     );
     await alice.messenger.flush();
-    await waitUntil(() => server.acknowledged.contains(first), server);
+    await waitUntil(() => server.acknowledged.contains(first) && firstTickets['bob']!.currentStatus == EventStatus.delivered, server);
     if (bob.content.select('SELECT * FROM content').length != 1 || bob.deliveries != 1) throw StateError('Duplicate delivered twice');
 
     await bob.close();
@@ -261,14 +261,14 @@ Future<void> main() async {
     }
     bob.inbound.controller.add(server.captured.first);
     final String second = await bob.messenger.generateEventId();
-    await bob.messenger.send(
+    final Map<String, SendTicket> secondTickets = await bob.messenger.send(
       type: messageType,
       payload: <String, dynamic>{'text': 'synthetic-secret-2'},
       recipients: <String>['alice'],
       eventId: second,
     );
     await bob.messenger.flush();
-    await waitUntil(() => server.acknowledged.contains(second), server);
+    await waitUntil(() => server.acknowledged.contains(second) && secondTickets['alice']!.currentStatus == EventStatus.delivered, server);
     await Future<void>.delayed(const Duration(milliseconds: 200));
     if (bob.deliveries != 0 || bob.content.select('SELECT * FROM content').length != 1) throw StateError('Restart lost dedup state');
     if (alice.content.select('SELECT body FROM content').single['body'] != '{"text":"synthetic-secret-2"}') {

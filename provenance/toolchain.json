@@ -1,0 +1,15 @@
+{
+  "flutter": "3.41.6",
+  "dart": "3.11.4",
+  "rust": "1.96.0",
+  "protoc": "33.0",
+  "flutter_rust_bridge_codegen": "2.13.0",
+  "cargo_expand": "1.0.127",
+  "wasm_bindgen_cli": "0.2.100",
+  "cocoapods_observed_for_baseline_and_candidate": "1.17.0",
+  "pyyaml": "6.0.3",
+  "gitleaks": "8.30.1",
+  "actionlint_local": "1.7.12",
+  "notes": "Public build/test tools only. Generator/tool transitive licensing and final notice approval remain part of publication review.",
+  "firefox_local_baseline_and_candidate": "160.0.1"
+}

@@ -10,6 +10,7 @@ are checked separately from packaging adaptations.
 | Default Dart suites | 1,923 pass, 5 skip | Same counts; no failures |
 | Native Rust fixtures | 13 pass, 1 ignored generator | Same counts |
 | Chrome interop/state/XEdDSA suite | 31 pass, 1 skipped generator | Same counts |
+| Firefox 160.0.1 interop/state/XEdDSA suite | 31 pass, 1 skipped generator | Same counts |
 | Fixture-only 0.106.2 compatibility project | 6 pass | 6 pass |
 | Analyzer | 15 informational lints, no errors/warnings | Identical diagnostics; new example/support code clean |
 | FFI regeneration | Committed source from FRB 2.13.0 | 7 generated files byte-identical after original 140-column formatting |
@@ -39,8 +40,28 @@ The bridge regeneration also pins cargo-expand 1.0.127 and the Rust formatter.
 
 CI definitions cover Linux/Windows/macOS, Chrome/Firefox, unsigned mobile example
 builds, fixture compatibility and source scanning. They have not been executed on
-GitHub: the candidate has no remote and has not been published. Windows/Linux/
-Firefox execution is still required before declaring the platform matrix green.
+GitHub: the candidate has no remote and has not been published. Windows/Linux execution is still required before declaring the platform matrix green.
 No app/device installation, real account, key, session or wallet was touched.
 ARX integration, production browser storage, native extension lifecycle and
 application upgrade acceptance remain later iterations.
+
+## Clean checkout and final review
+
+A separate clone at `fac423ce3a6a2040933057fb07f2dbb0e4c58908`, with an empty
+Dart package cache, passed all 1,923 default tests (5 original skips), the local
+HTTP example and the separate Git consumer's 98 public contract tests. Its Git
+working tree remained clean. External hosted versions and Git revisions were
+checked explicitly. Later candidate changes affect only CI/docs and a stronger
+example assertion: both senders must actually reach `EventStatus.delivered`.
+That assertion passed against both workspace and external Git dependencies.
+
+Actionlint 1.7.12 accepted the CI workflow. Shell syntax and Python parsing passed.
+Gitleaks 8.30.1 found no unreviewed findings in the staged snapshot; 22 exact,
+hash-bound fixture/lock matches were reviewed. All 600 copied source files and
+217 retained license/notice texts match their manifests.
+
+See `provenance/validation-results.json` for counts and log digests. Results prove
+package extraction and the exercised contracts, not a completed host cutover or
+a guarantee covering unexecuted platforms. AM-4190 remains open for hosted
+Windows/Linux CI before full platform acceptance. Publication decisions remain
+in AM-4193 and do not block this private/local candidate.

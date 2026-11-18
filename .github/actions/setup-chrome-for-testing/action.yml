@@ -1,0 +1,155 @@
+name: Install Chrome for Testing
+description: >-
+  A pinned Chrome for Testing build for `dart test -p chrome` (PRD-279K XD.4c,
+  AM-2824): one fixed version, refused unless its SHA-256 is the pinned one,
+  the system libraries its own deb.deps names, and CHROME_EXECUTABLE for the
+  steps after it.
+
+# No inputs, on purpose. The version and the SHA-256 below ARE the contract
+# (docs/conventions/cicd.md, "Toolchain Pins"), and the selector pins this
+# file's digest (ACTION_CONTRACTS in scripts/select_affected_tests.py): a bump
+# is a reviewed edit here and to that digest, never an input a caller widens.
+#
+# What it runs, in order:
+# 1. the linux64 zip of the pinned version from Google's Chrome for Testing
+#    bucket, into a temporary directory, refused unless its SHA-256 is the pin
+#    (the pin was taken from a download whose MD5 matched the bucket's own
+#    x-goog-hash for the object);
+# 2. `unzip`, then the packages the archive's own `deb.deps` names, through
+#    `apt-get satisfy`: the list ships with the pinned build, so a bump brings
+#    its own. The ARC pods' apt sources are Ubuntu 24.04's (noble), where the
+#    `t64` packages provide the names it uses; on 22.04 they are packages of
+#    their own. This script ran green on both, in a container, as a non-root
+#    user with sudo (with the same version's linux-arm64 build: emulated, the
+#    x86_64 one cannot start its child processes);
+# 3. a check that every library the binary needs resolves (`ldd`), that it
+#    reports the pinned version, and that it starts headless the way
+#    package:test starts it, as far as DevTools listening, so a broken install
+#    or a refused sandbox fails here and never reads as a test failure;
+# 4. a wrapper that adds `--no-sandbox`, for every later step of the job, two
+#    ways: as CHROME_EXECUTABLE, which package:test's Chrome runner reads
+#    instead of looking for `google-chrome` on PATH while no dart_test.yaml
+#    overrides Chrome's settings, and first on PATH as `google-chrome`,
+#    package:test's default, which it starts once a package's dart_test.yaml
+#    does override them (packages/arx_web_core's does, for the WebRTC tests'
+#    fake media devices, PRD-279L M6.3 / AM-3420: package:test 1.30's
+#    settings merge carries no environment override, so CHROME_EXECUTABLE is
+#    ignored there). Without this step no Chrome exists on the runner, so the
+#    browser tests fail rather than run on another one.
+#
+# Each refusal is proven to fail: ChromeActionScriptTests in
+# scripts/test_select_affected_tests.py runs this very script, read out of this
+# file, with fake tools first on PATH, and wants a non-zero exit and its message
+# for a download that is not the pin, another version, a library ldd cannot
+# resolve, an ldd that fails and a Chrome that does not start (and exit 0 with
+# CHROME_EXECUTABLE, the PATH entry and the `google-chrome` link written when
+# nothing is wrong).
+#
+# Why `--no-sandbox`: Chrome's sandbox needs unprivileged user namespaces or a
+# setuid helper, which a runner pod's seccomp, AppArmor or kernel settings may
+# refuse, and Chrome then exits with "No usable sandbox!". The pages it loads
+# are this repository's own tests, served from localhost by the test runner.
+# The job that uses this action holds no secret and a read-only token that its
+# checkout does not persist.
+
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned Chrome for Testing
+      shell: bash
+      run: |
+        set -euo pipefail
+        version='154.0.8037.92'
+        sha256='ff43322f335e436b2f4dcdfeeec5db032299e335a7e8c1c618b326e100ce8732'
+        url="https://storage.googleapis.com/chrome-for-testing-public/${version}/linux64/chrome-linux64.zip"
+        if [ "$(uname -s)/$(uname -m)" != 'Linux/x86_64' ]; then
+          echo "::error::Chrome for Testing's linux64 build runs on Linux x86_64 only; this runner is $(uname -s)/$(uname -m)"
+          exit 1
+        fi
+        dir="$RUNNER_TEMP/chrome-for-testing"
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        zip="$dir/chrome-linux64.zip"
+        echo "info  downloading Chrome for Testing ${version} (linux64): ${url}"
+        # The retries are fetch_sqlite3_wasm.sh's; the SHA-256 judges whatever arrives.
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 300 \
+          --retry 3 --retry-delay 5 --retry-max-time 600 --retry-all-errors -o "$zip" "$url"
+        actual=$(sha256sum "$zip" | awk '{print $1}')
+        if [ "$actual" != "$sha256" ]; then
+          echo "::error::chrome-linux64.zip ${version} is not the pinned build: expected sha256 ${sha256}, got ${actual}"
+          exit 1
+        fi
+        echo "ok    chrome-linux64.zip ${version}: sha256 ${actual}, the pinned build"
+
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get update -q
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends unzip
+        unzip -q "$zip" -d "$dir"
+        rm -f "$zip"
+        chrome="$dir/chrome-linux64/chrome"
+        deps=$(grep -v '^[[:space:]]*$' "$dir/chrome-linux64/deb.deps" | paste -sd, -)
+        if [ -z "$deps" ]; then
+          echo "::error::chrome-linux64/deb.deps names no package: refusing to guess Chrome's libraries"
+          exit 1
+        fi
+        echo "info  installing what chrome-linux64/deb.deps names: ${deps}"
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get satisfy -y -q --no-install-recommends "$deps"
+        # ldd on its own line: in a pipe, `|| true` would also swallow ldd's own failure.
+        if ! libraries=$(ldd "$chrome"); then
+          echo "::error::ldd cannot read Chrome for Testing ${version} ($chrome); its message is above"
+          exit 1
+        fi
+        missing=$(printf '%s\n' "$libraries" | grep 'not found' || true)
+        if [ -n "$missing" ]; then
+          echo "::error::Chrome for Testing ${version} needs libraries that are not installed: ${missing}"
+          exit 1
+        fi
+
+        wrapper="$dir/chrome-for-testing"
+        printf '#!/usr/bin/env bash\nexec %q --no-sandbox "$@"\n' "$chrome" > "$wrapper"
+        chmod 0755 "$wrapper"
+        reported=$("$wrapper" --version)
+        case "$reported" in
+          "Google Chrome for Testing ${version}"*) echo "ok    ${reported}" ;;
+          *)
+            echo "::error::the binary reports '${reported}', not Google Chrome for Testing ${version}"
+            exit 1
+            ;;
+        esac
+        # Headless, as package:test starts it (its flags, a profile of its own,
+        # a DevTools port), until Chrome reports DevTools listening: the browser
+        # process is up, past the sandbox and the zygote. Then stopped. Its
+        # profile stays in RUNNER_TEMP, which the runner deletes: the child
+        # processes take a few seconds to exit and still write to it meanwhile.
+        log="$dir/smoke.log"
+        : > "$log"
+        "$wrapper" --headless --disable-gpu --disable-dev-shm-usage --no-first-run --no-default-browser-check \
+          --user-data-dir="$dir/smoke-profile" --remote-debugging-port=0 about:blank 2> "$log" &
+        pid=$!
+        started=0
+        for _ in $(seq 1 60); do
+          if grep -q '^DevTools listening on ws://' "$log"; then
+            started=1
+            break
+          fi
+          if ! kill -0 "$pid" 2> /dev/null; then
+            break
+          fi
+          sleep 1
+        done
+        kill "$pid" 2> /dev/null || true
+        wait "$pid" 2> /dev/null || true
+        if [ "$started" -ne 1 ]; then
+          echo "::error::Chrome for Testing ${version} did not start headless within 60 s; its stderr follows"
+          cat "$log"
+          exit 1
+        fi
+        echo "ok    Chrome for Testing ${version} starts headless ($(grep -m 1 '^DevTools listening' "$log"))"
+        echo "CHROME_EXECUTABLE=${wrapper}" >> "$GITHUB_ENV"
+        echo "ok    CHROME_EXECUTABLE=${wrapper}: Chrome for Testing ${version}, with --no-sandbox"
+        # package:test reads CHROME_EXECUTABLE only while no dart_test.yaml overrides
+        # Chrome's settings (its settings merge carries no environment override);
+        # packages/arx_web_core's does (AM-3420), so the wrapper is also package:test's
+        # default, `google-chrome`, first on PATH (GITHUB_PATH entries are prepended).
+        ln -s "$wrapper" "$dir/google-chrome"
+        echo "$dir" >> "$GITHUB_PATH"
+        echo "ok    google-chrome first on PATH (${dir}): the same wrapper, for a dart_test.yaml that overrides Chrome's settings"

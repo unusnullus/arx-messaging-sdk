@@ -4195,6 +4195,13 @@
       "source_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
       "candidate_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
       "adaptation": "Unchanged shared store contract exposed through a development-only package"
+    },
+    {
+      "source_path": ".github/actions/setup-chrome-for-testing/action.yml",
+      "path": ".github/actions/setup-chrome-for-testing/action.yml",
+      "source_sha256": "26a4908c94a14095749db07c6697752636c45375a653fc3da34194dfadefce15",
+      "candidate_sha256": "26a4908c94a14095749db07c6697752636c45375a653fc3da34194dfadefce15",
+      "adaptation": null
     }
   ],
   "excluded": [

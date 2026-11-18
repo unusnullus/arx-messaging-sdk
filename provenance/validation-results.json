@@ -1,0 +1,151 @@
+{
+  "date": "2026-11-18",
+  "source_commit": "120be8e734dae17f81cf31f26d1416ff6a77775e",
+  "runtime_package_source": "Unchanged from frozen ARX baseline; see source-manifest.json",
+  "dart_suites": [
+    {
+      "report": "am4190-test-arx_signal_rust.jsonl",
+      "sha256": "b4a9a1e36d5d0581ea9a3ce080019addd06b3c01d27860047c37056d387de765",
+      "counts": {
+        "skipped": 2,
+        "success": 37
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-test-comm_pipe.jsonl",
+      "sha256": "9cf4add7a84d5f43032703794d3370febaba0a32c24c833584ffda61ee064cf1",
+      "counts": {
+        "success": 1058
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-test-pipe_log.jsonl",
+      "sha256": "7fe746e77539df74a67eb7bc6954f4b337c5dfa17733b167efc110684ef598fd",
+      "counts": {
+        "success": 6
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-test-signal_crypto.jsonl",
+      "sha256": "4c651de88a346642d130158ace27b875746e476b07af9df48aab726e974fae5e",
+      "counts": {
+        "success": 587,
+        "skipped": 1
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-test-signal_secure_messenger.jsonl",
+      "sha256": "de84dcf98bb46b20d06fd0ba91230b78bd53053c37343b03e546fdd7e69b4c35",
+      "counts": {
+        "success": 235,
+        "skipped": 2
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-baseline-browser.jsonl",
+      "sha256": "cf120485bd03bf19b4ea43907b7a7c0f3a39f78d2547f154f9fcafd1d2ef59de",
+      "counts": {
+        "skipped": 1,
+        "success": 31
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-external-contract.jsonl",
+      "sha256": "3c895b64bbec9c403d453aa51e084d60536b9d4cc7af2c4bafdb409aadc5feb0",
+      "counts": {
+        "success": 98
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-clean-arx_signal_rust.jsonl",
+      "sha256": "29cdd3a67b53b47a65be52fd95ace781cf80a896c5c5ca9750b2ef2c80a05999",
+      "counts": {
+        "skipped": 2,
+        "success": 37
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-clean-comm_pipe.jsonl",
+      "sha256": "7472a43b01c41d547389214e99c6f3ebf3e3fdd2cc82a01a31c2bfc4dd7c9bf1",
+      "counts": {
+        "success": 1058
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-clean-pipe_log.jsonl",
+      "sha256": "084eb081580676a1d8f622779a6224732047aa5f55f2d95e5357edb43286a4b2",
+      "counts": {
+        "success": 6
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-clean-signal_crypto.jsonl",
+      "sha256": "6d6a4820e1875060272d30456cc018e83f14a9354bbd6ebdf2775f636f5b1bcb",
+      "counts": {
+        "success": 587,
+        "skipped": 1
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-clean-signal_secure_messenger.jsonl",
+      "sha256": "15c606e3a9839326e72139fc4e566dc4042894c992372935e07e287e7d11017f",
+      "counts": {
+        "success": 235,
+        "skipped": 2
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-baseline-firefox.jsonl",
+      "sha256": "620e39c30fc77bb2f9b31d0f15b0bfb8feb2f143995517a3161a2a32329ba150",
+      "counts": {
+        "success": 31,
+        "skipped": 1
+      },
+      "success": true
+    },
+    {
+      "report": "am4190-candidate-firefox.jsonl",
+      "sha256": "0736623d7964e4523dc642043d4e342ab74d6bc488b35c427731c129e91f4cd0",
+      "counts": {
+        "skipped": 1,
+        "success": 31
+      },
+      "success": true
+    }
+  ],
+  "platforms_executed": [
+    "macOS arm64 native tests",
+    "Chrome WASM tests",
+    "Android arm64 example build",
+    "iOS simulator example build",
+    "Firefox 160.0.1 WASM tests; baseline and candidate"
+  ],
+  "platform_ci": "Definitions prepared; no GitHub repository or run created",
+  "not_application_acceptance": true,
+  "clean_checkout_revision": "fac423ce3a6a2040933057fb07f2dbb0e4c58908",
+  "clean_checkout_pub_cache": "Fresh empty cache; public hosted dependencies only; no private ARX checkout used",
+  "runtime_changes_after_clean_checkout": "None; subsequent changes are documentation, CI tooling and stronger sender-ACK assertion in the example",
+  "additional_checks": {
+    "generated_files_byte_identical": 7,
+    "native_rust_passed": 13,
+    "native_rust_ignored_generator": 1,
+    "fixture_only_0_106_passed": 6,
+    "external_git_contract_passed": 98,
+    "sender_delivered_status_verified": true,
+    "secret_scan_reviewed_findings": 22,
+    "secret_scan_unreviewed_findings": 0,
+    "ci_yaml_actionlint": "1.7.12 passed"
+  }
+}

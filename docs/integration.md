@@ -44,3 +44,16 @@ Test support remains available from `signal_crypto/testing.dart`,
 `arx_signal_rust/testing.dart`, and `signal_secure_messenger/testing.dart`.
 Host tests that import package test directories still need the AM-4191 migration;
 do not delete those imports or internal packages before that work is accepted.
+
+## External package resolution
+
+Use one repository URL and full commit SHA for all five runtime packages. Keep
+the package paths under `packages/` and preserve the host's dependency overrides.
+Relative dependencies inside those packages resolve within the same Git revision;
+the standalone consumer check exercises this actual Pub behavior.
+
+The SDK workspace lock does not constrain a consuming app. The host must retain
+its own lock and compare versions/hashes before accepting a pin change. The SDK's
+root overrides document the baseline constraints, not a request to upgrade them.
+AM-4191 prepares the host's tooling/test paths; AM-4192 changes its dependency pin.
+No host dependency has been switched by this candidate.

@@ -63,6 +63,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/prepare
+      - uses: ./.github/actions/setup-chrome-for-testing
       - name: Browser toolchain
         run: |
           rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
@@ -70,6 +71,8 @@ jobs:
       - name: Chrome
         run: bash scripts/test_web.sh
       - name: Firefox
+        env:
+          MOZ_HEADLESS: '1'
         run: SDK_BROWSER=firefox bash scripts/test_web.sh
 
   mobile-build:
