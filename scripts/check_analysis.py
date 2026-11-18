@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DART = shutil.which('dart')
 if DART is None:
     raise SystemExit('Dart executable was not found on PATH')
+# Windows PATHEXT may return .EXE; Dart's hook runner expects lowercase .exe.
+if Path(DART).suffix.lower() == '.exe':
+    DART = str(Path(DART).with_suffix('.exe'))
 baseline = set(json.loads((ROOT / 'provenance/analyzer-baseline.json').read_text()))
 actual = set()
 targets = [

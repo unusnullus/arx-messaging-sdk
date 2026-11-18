@@ -80,5 +80,6 @@ fixture compatibility and binding regeneration. Windows exposed two existing DI
 tests deleting open SQLite files during cleanup. Their teardown now awaits the
 existing shutdown/close APIs before deleting test-owned temporary files; test
 assertions and production implementations are unchanged. Python checks also
-resolve Dart through PATH explicitly so Windows can invoke `dart.bat`. The
+resolve Dart through PATH explicitly and normalize the Windows `.exe` suffix
+so Dart's native-hook runner does not append a second extension. The
 corrected candidate must pass the complete workflow before acceptance.

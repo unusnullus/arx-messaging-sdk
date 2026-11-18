@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DART = shutil.which('dart')
 if DART is None:
     raise SystemExit('Dart executable was not found on PATH')
+# Windows PATHEXT may return .EXE; Dart's hook runner expects lowercase .exe.
+if Path(DART).suffix.lower() == '.exe':
+    DART = str(Path(DART).with_suffix('.exe'))
 revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT).decode().strip()
 runtime = ['pipe_log', 'comm_pipe', 'arx_signal_rust', 'signal_crypto', 'signal_secure_messenger']
 support = 'arx_messaging_test_support'

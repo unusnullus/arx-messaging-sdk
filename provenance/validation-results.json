@@ -161,5 +161,11 @@
       "fixture-compat"
     ],
     "failure": "Windows DI test cleanup attempted to delete two open SQLite databases; all test assertions passed before cleanup. The test teardown now awaits shutdown and closes the test-owned key database before deletion. Runtime sources remain unchanged."
+  },
+  "windows_followup_run": {
+    "url": "https://github.com/unusnullus/arx-messaging-sdk/actions/runs/44299595053",
+    "revision": "4795f8a689b026876d9fa8d6b1d9d325137e49db",
+    "passed": "All package suites, local encrypted HTTP example and analyzer passed on Windows; the other seven jobs passed.",
+    "failure": "External-consumer Python launcher resolved dart.EXE from PATHEXT; Dart native hook runner appended .exe again. Check scripts now normalize the executable suffix. No runtime change."
   }
 }
