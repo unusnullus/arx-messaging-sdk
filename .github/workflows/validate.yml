@@ -49,6 +49,11 @@ jobs:
           (cd examples/local_delivery && dart run bin/main.dart)
       - name: Analyze without new diagnostics
         run: python3 scripts/check_analysis.py
+      - name: Separate consumer pinned to this Git commit
+        run: |
+          set -euo pipefail
+          if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
+          python scripts/check_git_consumer.py
 
   web:
     runs-on: ubuntu-24.04

@@ -22,3 +22,10 @@ contract = ROOT / 'packages/comm_pipe/test/store/event_store_contract.dart'
 export = ROOT / 'packages/arx_messaging_test_support/lib/src/event_store_contract.dart'
 if contract.read_bytes() != export.read_bytes():
     raise SystemExit('Public test-support contract drifted from the original contract')
+
+inventory = json.loads((ROOT / 'provenance/third-party-inventory.json').read_text())
+notices = {item['path']: item['sha256'] for package in inventory['packages'] for item in package['licenses']}
+for path, expected in notices.items():
+    if hashlib.sha256((ROOT / path).read_bytes()).hexdigest() != expected:
+        raise SystemExit('Third-party notice bytes changed: ' + path)
+print(f'Verified {len(notices)} retained license/notice texts.')

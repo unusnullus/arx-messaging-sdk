@@ -13,9 +13,15 @@ are checked separately from packaging adaptations.
 | Fixture-only 0.106.2 compatibility project | 6 pass | 6 pass |
 | Analyzer | 15 informational lints, no errors/warnings | Identical diagnostics; new example/support code clean |
 | FFI regeneration | Committed source from FRB 2.13.0 | 7 generated files byte-identical after original 140-column formatting |
-| Android arm64 example | Before/after build comparison in progress | Debug APK builds |
-| iOS simulator example | Before/after build comparison in progress | Debug simulator app builds |
+| Android arm64 example | Debug APK builds | Debug APK builds with the same resolved dependencies |
+| iOS simulator example | Debug simulator app builds | Debug simulator app builds; Podfile.lock is identical |
 | Local production-composition HTTP example | New extraction harness | Encrypted exchange, durable commit before ACK, duplicates, restart and reply pass |
+
+A separate project resolved all five runtime packages and the test-support package
+from one local Git SHA, without access to private ARX. Its encrypted HTTP example
+passed, all 98 public EventStore contract cases passed, and shared hosted package
+versions/sources/hashes matched the frozen baseline. `scripts/check_git_consumer.py`
+reproduces this acceptance check.
 
 The five Dart skips remain the original opt-in transcript/benchmark generator,
 large AES-GCM vector and two stdout-interception cases. They were not added to

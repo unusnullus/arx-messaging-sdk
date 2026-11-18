@@ -77,3 +77,7 @@ from the locked public package metadata. Some crate archives declare a license
 but omit its text; these gaps are listed and remain publication-review inputs.
 Stage the exact candidate and run `python3 scripts/scan_secrets.py` with gitleaks
 8.30.1 on PATH. Only reviewed, file-hash-bound synthetic fixture findings pass.
+
+After creating a local candidate commit, run `python3 scripts/check_git_consumer.py`.
+It resolves the SDK through Git in a separate temporary consumer, verifies the pin
+and dependency identities, then runs encrypted delivery and the public store contract.

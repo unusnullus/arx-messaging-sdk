@@ -16,7 +16,7 @@ events; none should be reported as the others.
 Keep event IDs and recipient addressing unchanged through retries and redelivery.
 Persist content and its event-ID marker atomically before confirming the commit.
 Pass `wasContentCommitted` only if the host actually provides that atomic marker.
-ARX's baseline intentionally does not wire this callback; this repository move
+ARX's baseline does not wire this callback; this repository move
 does not repair its known group duplicate-to-hole transaction boundary.
 
 Preserve dynamic PQ, ACK-after-decode and commit-ledger callbacks. Publishing

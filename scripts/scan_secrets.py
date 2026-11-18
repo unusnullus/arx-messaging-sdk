@@ -36,4 +36,4 @@ with tempfile.TemporaryDirectory(prefix='sdk-secret-scan-') as tmp:
             failures.append(f'{path}:{item["StartLine"]}: {item["RuleID"]}')
     if failures:
         raise SystemExit('Unreviewed secret-scan findings (values redacted):\n' + '\n'.join(failures))
-    print(f'Scanned {len(tracked)} staged files; {len(findings)} hash-bound synthetic fixture findings; no unreviewed findings.')
+    print(f'Scanned {len(tracked)} staged files; {len(findings)} hash-bound reviewed fixture/lock findings; no unreviewed findings.')

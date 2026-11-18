@@ -12,7 +12,7 @@ not proof that an installed application equals a public build.
 
 Production `lib/`, native Rust and WASM source, generated bindings, fixtures and
 existing tests are retained unchanged. Packaging changes are confined to workspace
-resolution, standalone tooling/documentation and developer CLI defaults. Those
+resolution, optional host-path checks, standalone tooling/documentation and developer CLI defaults. Those
 defaults use loopback endpoints and empty credentials rather than private backend
 configuration. They are not the runtime configuration ARX injects.
 
@@ -23,3 +23,8 @@ in pubspec.lock, but version, source, content hash and package set are checked.
 
 There is no new first-party license declaration. Attribution and third-party
 notices remain subject to the exact-snapshot review in AM-4193.
+
+The device-example lock preserves all 59 external dependencies from ARX. Its
+CocoaPods lock matches the unchanged baseline build. The compatibility-only
+0.106.2 crate now has a lock captured from an isolated baseline run; its six
+fixtures pass before and after extraction. No runtime engine pin changed.
