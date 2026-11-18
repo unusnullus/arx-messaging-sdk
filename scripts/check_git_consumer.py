@@ -9,6 +9,9 @@ import tempfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+DART = shutil.which('dart')
+if DART is None:
+    raise SystemExit('Dart executable was not found on PATH')
 revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT).decode().strip()
 runtime = ['pipe_log', 'comm_pipe', 'arx_signal_rust', 'signal_crypto', 'signal_secure_messenger']
 support = 'arx_messaging_test_support'
@@ -40,8 +43,8 @@ with tempfile.TemporaryDirectory(prefix='sdk-git-consumer-') as tmp:
         "import 'package:arx_messaging_test_support/arx_messaging_test_support.dart';",
     )
     (target / 'test/store_test.dart').write_text(contract)
-    subprocess.run(['dart', 'pub', 'get', '--no-example'], cwd=target, check=True)
-    subprocess.run(['dart', 'pub', 'get', '--no-example', '--enforce-lockfile'], cwd=target, check=True)
+    subprocess.run([DART, 'pub', 'get', '--no-example'], cwd=target, check=True)
+    subprocess.run([DART, 'pub', 'get', '--no-example', '--enforce-lockfile'], cwd=target, check=True)
     locked = yaml.safe_load((target / 'pubspec.lock').read_text())['packages']
     for name in runtime + [support]:
         if locked[name]['source'] != 'git' or locked[name]['description']['resolved-ref'] != revision:
@@ -51,6 +54,6 @@ with tempfile.TemporaryDirectory(prefix='sdk-git-consumer-') as tmp:
             expected = baseline[name]
             if any(package[key] != expected[key] for key in ('version', 'source', 'description')):
                 raise SystemExit('External consumer dependency drift: ' + name)
-    subprocess.run(['dart', 'run', 'bin/main.dart'], cwd=target, check=True)
-    subprocess.run(['dart', 'test'], cwd=target, check=True)
+    subprocess.run([DART, 'run', 'bin/main.dart'], cwd=target, check=True)
+    subprocess.run([DART, 'test'], cwd=target, check=True)
     print(f'External Git consumer passed at {revision}; shared hosted dependencies match the ARX baseline.')

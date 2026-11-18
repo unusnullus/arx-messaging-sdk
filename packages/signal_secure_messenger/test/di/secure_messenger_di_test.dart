@@ -4,7 +4,7 @@ import 'package:comm_pipe/comm_pipe.dart' show CodecRegistry, CommPipe, Dispatch
 import 'package:get_it/get_it.dart';
 // ignore: depend_on_referenced_packages
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
-import 'package:signal_crypto/signal_crypto.dart' show CryptoEventStream;
+import 'package:signal_crypto/signal_crypto.dart' show CryptoEventStream, SignalKeyDatabase;
 import 'package:signal_crypto/signal_crypto_codec.dart' show SignalCodec;
 import 'package:signal_crypto/signal_crypto_lifecycle.dart' show CryptoKeyManager, FileCryptoService;
 import 'package:signal_crypto/testing.dart';
@@ -194,10 +194,14 @@ void main() {
     group('protocolStoreDbPath flow', () {
       test('opens a SignalKeyDatabase + SqliteProtocolStore from disk and wires wipeProtocolStore', () async {
         final Directory tmp = await Directory.systemTemp.createTemp('ssm_c2_');
+        final String dbPath = '${tmp.path}/signal_keys.db';
         addTearDown(() async {
+          if (locator.isRegistered<SecureMessenger>()) {
+            await locator<SecureMessenger>().shutdown();
+          }
+          await SignalKeyDatabase.closeForPath(dbPath);
           await tmp.delete(recursive: true);
         });
-        final String dbPath = '${tmp.path}/signal_keys.db';
 
         await SecureMessengerDI.register(
           locator,
@@ -226,10 +230,13 @@ void main() {
     group('eventStoreDbPath flow', () {
       test('opens an EventStoreSqlite from disk', () async {
         final Directory tmp = await Directory.systemTemp.createTemp('ssm_c3_');
+        final String dbPath = '${tmp.path}/events.db';
         addTearDown(() async {
+          if (locator.isRegistered<SecureMessenger>()) {
+            await locator<SecureMessenger>().shutdown();
+          }
           await tmp.delete(recursive: true);
         });
-        final String dbPath = '${tmp.path}/events.db';
 
         final InMemoryProtocolStore protocolStore = InMemoryProtocolStore(
           identityKeyPair: generateIdentityKeyPair(),

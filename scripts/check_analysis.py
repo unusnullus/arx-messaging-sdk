@@ -2,9 +2,13 @@
 """Reject new diagnostics without rewriting unchanged baseline runtime code."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+DART = shutil.which('dart')
+if DART is None:
+    raise SystemExit('Dart executable was not found on PATH')
 baseline = set(json.loads((ROOT / 'provenance/analyzer-baseline.json').read_text()))
 actual = set()
 targets = [
@@ -13,7 +17,7 @@ targets = [
     'packages/arx_messaging_test_support', 'examples/local_delivery',
 ]
 for target in targets:
-    result = subprocess.run(['dart', 'analyze', '--format', 'machine'], cwd=ROOT / target, capture_output=True, text=True)
+    result = subprocess.run([DART, 'analyze', '--format', 'machine'], cwd=ROOT / target, capture_output=True, text=True)
     found = 0
     for line in (result.stdout + '\n' + result.stderr).splitlines():
         parts = line.split('|', 7)

@@ -1,7 +1,8 @@
 # ARX Messaging SDK
 
-Private candidate for AM-4190. This repository has not been approved for public
-release. No first-party license grant is implied. See [publication](docs/publication.md).
+Private candidate for AM-4190, hosted at
+[unusnullus/arx-messaging-sdk](https://github.com/unusnullus/arx-messaging-sdk).
+This repository has not been approved for public release. No first-party license grant is implied. See [publication](docs/publication.md).
 
 This is the existing ARX messaging implementation, extracted at
 `120be8e734dae17f81cf31f26d1416ff6a77775e`. It is not a new protocol or a Signal
@@ -30,3 +31,7 @@ There is no automatic release or publication workflow. All packages retain
 `publish_to: none`. A future consumer must pin one full repository SHA for all
 packages and commit its lockfile. A root SDK lockfile does not override an
 application's dependency resolution: the host must compare its own resolved graph.
+
+[Standalone CI](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml)
+checks the desktop matrix, browsers, mobile example builds, generated bindings and
+source safety. CI does not publish packages or change ARX dependencies.

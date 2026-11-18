@@ -38,9 +38,12 @@ The browser build uses wasm-bindgen 0.2.100 and produces JS/WASM locally. Native
 and browser runs here used macOS arm64, Dart 3.11.4, Rust 1.96.0 and protoc 33.0.
 The bridge regeneration also pins cargo-expand 1.0.127 and the Rust formatter.
 
-CI definitions cover Linux/Windows/macOS, Chrome/Firefox, unsigned mobile example
-builds, fixture compatibility and source scanning. They have not been executed on
-GitHub: the candidate has no remote and has not been published. Windows/Linux execution is still required before declaring the platform matrix green.
+The SDK now has a separate private GitHub repository.
+[Hosted validation](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml)
+covers Linux/Windows/macOS, Chrome/Firefox, unsigned mobile example builds,
+fixture compatibility, source scanning and reproducible bindings. Acceptance
+requires every job to pass on the candidate revision; a local result alone does
+not satisfy the hosted platform gate.
 No app/device installation, real account, key, session or wallet was touched.
 ARX integration, production browser storage, native extension lifecycle and
 application upgrade acceptance remain later iterations.
@@ -62,6 +65,20 @@ hash-bound fixture/lock matches were reviewed. All 600 copied source files and
 
 See `provenance/validation-results.json` for counts and log digests. Results prove
 package extraction and the exercised contracts, not a completed host cutover or
-a guarantee covering unexecuted platforms. AM-4190 remains open for hosted
-Windows/Linux CI before full platform acceptance. Publication decisions remain
-in AM-4193 and do not block this private/local candidate.
+a guarantee covering unexecuted application scenarios. The hosted CI run and its
+exact commit identify the accepted private candidate. Publication decisions remain
+in AM-4193 and do not block private candidate preparation.
+
+The initial three candidate commits were re-authored under the primary GitHub
+account before acceptance. Their file trees did not change. Historical local
+report hashes above remain evidence identifiers; subsequent hosted runs validate
+the normalized history directly. ARX source history was not rewritten.
+
+The [initial hosted run](https://github.com/unusnullus/arx-messaging-sdk/actions/runs/44296066577)
+passed seven jobs, including Linux, macOS, Chrome/Firefox, Android/iOS builds,
+fixture compatibility and binding regeneration. Windows exposed two existing DI
+tests deleting open SQLite files during cleanup. Their teardown now awaits the
+existing shutdown/close APIs before deleting test-owned temporary files; test
+assertions and production implementations are unchanged. Python checks also
+resolve Dart through PATH explicitly so Windows can invoke `dart.bat`. The
+corrected candidate must pass the complete workflow before acceptance.

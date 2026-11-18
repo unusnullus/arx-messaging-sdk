@@ -11,7 +11,9 @@ planning documents. No private Git history is copied. This is a source manifest,
 not proof that an installed application equals a public build.
 
 Production `lib/`, native Rust and WASM source, generated bindings, fixtures and
-existing tests are retained unchanged. Packaging changes are confined to workspace
+existing test assertions are retained unchanged. Two DI tests now close their
+temporary databases before deletion, as Windows prohibits deleting open files.
+Packaging changes are confined to workspace
 resolution, optional host-path checks, standalone tooling/documentation and developer CLI defaults. Those
 defaults use loopback endpoints and empty credentials rather than private backend
 configuration. They are not the runtime configuration ARX injects.

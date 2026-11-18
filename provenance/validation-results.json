@@ -132,7 +132,7 @@
     "iOS simulator example build",
     "Firefox 160.0.1 WASM tests; baseline and candidate"
   ],
-  "platform_ci": "Definitions prepared; no GitHub repository or run created",
+  "platform_ci": "Hosted workflow: https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml. Acceptance requires all eight jobs to pass at the consumed commit; see docs/validation.md.",
   "not_application_acceptance": true,
   "clean_checkout_revision": "fac423ce3a6a2040933057fb07f2dbb0e4c58908",
   "clean_checkout_pub_cache": "Fresh empty cache; public hosted dependencies only; no private ARX checkout used",
@@ -147,5 +147,19 @@
     "secret_scan_reviewed_findings": 22,
     "secret_scan_unreviewed_findings": 0,
     "ci_yaml_actionlint": "1.7.12 passed"
+  },
+  "initial_hosted_run": {
+    "url": "https://github.com/unusnullus/arx-messaging-sdk/actions/runs/44296066577",
+    "revision": "f9dafcfe85d1fcd3219750a0aa8b58a49a41d1d8",
+    "passed_jobs": [
+      "source-safety",
+      "generated-bindings",
+      "native (ubuntu-24.04)",
+      "web",
+      "native (macos-15)",
+      "mobile-build",
+      "fixture-compat"
+    ],
+    "failure": "Windows DI test cleanup attempted to delete two open SQLite databases; all test assertions passed before cleanup. The test teardown now awaits shutdown and closes the test-owned key database before deletion. Runtime sources remain unchanged."
   }
 }

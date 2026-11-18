@@ -3948,8 +3948,8 @@
       "source_path": "packages/signal_secure_messenger/test/di/secure_messenger_di_test.dart",
       "path": "packages/signal_secure_messenger/test/di/secure_messenger_di_test.dart",
       "source_sha256": "02375ad588fa748f7de67d6811b2fee43a2dc0394a389b0ba7a39eb155fc05b7",
-      "candidate_sha256": "02375ad588fa748f7de67d6811b2fee43a2dc0394a389b0ba7a39eb155fc05b7",
-      "adaptation": null
+      "candidate_sha256": "66c721d8c8391d7789e5934eedf85b40a1eaa4da97c4deed25c075821937929d",
+      "adaptation": "Test cleanup only: await messenger shutdown and close the test-owned Signal database before deleting temporary files; Windows rejects unlinking open SQLite handles. Runtime code and assertions remain unchanged."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/factory/lightweight_identity_test.dart",
