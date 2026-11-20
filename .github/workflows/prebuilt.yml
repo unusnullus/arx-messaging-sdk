@@ -124,3 +124,21 @@ jobs:
           git commit -m 'Refresh prebuilt Signal artifacts'
           git push origin "$branch"
           gh pr create --base "$BASE" --head "$branch" --draft --title 'Refresh prebuilt Signal artifacts' --body "Rebuilt on the pinned platform matrix from $GITHUB_SHA."
+  consumer:
+    runs-on: macos-15
+    timeout-minutes: 50
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.41.6'
+          cache: false
+      - name: Test the exact private Git revision from an empty consumer
+        env:
+          SDK_REVISION: ${{ github.event.pull_request.head.sha }}
+          SDK_READ_TOKEN: ${{ github.token }}
+        run: python3 packages/arx_signal_rust/tool/check_prebuilt_consumer.py

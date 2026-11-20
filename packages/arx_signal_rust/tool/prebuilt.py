@@ -5,8 +5,10 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
+import struct
 
 PACKAGE = Path(__file__).resolve().parents[1]
 WEB_FILES = ('arx_signal_web.js', 'arx_signal_web_bg.wasm')
@@ -89,6 +91,9 @@ def build(target, stage):
         return
     os_name, arch = TARGETS[target]
     config = {'target_os': os_name, 'target_architecture': arch, 'link_mode_preference': 'dynamic'}
+    if os_name in ('ios', 'macos'):
+        # The linker otherwise embeds the CI checkout and hook cache location.
+        flags.append('-Clink-arg=-Wl,-install_name,@rpath/libarx_signal_rust.dylib')
     if os_name == 'android':
         ndk = Path(env['ANDROID_HOME']) / 'ndk' / NDK
         tools = ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
@@ -109,6 +114,8 @@ def build(target, stage):
     dart = shutil.which('dart')
     if not dart:
         raise SystemExit('Dart 3.11.4 is required')
+    if Path(dart).suffix.lower() == '.exe':
+        dart = str(Path(dart).with_suffix('.exe'))
     work = PACKAGE / '.dart_tool/prebuilt-build' / target
     work.mkdir(parents=True, exist_ok=True)
     hook_output = work / 'output.json'
@@ -130,6 +137,25 @@ def build(target, stage):
         alignments = [int(line.split()[-1], 0) for line in headers.splitlines() if line.lstrip().startswith('LOAD ')]
         if not alignments or min(alignments) < 16384:
             raise SystemExit(f'{target}: PT_LOAD is not 16 KiB aligned')
+    elif os_name in ('ios', 'macos'):
+        headers = subprocess.check_output(['xcrun', 'vtool', '-show-build', binary], text=True)
+        expected = 'MACOS' if os_name == 'macos' else ('IOS' if target == 'aarch64-apple-ios' else 'IOSSIMULATOR')
+        if not re.search(rf'^\s*platform {expected}$', headers, re.M) or not re.search(
+                rf'^\s*minos {re.escape(FLOORS[os_name])}$', headers, re.M):
+            raise SystemExit(f'{target}: unexpected Apple platform or deployment target: {headers}')
+        identity = subprocess.check_output(['otool', '-D', binary], text=True).splitlines()[-1]
+        if identity != '@rpath/libarx_signal_rust.dylib':
+            raise SystemExit(f'{target}: non-portable install name {identity}')
+    elif os_name == 'linux':
+        headers = subprocess.check_output(['readelf', '--version-info', binary], text=True)
+        versions = [tuple(map(int, v.split('.'))) for v in re.findall(r'GLIBC_([0-9.]+)', headers)]
+        if not versions or max(versions) > (2, 39):
+            raise SystemExit(f'{target}: unsupported glibc symbol requirements')
+    elif os_name == 'windows':
+        pe = binary.read_bytes()
+        offset, = struct.unpack_from('<I', pe, 0x3c)
+        if pe[:2] != b'MZ' or pe[offset:offset + 6] != b'PE\x00\x00\x64\x86':
+            raise SystemExit(f'{target}: expected an x64 PE DLL')
     entry = {'filename':binary.name, 'path':f'prebuilt/native/{target}/{binary.name}', 'link_mode':info['link_mode']['type'],
              'asset_name':ASSET.split('/',1)[1], 'sha256':digest(binary), 'minimum':FLOORS[os_name]}
     dump(out / 'entry.json', {'source_sha256':sdk_hash, 'target':target, 'entry':entry})
@@ -146,6 +172,8 @@ def assemble(stage):
             raise SystemExit(f'{target}: artifact is from different sources')
         if target == 'web':
             for name in WEB_FILES:
+                if (folder / name).stat().st_size >= 100 * 1024 * 1024:
+                    raise SystemExit(f'{name}: artifact exceeds Git file budget')
                 if digest(folder / name) != part['web'][name]:
                     raise SystemExit(f'{name}: incorrect digest')
                 copies.append((folder / name, PACKAGE / 'lib/src/web/pkg' / name))
