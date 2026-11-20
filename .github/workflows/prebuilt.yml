@@ -142,3 +142,39 @@ jobs:
           SDK_REVISION: ${{ github.event.pull_request.head.sha }}
           SDK_READ_TOKEN: ${{ github.token }}
         run: python3 packages/arx_signal_rust/tool/check_prebuilt_consumer.py
+  clean-linux-android:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.41.6'
+          cache: false
+      - name: Install the Android compiler for the application shell
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
+      - name: Build on a system without a Rust or protobuf installation
+        env:
+          SDK_REVISION: ${{ github.event.pull_request.head.sha }}
+          SDK_READ_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -e SDK_REVISION -e SDK_READ_TOKEN \
+            -v "$GITHUB_WORKSPACE:/sdk" -v "$FLUTTER_ROOT:/opt/flutter" \
+            -v "$ANDROID_HOME:/opt/android" -w /sdk -e ANDROID_HOME=/opt/android \
+            ubuntu:24.04 bash -euc '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends git curl unzip xz-utils zip ca-certificates python3 clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-13-dev libglu1-mesa libgl1-mesa-dri mesa-utils xvfb xauth openjdk-17-jdk-headless
+              git config --global --add safe.directory /opt/flutter
+              git config --global --add safe.directory /sdk
+              export PATH=/opt/flutter/bin:$PATH
+              export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+              for tool in cargo rustup rustc protoc; do
+                if command -v "$tool"; then exit 1; fi
+              done
+              python3 packages/arx_signal_rust/tool/check_prebuilt_consumer.py
+            '

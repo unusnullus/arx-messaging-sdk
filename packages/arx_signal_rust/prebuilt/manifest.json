@@ -7,7 +7,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "12.0",
       "path": "prebuilt/native/aarch64-apple-darwin/libarx_signal_rust.dylib",
-      "sha256": "54553f0dba50bc7a850bc97dfd0597d4ac2086aa0be99b823acc2c7306a59381"
+      "sha256": "8172dca7732364170b426dd03e2893254ae2c3e902c08cb176a99024b51f36df"
     },
     "aarch64-apple-ios": {
       "asset_name": "src/rust/frb_generated.io.dart",
@@ -15,7 +15,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "16.4",
       "path": "prebuilt/native/aarch64-apple-ios/libarx_signal_rust.dylib",
-      "sha256": "4931d13fc410de092fa85c0c79e9c80f7a4faaca5f9402bdcee8d16c9f452705"
+      "sha256": "dc44e482ea2e5832f734e9845965a33ebbd7beeb05296244aeb4fee8dd95f10a"
     },
     "aarch64-apple-ios-sim": {
       "asset_name": "src/rust/frb_generated.io.dart",
@@ -23,7 +23,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "16.4",
       "path": "prebuilt/native/aarch64-apple-ios-sim/libarx_signal_rust.dylib",
-      "sha256": "fb2d20b2cf2336a91239fda26f1e01cbccba1d22049002f2b29bf9b336964831"
+      "sha256": "bf236ead6aa6e78c43435518800985b47e859fbe2f912b2acdde27527c89631d"
     },
     "aarch64-linux-android": {
       "asset_name": "src/rust/frb_generated.io.dart",
@@ -55,7 +55,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "12.0",
       "path": "prebuilt/native/x86_64-apple-darwin/libarx_signal_rust.dylib",
-      "sha256": "7a066a0393afed0cd7d1bdc90666828977b51e64d7b2d448e87f3dc8d15dcc81"
+      "sha256": "096af6f538dc9000a17a2f2318887cc7077ffa8b805ca6bdd74e799f7e221e8d"
     },
     "x86_64-apple-ios": {
       "asset_name": "src/rust/frb_generated.io.dart",
@@ -63,7 +63,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "16.4",
       "path": "prebuilt/native/x86_64-apple-ios/libarx_signal_rust.dylib",
-      "sha256": "0cedce20cb41e9780389c6aeefc1ccfaad1ef5824f1b93077b1e4d14b604adb7"
+      "sha256": "15e656b1b92f04c0dd287766efe0ec7d637086176a99e76f4bcecd5b3a16c4e3"
     },
     "x86_64-linux-android": {
       "asset_name": "src/rust/frb_generated.io.dart",

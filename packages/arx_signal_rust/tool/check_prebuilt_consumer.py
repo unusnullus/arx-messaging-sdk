@@ -1,13 +1,15 @@
-"""Exercise a private Git SHA from an empty Pub cache on a macOS CI runner."""
+"""Exercise a private Git SHA from an empty Pub cache on a clean Linux consumer or a macOS simulator runner."""
 import base64
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from urllib.parse import unquote, urljoin, urlparse
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -43,6 +45,7 @@ def run(args, cwd, env, capture=False, timeout=1200):
 
 def checkout_and_platform_test(tmp, revision, token):
     flutter = Path(shutil.which('flutter')).resolve()
+    linux = platform.system() == 'Linux'
     # Include the tools needed by a stock Flutter application. Omit the
     # runner's optional Rust and protobuf installations from its environment.
     optional = tmp / 'platform-tools'
@@ -60,7 +63,11 @@ def checkout_and_platform_test(tmp, revision, token):
         if shutil.which(tool, path=env['PATH']):
             raise RuntimeError(f'{tool} unexpectedly available on consumer PATH')
     app = tmp / 'signal_consumer'
-    run([flutter, 'create', '--no-pub', '--platforms=macos,ios', app], tmp, env)
+    # A new Flutter installation bootstraps flutter_tools even for create --no-pub.
+    # Its own cache must be separate from the application's first resolution.
+    bootstrap = dict(env, PUB_CACHE=str(tmp / 'flutter-tools-cache'))
+    targets = 'linux,android' if linux else 'macos,ios'
+    run([flutter, 'create', '--no-pub', f'--platforms={targets}', app], tmp, bootstrap)
     with (app / 'pubspec.yaml').open() as file:
         manifest = file.read()
     manifest = manifest.replace('dependencies:\n', 'dependencies:\n  arx_signal_rust:\n'
@@ -69,11 +76,12 @@ def checkout_and_platform_test(tmp, revision, token):
     (app / 'pubspec.yaml').write_text(manifest)
     (app / 'lib/main.dart').write_text(MAIN)
     # Standard deployment settings of this particular consumer.
-    for platform, key, minimum in [('macos', 'MACOSX', '12.0'), ('ios', 'IPHONEOS', '16.4')]:
-        xcode = app / platform / 'Runner.xcodeproj/project.pbxproj'
+    apple_targets = [] if linux else [('macos', 'MACOSX', '12.0'), ('ios', 'IPHONEOS', '16.4')]
+    for os_name, key, minimum in apple_targets:
+        xcode = app / os_name / 'Runner.xcodeproj/project.pbxproj'
         value, count = re.subn(rf'{key}_DEPLOYMENT_TARGET = [\d.]+;', f'{key}_DEPLOYMENT_TARGET = {minimum};', xcode.read_text())
         if not count:
-            raise RuntimeError(f'Flutter template no longer specifies the {platform} minimum')
+            raise RuntimeError(f'Flutter template no longer specifies the {os_name} minimum')
         xcode.write_text(value)
     if any(Path(env['PUB_CACHE']).glob('*')):
         raise RuntimeError('Consumer cache was populated before flutter pub get')
@@ -100,6 +108,18 @@ def checkout_and_platform_test(tmp, revision, token):
     # Tests run in the SDK workspace; the consumer always links its git checkout.
     run([flutter.parent / 'dart', 'pub', 'get', '--no-example', '--enforce-lockfile'], ROOT, env)
     run([flutter.parent / 'dart', 'test'], ROOT / 'packages/arx_signal_rust', env)
+    if linux:
+        run([flutter, 'build', 'linux', '--debug', '--no-pub'], app, env)
+        executable = app / 'build/linux/x64/debug/bundle/signal_consumer'
+        if MARKER not in run(['xvfb-run', '-a', executable], app, env, capture=True, timeout=90):
+            raise RuntimeError('Linux app did not complete the Signal operation')
+        run([flutter, 'build', 'apk', '--debug', '--no-pub'], app, env)
+        with zipfile.ZipFile(app / 'build/app/outputs/flutter-apk/app-debug.apk') as apk:
+            for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64'):
+                if not apk.read(f'lib/{abi}/libarx_signal_rust.so').startswith(b'\x7fELF'):
+                    raise RuntimeError(f'Missing Signal library for Android {abi}')
+        print(f'Clean Linux container verified {revision}, Linux execution and all three APK ABIs.')
+        return
     run([flutter, 'build', 'macos', '--debug', '--no-pub'], app, env)
     executable, = app.glob('build/macos/Build/Products/Debug/*.app/Contents/MacOS/signal_consumer')
     if MARKER not in run([executable], app, env, capture=True, timeout=90):
