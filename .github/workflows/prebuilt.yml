@@ -40,10 +40,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
-          flutter-version: '3.41.6'
-          cache: false
+          sdk: '3.11.4'
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
       - name: Select Apple SDK
         if: runner.os == 'macOS'
         run: sudo xcode-select --switch /Applications/Xcode_16.4.app/Contents/Developer
@@ -53,8 +53,11 @@ jobs:
       - name: Install locked build dependencies
         env:
           RUSTUP_TOOLCHAIN: '1.96.0'
+          TARGET: ${{ matrix.targets }}
         run: |
           rustup toolchain install 1.96.0 --profile minimal
+          if [[ "$TARGET" == web ]]; then TARGET=wasm32-unknown-unknown; fi
+          rustup target add --toolchain 1.96.0 "$TARGET"
           bash scripts/ci/ensure_arx_signal_rust_toolchain.sh
           dart pub get --no-example --enforce-lockfile
       - name: Build with Native Assets or wasm-bindgen
