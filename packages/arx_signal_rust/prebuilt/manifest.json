@@ -7,7 +7,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "12.0",
       "path": "prebuilt/native/aarch64-apple-darwin/libarx_signal_rust.dylib",
-      "sha256": "8172dca7732364170b426dd03e2893254ae2c3e902c08cb176a99024b51f36df"
+      "sha256": "4e06255813d390d5250a5e20b3aeaa24bfe8780e3ce31dc726b5711cb8ce0777"
     },
     "aarch64-apple-ios": {
       "asset_name": "src/rust/frb_generated.io.dart",
@@ -23,7 +23,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "16.4",
       "path": "prebuilt/native/aarch64-apple-ios-sim/libarx_signal_rust.dylib",
-      "sha256": "bf236ead6aa6e78c43435518800985b47e859fbe2f912b2acdde27527c89631d"
+      "sha256": "89d6a9bd3e345ef49db30d4328899151e0f622b6b2384d86cb5a6315e0176c2c"
     },
     "aarch64-linux-android": {
       "asset_name": "src/rust/frb_generated.io.dart",
@@ -55,7 +55,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "12.0",
       "path": "prebuilt/native/x86_64-apple-darwin/libarx_signal_rust.dylib",
-      "sha256": "096af6f538dc9000a17a2f2318887cc7077ffa8b805ca6bdd74e799f7e221e8d"
+      "sha256": "b00aefffaa183ca8f39bd09b52cd2e6b115d269e1160a12740a984914743f8b8"
     },
     "x86_64-apple-ios": {
       "asset_name": "src/rust/frb_generated.io.dart",
@@ -63,7 +63,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "16.4",
       "path": "prebuilt/native/x86_64-apple-ios/libarx_signal_rust.dylib",
-      "sha256": "15e656b1b92f04c0dd287766efe0ec7d637086176a99e76f4bcecd5b3a16c4e3"
+      "sha256": "3367da5b0578590f9e7796553ddc93c910f6752eb0903026c3d5e79d174ab4d6"
     },
     "x86_64-linux-android": {
       "asset_name": "src/rust/frb_generated.io.dart",

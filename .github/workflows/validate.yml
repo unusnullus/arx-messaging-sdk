@@ -18,10 +18,11 @@ defaults:
 
 env:
   RUSTUP_TOOLCHAIN: 1.96.0
-  ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
 
 jobs:
   native:
+    env:
+      ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +80,8 @@ jobs:
         run: SDK_BROWSER=firefox bash scripts/test_web.sh
 
   mobile-build:
+    env:
+      ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
