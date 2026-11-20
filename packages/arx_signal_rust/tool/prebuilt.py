@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import struct
+import tempfile
 
 PACKAGE = Path(__file__).resolve().parents[1]
 WEB_FILES = ('arx_signal_web.js', 'arx_signal_web_bg.wasm')
@@ -93,7 +94,8 @@ def build(target, stage):
     config = {'target_os': os_name, 'target_architecture': arch, 'link_mode_preference': 'dynamic'}
     if os_name in ('ios', 'macos'):
         # The linker otherwise embeds the CI checkout and hook cache location.
-        flags.append('-Clink-arg=-Wl,-install_name,@rpath/libarx_signal_rust.dylib')
+        flags.extend(['-Clink-arg=-Wl,-install_name,@rpath/libarx_signal_rust.dylib',
+                      '-Clink-arg=-Wl,-headerpad,1000'])
     if os_name == 'android':
         ndk = Path(env['ANDROID_HOME']) / 'ndk' / NDK
         tools = ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
@@ -146,6 +148,12 @@ def build(target, stage):
         identity = subprocess.check_output(['otool', '-D', binary], text=True).splitlines()[-1]
         if identity != '@rpath/libarx_signal_rust.dylib':
             raise SystemExit(f'{target}: non-portable install name {identity}')
+        # Dart embeds an absolute build-cache path when materializing a dylib.
+        # Exercise that loader operation on a disposable copy before staging it.
+        with tempfile.TemporaryDirectory() as check:
+            probe = Path(check) / binary.name
+            shutil.copyfile(binary, probe)
+            run(['install_name_tool', '-id', '/' + 'sdk-cache/' * 100 + binary.name, probe])
     elif os_name == 'linux':
         headers = subprocess.check_output(['readelf', '--version-info', binary], text=True)
         versions = [tuple(map(int, v.split('.'))) for v in re.findall(r'GLIBC_([0-9.]+)', headers)]
