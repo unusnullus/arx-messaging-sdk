@@ -21,6 +21,8 @@ env:
 
 jobs:
   native:
+    env:
+      ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -69,13 +71,17 @@ jobs:
           rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
           cargo install wasm-bindgen-cli --version 0.2.100 --locked
       - name: Chrome
-        run: bash scripts/test_web.sh
+        run: |
+          bash scripts/test_web.sh
+          git diff --exit-code -- packages/arx_signal_rust/lib/src/web/pkg
       - name: Firefox
         env:
           MOZ_HEADLESS: '1'
         run: SDK_BROWSER=firefox bash scripts/test_web.sh
 
   mobile-build:
+    env:
+      ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
     runs-on: macos-15
     timeout-minutes: 60
     steps:

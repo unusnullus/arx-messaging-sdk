@@ -3,5 +3,7 @@ rust/target/
 # The root .gitignore drops *.lock; the crate lock pins libsignal and the
 # crypto crates, so it is tracked.
 !rust/Cargo.lock
-lib/src/web/pkg/
+lib/src/web/pkg/*
+!lib/src/web/pkg/arx_signal_web.js
+!lib/src/web/pkg/arx_signal_web_bg.wasm
 !web/Cargo.lock
