@@ -2080,8 +2080,10 @@ class InboundPipe {
   ///
   /// Returns the number of envelopes emitted to the inbound stream
   /// during this drain. Returns 0 when no fetch transport is
-  /// configured, the pipe is shutting down, or the underlying
-  /// `GET /api/v3/events` request failed / timed out.
+  /// configured, the pipe is shutting down, the pipe is not listening
+  /// to the fetch stream yet (not started, or [start] still running:
+  /// AM-4279), or the underlying `GET /api/v3/events` request failed /
+  /// timed out.
   ///
   /// Idempotent: a concurrent forced or auto-trigger drain is
   /// coalesced onto the in-flight Future via [_drainInFlight], so
@@ -2110,6 +2112,17 @@ class InboundPipe {
     final FetchInboundTransport? fetch = _fetchTransport;
     if (fetch == null) return Future<int>.value(0);
     if (_stopping) return Future<int>.value(0);
+    // AM-4279 — the GET is destructive on read and `fetch.events` is a
+    // broadcast stream: with no ingest subscription every fetched event is
+    // dropped, and the server will not offer it again. [start] clears
+    // `_stopping` before it awaits `requeueInFlight` and subscribes only
+    // after it, and a pipe never started has `_stopping` false too, so the
+    // stop check alone let a drain through in both. What the server holds
+    // stays there for [start]'s first-connect drain or the next one asked.
+    if (_fetchSub == null) {
+      _log(LogLevel.info, 'fetch drain skipped (fetch stream not listened to yet): reason=$reason');
+      return Future<int>.value(0);
+    }
     final Future<int>? pending = _drainInFlight;
     if (pending != null) {
       _log(LogLevel.debug, 'fetch drain coalesced (in-flight): reason=$reason');

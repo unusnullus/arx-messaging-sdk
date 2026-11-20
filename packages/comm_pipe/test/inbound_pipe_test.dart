@@ -6,6 +6,22 @@ import 'package:test/test.dart';
 
 import 'helpers.dart';
 
+/// AM-4279 — a store whose `requeueInFlight` waits, to hold [InboundPipe.start]
+/// between clearing its stop flag and subscribing to the fetch stream.
+class _HeldRequeueStore extends InMemoryEventStore {
+  _HeldRequeueStore({super.clock});
+
+  final Completer<void> requeueEntered = Completer<void>();
+  final Completer<void> releaseRequeue = Completer<void>();
+
+  @override
+  Future<int> requeueInFlight() async {
+    if (!requeueEntered.isCompleted) requeueEntered.complete();
+    await releaseRequeue.future;
+    return super.requeueInFlight();
+  }
+}
+
 void main() {
   group('InboundPipe', () {
     late InMemoryEventStore store;
@@ -1516,6 +1532,64 @@ void main() {
       expect(count, 0);
       // No new fetch call after shutdown — only the first-connect.
       expect(fetch.drainCalls, hasLength(1));
+    });
+
+    // ── AM-4279 — no destructive fetch while nothing ingests it ─────────
+
+    test('AM-4279: drainPending() on a pipe never started fetches nothing; the queue waits for start', () async {
+      final MockFetchInboundTransport fetch = MockFetchInboundTransport()
+        ..enqueueBatch(<RawInboundEvent>[
+          const RawInboundEvent(id: 'ns-1', name: 'direct_message', data: '{}', senderAddr: 's1', timestamp: 1000),
+        ]);
+      pipe.dispose();
+      pipe = InboundPipe(
+        transport: transport,
+        fetchTransport: fetch,
+        store: store,
+        codecs: codecs,
+        dispatcher: dispatcher,
+        ackOutbound: ackOutbound,
+        clock: clock,
+        registry: kTestEventTypeRegistry,
+      );
+
+      expect(await pipe.drainPending(), 0);
+      expect(fetch.drainCalls, isEmpty, reason: 'the GET deletes what it reads, and nothing would ingest it');
+
+      await pipe.start(processInterval: const Duration(hours: 1));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(fetch.drainCalls, hasLength(1), reason: 'the first-connect drain takes the queue');
+      expect(store.inbound.map((InboundEntry e) => e.eventId), contains('ns-1'));
+      await fetch.dispose();
+    });
+
+    test('AM-4279: drainPending() while start() awaits requeueInFlight fetches nothing; after start it fetches', () async {
+      final MockFetchInboundTransport fetch = MockFetchInboundTransport();
+      final _HeldRequeueStore held = _HeldRequeueStore(clock: clock);
+      pipe.dispose();
+      pipe = InboundPipe(
+        transport: transport,
+        fetchTransport: fetch,
+        store: held,
+        codecs: codecs,
+        dispatcher: dispatcher,
+        ackOutbound: ackOutbound,
+        clock: clock,
+        registry: kTestEventTypeRegistry,
+      );
+
+      final Future<void> starting = pipe.start(processInterval: const Duration(hours: 1));
+      await held.requeueEntered.future;
+      expect(await pipe.drainPending(), 0, reason: 'start() has cleared the stop flag but not subscribed yet');
+      expect(fetch.drainCalls, isEmpty);
+
+      held.releaseRequeue.complete();
+      await starting;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(fetch.drainCalls, hasLength(1), reason: 'the first-connect drain');
+      await pipe.drainPending();
+      expect(fetch.drainCalls, hasLength(2), reason: 'a started pipe drains when asked');
+      await fetch.dispose();
     });
 
     // ── PRD-224 C2/C3 — two-phase completion + start()-time backlog drain ─

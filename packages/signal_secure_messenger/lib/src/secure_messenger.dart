@@ -202,8 +202,9 @@ abstract interface class SecureMessenger {
   ///
   /// Returns the number of envelopes emitted to the inbound stream
   /// during this drain. Returns 0 when no fetch transport is
-  /// configured, the messenger is shutting down, or the request
-  /// failed / timed out.
+  /// configured, the messenger is shutting down, the messenger is not
+  /// started or still starting (nothing would receive what the fetch
+  /// reads, AM-4279), or the request failed / timed out.
   ///
   /// Idempotent: concurrent callers coalesce onto the same in-flight
   /// drain so two near-simultaneous invocations (e.g. CallKit ring

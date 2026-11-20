@@ -1287,9 +1287,10 @@
     {
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
-      "source_sha256": "e6e287e81cd46b350e40d9224ea10175f1e099b26edd3b4c820742991f6a2693",
-      "candidate_sha256": "e6e287e81cd46b350e40d9224ea10175f1e099b26edd3b4c820742991f6a2693",
-      "adaptation": null
+      "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
+      "candidate_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
+      "adaptation": null,
+      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7"
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
@@ -1322,9 +1323,10 @@
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
-      "source_sha256": "652094b971a93660092ffcb9bb6e78227a4c71ea74186dc9e7001dcf51115a33",
-      "candidate_sha256": "652094b971a93660092ffcb9bb6e78227a4c71ea74186dc9e7001dcf51115a33",
-      "adaptation": null
+      "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
+      "candidate_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
+      "adaptation": null,
+      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7"
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1868,9 +1870,10 @@
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
-      "source_sha256": "64e5dd16f3b1ac37f4dc404175a22daa527320e82b92b495b2edf88c4b22a940",
-      "candidate_sha256": "64e5dd16f3b1ac37f4dc404175a22daa527320e82b92b495b2edf88c4b22a940",
-      "adaptation": null
+      "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
+      "candidate_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
+      "adaptation": null,
+      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7"
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -3800,9 +3803,10 @@
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
-      "source_sha256": "4026ee9256b77c09cfee206327142e8f206a47911271d51f29c25626ee1d2274",
-      "candidate_sha256": "4026ee9256b77c09cfee206327142e8f206a47911271d51f29c25626ee1d2274",
-      "adaptation": null
+      "source_sha256": "ae0f723b61c3e6d5d5f3d0d2e0cb550ea385d9a6e0520a33f9622bcfd90311bd",
+      "candidate_sha256": "ae0f723b61c3e6d5d5f3d0d2e0cb550ea385d9a6e0520a33f9622bcfd90311bd",
+      "adaptation": null,
+      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7"
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",

@@ -596,7 +596,9 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   /// `HttpFetchInboundTransport._inFlight` Future. Returns the number
   /// of envelopes emitted to the inbound stream during this drain
   /// (0 if no fetch transport is configured, the pipe is shutting
-  /// down, or the request failed / timed out).
+  /// down, the pipe does not listen to its fetch stream yet — not
+  /// started, or [start] still running, AM-4279 — or the request
+  /// failed / timed out).
   Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) => _inbound.drainPending(timeout: timeout);
 
   /// PRD-245 — force the realtime inbound transport through a full
