@@ -4,3 +4,4 @@
 *.jpg binary
 *.jar binary
 third_party/licenses/** -text
+packages/arx_signal_rust/prebuilt/native/** binary

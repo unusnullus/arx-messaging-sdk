@@ -20,7 +20,10 @@ if ! command -v wasm-bindgen >/dev/null 2>&1; then
     exit 1
   fi
 fi
-(cd web && cargo build --target wasm32-unknown-unknown --release)
+test "$(wasm-bindgen --version)" = 'wasm-bindgen 0.2.100'
+# Use stable source paths in Rust diagnostics embedded in the module.
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$(pwd -P)=/arx"$'\x1f'"--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"$'\x1f''--cfg'$'\x1f''getrandom_backend="wasm_js"'
+(cd web && cargo build --locked --target wasm32-unknown-unknown --release)
 wasm-bindgen --target web --out-dir lib/src/web/pkg \
   web/target/wasm32-unknown-unknown/release/arx_signal_web.wasm
 gzip -9c lib/src/web/pkg/arx_signal_web_bg.wasm | wc -c | awk '{printf "arx_signal_web_bg.wasm: %d bytes gzipped\n", $1}'

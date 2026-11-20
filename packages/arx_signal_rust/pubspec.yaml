@@ -11,9 +11,8 @@ environment:
 
 dependencies:
   flutter_rust_bridge: 2.13.0
-  # Build hook: compiles rust/ with cargo for the requested target and bundles
-  # it as a code asset (wraps native_toolchain_rust). Needs rustup + protoc on
-  # every machine that builds the app.
+  code_assets: 1.2.1
+  crypto: 3.0.7
   flutter_rust_bridge_hooks: 2.13.0
 
 dev_dependencies:

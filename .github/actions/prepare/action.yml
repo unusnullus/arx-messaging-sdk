@@ -29,3 +29,10 @@ runs:
         dart pub get --no-example --enforce-lockfile
         python scripts/verify_source.py
         python scripts/verify_dependencies.py
+    - name: Select the source builder in Flutter's filtered hook environment
+      if: env.ARX_SIGNAL_RUST_BUILD_FROM_SOURCE == '1'
+      shell: bash
+      run: |
+        for manifest in pubspec.yaml packages/arx_signal_rust/example/pubspec.yaml; do
+          printf '\nhooks:\n  user_defines:\n    arx_signal_rust:\n      build_from_source: true\n' >> "$manifest"
+        done

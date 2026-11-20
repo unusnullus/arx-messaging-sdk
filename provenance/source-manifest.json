@@ -7,8 +7,8 @@
       "source_path": "packages/arx_signal_rust/.gitignore",
       "path": "packages/arx_signal_rust/.gitignore",
       "source_sha256": "8b9514ff23da7209e611bd48f475f1b18ec36d4d414fcab9e7fdf052df200f41",
-      "candidate_sha256": "8b9514ff23da7209e611bd48f475f1b18ec36d4d414fcab9e7fdf052df200f41",
-      "adaptation": null
+      "candidate_sha256": "3055cff1cd4f0bb7c7a8dc0f2e1215f28f74daddbe518b6fe6becb3765188b45",
+      "adaptation": "AM-4282: ship verified native and browser artifacts alongside the original sources."
     },
     {
       "source_path": "packages/arx_signal_rust/analysis_options.yaml",
@@ -735,8 +735,8 @@
       "source_path": "packages/arx_signal_rust/hook/build.dart",
       "path": "packages/arx_signal_rust/hook/build.dart",
       "source_sha256": "ee07999828cee42feffc10d9901ef888de173a65791de1db7ea51c40d6b1d809",
-      "candidate_sha256": "ee07999828cee42feffc10d9901ef888de173a65791de1db7ea51c40d6b1d809",
-      "adaptation": null
+      "candidate_sha256": "9a6c123cfb965ba1001e69de0c671c6627512bf481788cda0af5f09236db71b6",
+      "adaptation": "AM-4282: ship verified native and browser artifacts alongside the original sources."
     },
     {
       "source_path": "packages/arx_signal_rust/lib/arx_signal_rust.dart",
@@ -847,8 +847,8 @@
       "source_path": "packages/arx_signal_rust/pubspec.yaml",
       "path": "packages/arx_signal_rust/pubspec.yaml",
       "source_sha256": "a5156ff619c8730b5ecaaf8935a48b60175d1fbd20087e5ce425130d89611123",
-      "candidate_sha256": "a5156ff619c8730b5ecaaf8935a48b60175d1fbd20087e5ce425130d89611123",
-      "adaptation": null
+      "candidate_sha256": "8291e087dd37632030773657c83138efc8f4ec014f5d6785a700186cfaf02b9a",
+      "adaptation": "AM-4282: ship verified native and browser artifacts alongside the original sources."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/.cargo/config.toml",
@@ -1064,8 +1064,8 @@
       "source_path": "packages/arx_signal_rust/tool/build_web.sh",
       "path": "packages/arx_signal_rust/tool/build_web.sh",
       "source_sha256": "5c0723624ec746720b01a77d53c7dcf987cdc45c2742e0a70dce03faea1b316f",
-      "candidate_sha256": "5c0723624ec746720b01a77d53c7dcf987cdc45c2742e0a70dce03faea1b316f",
-      "adaptation": null
+      "candidate_sha256": "284a9f2400d3233aca368385c76c69fba1281182546037f3ed7a01a3921282ba",
+      "adaptation": "AM-4282: ship verified native and browser artifacts alongside the original sources."
     },
     {
       "source_path": "packages/arx_signal_rust/tool/generate_cross_runtime.sh",

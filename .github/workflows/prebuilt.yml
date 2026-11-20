@@ -1,0 +1,123 @@
+name: Signal prebuilt artifacts
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packages/arx_signal_rust/rust/**'
+      - 'packages/arx_signal_rust/web/**'
+      - 'packages/arx_signal_rust/hook/**'
+      - 'packages/arx_signal_rust/prebuilt/**'
+      - 'packages/arx_signal_rust/lib/src/rust/**'
+      - 'packages/arx_signal_rust/lib/src/web/pkg/**'
+      - 'packages/arx_signal_rust/tool/**'
+      - '.github/workflows/prebuilt.yml'
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  produce:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, targets: 'x86_64-unknown-linux-gnu' }
+          - { runner: ubuntu-24.04-arm, targets: 'aarch64-unknown-linux-gnu' }
+          - { runner: ubuntu-24.04, targets: 'aarch64-linux-android' }
+          - { runner: ubuntu-24.04, targets: 'armv7-linux-androideabi' }
+          - { runner: ubuntu-24.04, targets: 'x86_64-linux-android' }
+          - { runner: ubuntu-24.04, targets: web }
+          - { runner: macos-15, targets: 'aarch64-apple-darwin' }
+          - { runner: macos-15, targets: 'x86_64-apple-darwin' }
+          - { runner: macos-15, targets: 'aarch64-apple-ios' }
+          - { runner: macos-15, targets: 'aarch64-apple-ios-sim' }
+          - { runner: macos-15, targets: 'x86_64-apple-ios' }
+          - { runner: windows-2022, targets: 'x86_64-pc-windows-msvc' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.41.6'
+          cache: false
+      - name: Select Apple SDK
+        if: runner.os == 'macOS'
+        run: sudo xcode-select --switch /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Install Android NDK
+        if: contains(matrix.targets, 'android')
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
+      - name: Install locked build dependencies
+        env:
+          RUSTUP_TOOLCHAIN: '1.96.0'
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          bash scripts/ci/ensure_arx_signal_rust_toolchain.sh
+          dart pub get --no-example --enforce-lockfile
+      - name: Build with Native Assets or wasm-bindgen
+        env:
+          TARGET: ${{ matrix.targets }}
+        run: bash packages/arx_signal_rust/tool/build_prebuilt.sh --stage "$RUNNER_TEMP/shards" "$TARGET"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: signal-${{ matrix.targets }}
+          path: ${{ runner.temp }}/shards/
+          retention-days: 7
+          if-no-files-found: error
+  assemble:
+    needs: produce
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: signal-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/shards
+      - name: Verify and assemble complete matrix
+        run: bash packages/arx_signal_rust/tool/build_prebuilt.sh --assemble --stage "$RUNNER_TEMP/shards"
+      - name: Compare committed artifacts with rebuilt bytes
+        if: github.event_name == 'pull_request'
+        run: |
+          git add -N -- packages/arx_signal_rust/prebuilt packages/arx_signal_rust/lib/src/web/pkg
+          git diff --exit-code --stat -- packages/arx_signal_rust/prebuilt packages/arx_signal_rust/lib/src/web/pkg
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: reviewed-signal-matrix
+          path: |
+            packages/arx_signal_rust/prebuilt
+            packages/arx_signal_rust/lib/src/web/pkg
+          if-no-files-found: error
+  refresh-pr:
+    needs: assemble
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: reviewed-signal-matrix
+          path: packages/arx_signal_rust
+      - name: Open a private refresh PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          git add -- packages/arx_signal_rust/prebuilt packages/arx_signal_rust/lib/src/web/pkg
+          if git diff --cached --quiet; then exit 0; fi
+          branch="refresh/signal-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh prebuilt Signal artifacts'
+          git push origin "$branch"
+          gh pr create --base "$BASE" --head "$branch" --draft --title 'Refresh prebuilt Signal artifacts' --body "Rebuilt on the pinned platform matrix from $GITHUB_SHA."
