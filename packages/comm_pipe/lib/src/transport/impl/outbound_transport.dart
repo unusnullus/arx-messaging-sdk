@@ -605,6 +605,13 @@ class HttpBatchOutboundTransport implements OutboundTransport {
         'reject': <Map<String, dynamic>>[],
         'end': <Map<String, dynamic>>[],
         'renegotiate': <Map<String, dynamic>>[],
+        // AM-4322: without these the send threw StateError('Batch node
+        // "calls.recording.started" is not in batch schema') and failed the
+        // whole batch, so the peer never saw the "is recording" notice.
+        'recording': <String, dynamic>{
+          'started': <Map<String, dynamic>>[],
+          'stopped': <Map<String, dynamic>>[],
+        },
       },
       'chats': <String, dynamic>{
         'settings': <Map<String, dynamic>>[],

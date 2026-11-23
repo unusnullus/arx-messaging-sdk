@@ -8,7 +8,8 @@ void main() {
       // PRD-CP-44: +1 for chatAdd, PRD-152: +1 for fileGroup
       // PRD-167A: +2 for sosActivated, sosCancelled
       // PRD-273: +2 for pollMessage, pollVote
-      expect(TestEventTypes.values.length, 54);
+      // AM-4322: +2 for callRecordingStarted, callRecordingStopped
+      expect(TestEventTypes.values.length, 56);
     });
 
     test('all wire values are unique', () {
@@ -57,13 +58,15 @@ void main() {
 
     test('call channel types', () {
       final callTypes = TestEventTypes.values.where((t) => t.channel == EventChannel.call).toList();
-      expect(callTypes.length, 6);
+      expect(callTypes.length, 8);
       expect(callTypes, contains(TestEventTypes.incomingCall));
       expect(callTypes, contains(TestEventTypes.renegotiateCall));
       expect(callTypes, contains(TestEventTypes.acceptedCall));
       expect(callTypes, contains(TestEventTypes.callCandidateAdd));
       expect(callTypes, contains(TestEventTypes.endCall));
       expect(callTypes, contains(TestEventTypes.rejectCall));
+      expect(callTypes, contains(TestEventTypes.callRecordingStarted));
+      expect(callTypes, contains(TestEventTypes.callRecordingStopped));
     });
 
     test('presence channel types', () {

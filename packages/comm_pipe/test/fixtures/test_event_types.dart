@@ -167,6 +167,24 @@ abstract final class TestEventTypes {
     batchNode: 'calls.renegotiate',
     encrypt: false,
   );
+  // AM-4322 — the recording notice the peer shows during a call; mirrors
+  // `AppEventTypes.callRecordingStarted` / `callRecordingStopped`.
+  static const EventType callRecordingStarted = EventType(
+    'call_recording_started',
+    EventChannel.call,
+    source: EventSource.sender,
+    ack: EventAck.needsAck,
+    batchNode: 'calls.recording.started',
+    encrypt: false,
+  );
+  static const EventType callRecordingStopped = EventType(
+    'call_recording_stopped',
+    EventChannel.call,
+    source: EventSource.sender,
+    ack: EventAck.needsAck,
+    batchNode: 'calls.recording.stopped',
+    encrypt: false,
+  );
 
   // ── Presence ────────────────────────────────────────────────────
 
@@ -467,6 +485,8 @@ abstract final class TestEventTypes {
     onlineContacts,
     contacts,
     pusherSubscriptionSucceeded,
+    callRecordingStarted,
+    callRecordingStopped,
   ];
 
   /// Subset historically known as `EventType.userDriven`.
