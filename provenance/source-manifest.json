@@ -1786,14 +1786,14 @@
     {
       "source_path": "packages/comm_pipe/test/event_type_test.dart",
       "path": "packages/comm_pipe/test/event_type_test.dart",
-      "source_sha256": "6fa2f282725366bc80ae43d95dc64f2c87a7c8d1a11708ee40420bb4ff814070",
+      "source_sha256": "3b15366a580855cbba9da7000575ba9dab7437f1edd616caae421d53c472a84a",
       "candidate_sha256": "6fa2f282725366bc80ae43d95dc64f2c87a7c8d1a11708ee40420bb4ff814070",
       "adaptation": "AM-4322: deliberate SDK change after AM-4192 moved comm_pipe out of arx-messnenger; adds calls.recording.started/.stopped to the batch body template and its tests."
     },
     {
       "source_path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
       "path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
-      "source_sha256": "21a4e418ebf80e8473ff1d27e401428c7e927ad88307417152ef86ab1bb3e486",
+      "source_sha256": "68d09a2ad6e9d64a124e8d973b9499365738af17f7c02c15427ef8634bd65589",
       "candidate_sha256": "21a4e418ebf80e8473ff1d27e401428c7e927ad88307417152ef86ab1bb3e486",
       "adaptation": "AM-4322: deliberate SDK change after AM-4192 moved comm_pipe out of arx-messnenger; adds calls.recording.started/.stopped to the batch body template and its tests."
     },
@@ -1835,7 +1835,7 @@
     {
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
       "path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
-      "source_sha256": "572492a38338259bbd47f227ed30dc4c85def1af0fd902ad251d7ed9f71c6a3f",
+      "source_sha256": "b4ca2b17355dcb2093aa47bef1ea091361c9bf5a9d2fa5366b5a88bded8f0f09",
       "candidate_sha256": "572492a38338259bbd47f227ed30dc4c85def1af0fd902ad251d7ed9f71c6a3f",
       "adaptation": "AM-4322: deliberate SDK change after AM-4192 moved comm_pipe out of arx-messnenger; adds calls.recording.started/.stopped to the batch body template and its tests."
     },
