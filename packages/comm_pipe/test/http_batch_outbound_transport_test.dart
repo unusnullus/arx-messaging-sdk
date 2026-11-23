@@ -312,6 +312,47 @@ void main() {
       expect(cancelled['type'], 'sos_cancelled');
     });
 
+    test('places call_recording_started and call_recording_stopped under calls.recording.*', () async {
+      late Map<String, dynamic> sentBody;
+      final transport = HttpBatchOutboundTransport(
+        config: HttpBatchOutboundTransportConfig(
+          endpoint: Uri.parse('https://example.test/v3/messages/batch'),
+          registry: kTestEventTypeRegistry,
+          post: ({required uri, required headers, required body, required timeout}) async {
+            sentBody = jsonDecode(body) as Map<String, dynamic>;
+            return const HttpBatchPostResponse(statusCode: 200, body: '{"success":true,"timestamp":1234}');
+          },
+        ),
+      );
+
+      final result = await transport.sendBatch(<OutboundEnvelope>[
+        _event(type: 'call_recording_started', id: 'rec-s1', recipient: 'r1'),
+        _event(type: 'end_call', id: 'end-1', recipient: 'r1'),
+        _event(type: 'call_recording_stopped', id: 'rec-e1', recipient: 'r1'),
+      ]);
+
+      // Regression (AM-4322): without the `calls.recording` skeleton the send threw
+      // StateError('Batch node "calls.recording.started" is not in batch schema'),
+      // failed the whole batch (the end_call beside it included), and the peer
+      // never saw the "is recording" notice.
+      expect(result.success, isTrue);
+      final Map<String, dynamic> calls = sentBody['calls'] as Map<String, dynamic>;
+      final Map<String, dynamic> recording = calls['recording'] as Map<String, dynamic>;
+      for (final (String node, String id, String type) in <(String, String, String)>[
+        ('started', 'rec-s1', 'call_recording_started'),
+        ('stopped', 'rec-e1', 'call_recording_stopped'),
+      ]) {
+        final List<dynamic> list = recording[node] as List<dynamic>;
+        expect(list.length, 1, reason: 'calls.recording.$node');
+        final Map<String, dynamic> item = list.first as Map<String, dynamic>;
+        expect(item['uuid'], id);
+        expect(item['to'], 'r1');
+        expect(item['type'], type);
+      }
+      final List<dynamic> ends = calls['end'] as List<dynamic>;
+      expect(ends.map((dynamic e) => (e as Map<String, dynamic>)['uuid']), <String>['end-1']);
+    });
+
     test('batches group log events into their own groups nodes', () async {
       late Map<String, dynamic> sentBody;
       final transport = HttpBatchOutboundTransport(
