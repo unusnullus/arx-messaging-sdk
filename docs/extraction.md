@@ -23,8 +23,8 @@ and default package tests. Applicable application overrides are retained; unrela
 Flutter/application dependencies are excluded. Dependency role labels may change
 in pubspec.lock, but version, source, content hash and package set are checked.
 
-There is no new first-party license declaration. Attribution and third-party
-notices remain subject to the exact-snapshot review in AM-4193.
+The extraction snapshot predates the current first-party license declaration.
+See [LICENSE](../LICENSE) and the [third-party notices](../NOTICE).
 
 The device-example lock preserves all 59 external dependencies from ARX. Its
 CocoaPods lock matches the unchanged baseline build. The compatibility-only

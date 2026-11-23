@@ -2,11 +2,11 @@
 
 Private candidate for AM-4190, hosted at
 [unusnullus/arx-messaging-sdk](https://github.com/unusnullus/arx-messaging-sdk).
-This repository has not been approved for public release. No first-party license grant is implied. See [publication](docs/publication.md).
+ARX licenses its own SDK code under [AGPL-3.0-only](LICENSE). Third-party components retain their respective licenses and notices. See [NOTICE](NOTICE) and the [publication scope](docs/publication.md).
 
 This is the existing ARX messaging implementation, extracted at
-`120be8e734dae17f81cf31f26d1416ff6a77775e`. It is not a new protocol or a Signal
-upgrade. ARX still uses its internal packages until the separately reviewed cutover.
+`120be8e734dae17f81cf31f26d1416ff6a77775e`. ARX 4.5.8+838 uses SDK revision
+`f52e4b88ffe5cbf4d79fc44d03ec1a688f6a6071`.
 
 | Package | Responsibility |
 | --- | --- |

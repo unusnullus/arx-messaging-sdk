@@ -16,7 +16,4 @@ No whole directory is exempted, and any edit to one of those files invalidates
 its exception. Never fund or reuse fixture identities.
 
 The dependency inventory covers runtime, tests, build hooks and the Flutter example.
-Available license texts and nested notices are copied with content hashes. Crate
-metadata that declares a license without shipping its text is recorded as a gap;
-first-party licensing, sufficient-source scope and final notices need rights-holder
-review in AM-4193. Technical scanning does not constitute that approval.
+Available license texts and nested notices are copied with content hashes. The supplemental registry evidence identifies upstream texts for crates missing a text in the original inventory. See [LICENSE](../LICENSE) for first-party terms. AM-4193 separately tracks the source scope of distributed applications. Technical scanning does not constitute that approval.

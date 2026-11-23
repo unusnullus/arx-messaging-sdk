@@ -50,7 +50,21 @@ for kind, relative in [('rust','rust'),('web','web'),('v0_106','compat/v0_106')]
   paths=[folder/item['license_file']] if item.get('license_file') else license_files(folder,parents=True)
   row=dict(ecosystem='rust',name=item['name'],version=item['version'],source=item['source'],repository=item.get('repository'),declared_license=item.get('license'),builds=[kind],licenses=store(paths))
   seen[key]=row;entries.append(row)
-result={'status':'Draft technical inventory; rights holder must approve first-party license and sufficient source before public visibility.','dart_scope':'Runtime, hooks, tests and optional Flutter device example; shared versions match frozen ARX lock.','rust_scope':'Native/web runtime 0.74.1; v0_106 is fixture-only, lock captured from isolated baseline on 2026-11-18.','packages':entries}
+# Some crates omit workspace licenses from their registry archives. Retain the
+# reviewed upstream texts for the exact registry versions on regeneration.
+registry = 'registry+https://github.com/rust-lang/crates.io-index'
+for evidence in json.loads((root/'provenance/registry-license-sources.json').read_text()):
+  key = (evidence['name'], evidence['version'], registry)
+  row = seen[key]
+  for origin, sha in evidence['files'].items():
+    path = out/(sha+'.txt')
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+      raise SystemExit(f'Invalid supplemental notice for {key}: {path}')
+    record = dict(original_name=origin.split('/')[-1], sha256=sha, path=path.relative_to(root).as_posix())
+    if record not in row['licenses']:
+      row['licenses'].append(record)
+
+result={'status':'Third-party technical inventory. See LICENSE for first-party SDK terms and docs/publication.md for application source scope.','dart_scope':'Runtime, hooks, tests and optional Flutter device example; shared versions match frozen ARX lock.','rust_scope':'Native/web runtime 0.74.1; v0_106 is fixture-only, lock captured from isolated baseline on 2026-11-18.','packages':entries}
 (root/'provenance/third-party-inventory.json').write_text(json.dumps(result,indent=2)+'\n')
 print('Inventory packages',len(entries),'Dart',sum(x['ecosystem']=='dart' for x in entries),'Rust',sum(x['ecosystem']=='rust' for x in entries))
 print('No license file found:',[(x['ecosystem'],x['name'],x['version'],x.get('declared_license')) for x in entries if not x['licenses']])
