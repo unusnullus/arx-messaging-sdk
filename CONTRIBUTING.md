@@ -1,4 +1,4 @@
-# Contributing to the private candidate
+# Contributing to the SDK
 
 Use a task branch and a reviewed PR. Keep behavioral changes separate from
 extraction/packaging work. Do not rename packages, crates, FFI symbols or stored
@@ -9,4 +9,4 @@ and imports. No unused or duplicate imports in new or modified code.
 Update provenance only after reviewing a deliberate source change against its
 recorded origin. Never regenerate an expected fixture to hide incompatibility.
 Changes to cryptography/session/storage contracts require appropriate independent
-review. The public maintenance and disclosure owners must be approved at AM-4193.
+review. See [SECURITY.md](SECURITY.md) for vulnerability reporting.

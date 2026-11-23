@@ -16,8 +16,8 @@ events; none should be reported as the others.
 Keep event IDs and recipient addressing unchanged through retries and redelivery.
 Persist content and its event-ID marker atomically before confirming the commit.
 Pass `wasContentCommitted` only if the host actually provides that atomic marker.
-ARX's baseline does not wire this callback; this repository move
-does not repair its known group duplicate-to-hole transaction boundary.
+A host without an atomic commit marker cannot use that callback to establish
+that an earlier delivery was saved.
 
 Preserve dynamic PQ, ACK-after-decode and commit-ledger callbacks. Publishing
 Kyber prekeys does not by itself recreate all existing sessions. Do not reset
@@ -38,12 +38,11 @@ Do not log plaintext, credentials or key material in production diagnostics.
 Groups continue using the existing Sender Keys implementation. Files use the
 existing cipher; calls use messaging for classified signaling while media/system
 UI remain outside these five packages. Native iOS extensions and browser storage
-adapters require the separate host integration described in publication.md.
+adapters require the separate host integration described in [the SDK source scope](publication.md).
 
 Test support remains available from `signal_crypto/testing.dart`,
 `arx_signal_rust/testing.dart`, and `signal_secure_messenger/testing.dart`.
-Host tests that import package test directories still need the AM-4191 migration;
-do not delete those imports or internal packages before that work is accepted.
+Use the exported test-support package for the shared EventStore contract.
 
 ## External package resolution
 
@@ -55,5 +54,3 @@ the standalone consumer check exercises this actual Pub behavior.
 The SDK workspace lock does not constrain a consuming app. The host must retain
 its own lock and compare versions/hashes before accepting a pin change. The SDK's
 root overrides document the baseline constraints, not a request to upgrade them.
-AM-4191 prepares the host's tooling/test paths; AM-4192 changes its dependency pin.
-No host dependency has been switched by this candidate.

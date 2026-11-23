@@ -1,5 +1,5 @@
 {
-  "status": "Draft technical inventory; rights holder must approve first-party license and sufficient source before public visibility.",
+  "status": "Third-party technical inventory. See LICENSE for first-party SDK terms and docs/publication.md for application source scope.",
   "dart_scope": "Runtime, hooks, tests and optional Flutter device example; shared versions match frozen ARX lock.",
   "rust_scope": "Native/web runtime 0.74.1; v0_106 is fixture-only, lock captured from isolated baseline on 2026-11-18.",
   "packages": [
@@ -2885,7 +2885,28 @@
       "builds": [
         "rust"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE.md",
+          "sha256": "a8e681b06a00b38be7d345ffa7671b80f9ef770192b8c0522d5c839e31654de1",
+          "path": "third_party/licenses/a8e681b06a00b38be7d345ffa7671b80f9ef770192b8c0522d5c839e31654de1.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT.md",
+          "sha256": "a6b742d988bc83c6182193ca4e5abf2dbb67e929817fc94f5ed6e9f49b803f29",
+          "path": "third_party/licenses/a6b742d988bc83c6182193ca4e5abf2dbb67e929817fc94f5ed6e9f49b803f29.txt"
+        },
+        {
+          "original_name": "LICENSE-APACHE-2.0.md",
+          "sha256": "9c7a58ef39c896d7cc48e18c0a38eb570fc7cecb15a656101d399e367da800a2",
+          "path": "third_party/licenses/9c7a58ef39c896d7cc48e18c0a38eb570fc7cecb15a656101d399e367da800a2.txt"
+        },
+        {
+          "original_name": "LICENSE",
+          "sha256": "2cfa3ee8e7512e6d44c854b986510810fadc815f93f890373b3a81c1b6ccd256",
+          "path": "third_party/licenses/2cfa3ee8e7512e6d44c854b986510810fadc815f93f890373b3a81c1b6ccd256.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3248,7 +3269,18 @@
       "builds": [
         "rust"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "d56622df159a9967bd6a16c726823a2cbe8546c1f18437617283c9da27000390",
+          "path": "third_party/licenses/d56622df159a9967bd6a16c726823a2cbe8546c1f18437617283c9da27000390.txt"
+        },
+        {
+          "original_name": "LICENSE",
+          "sha256": "2cfa3ee8e7512e6d44c854b986510810fadc815f93f890373b3a81c1b6ccd256",
+          "path": "third_party/licenses/2cfa3ee8e7512e6d44c854b986510810fadc815f93f890373b3a81c1b6ccd256.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3260,7 +3292,13 @@
       "builds": [
         "rust"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "d56622df159a9967bd6a16c726823a2cbe8546c1f18437617283c9da27000390",
+          "path": "third_party/licenses/d56622df159a9967bd6a16c726823a2cbe8546c1f18437617283c9da27000390.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3684,7 +3722,13 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725",
+          "path": "third_party/licenses/9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3698,7 +3742,13 @@
         "web",
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725",
+          "path": "third_party/licenses/9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3711,7 +3761,13 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725",
+          "path": "third_party/licenses/9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3725,7 +3781,13 @@
         "web",
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725",
+          "path": "third_party/licenses/9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3738,7 +3800,13 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725",
+          "path": "third_party/licenses/9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -3752,7 +3820,13 @@
         "web",
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725",
+          "path": "third_party/licenses/9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4056,7 +4130,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4069,7 +4154,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4082,7 +4178,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4095,7 +4202,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4108,7 +4226,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4121,7 +4250,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4134,7 +4274,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4147,7 +4298,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4160,7 +4322,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -4173,7 +4346,18 @@
         "rust",
         "web"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -5099,7 +5283,13 @@
         "web",
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "AUTHORS",
+          "sha256": "ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7",
+          "path": "third_party/licenses/ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -5113,7 +5303,13 @@
         "web",
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "AUTHORS",
+          "sha256": "d027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111",
+          "path": "third_party/licenses/d027e91dbc9cdbb2f1190068e498bd6b61cff022b6a032b191021ba658d96111.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7227,7 +7423,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7709,7 +7916,13 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "MPL-2.0.txt",
+          "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+          "path": "third_party/licenses/66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7721,7 +7934,13 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "MPL-2.0.txt",
+          "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+          "path": "third_party/licenses/66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7825,7 +8044,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7837,7 +8067,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7849,7 +8090,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7861,7 +8113,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7873,7 +8136,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7885,7 +8159,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7897,7 +8182,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7909,7 +8205,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7921,7 +8228,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",
@@ -7933,7 +8251,18 @@
       "builds": [
         "v0_106"
       ],
-      "licenses": []
+      "licenses": [
+        {
+          "original_name": "LICENSE",
+          "sha256": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
+          "path": "third_party/licenses/c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564.txt"
+        },
+        {
+          "original_name": "LICENSE-MIT",
+          "sha256": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd",
+          "path": "third_party/licenses/e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd.txt"
+        }
+      ]
     },
     {
       "ecosystem": "rust",

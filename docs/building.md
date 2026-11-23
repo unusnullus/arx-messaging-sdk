@@ -1,8 +1,10 @@
 # Building and testing
 
-### Use the private SDK from an application
+### Use the SDK from an application
 
-Pin the git dependency to a full 40-character commit SHA. Flutter 3.41.6
+Pin each SDK package to the same full 40-character Git commit and commit the application’s `pubspec.lock`. Pub resolves dependencies for the application. The SDK workspace lockfile records the versions used to develop and test the SDK.
+
+Flutter 3.41.6
 (Dart 3.11.4) compiles the Dart sources and uses the Signal artifact from that
 same commit. A normal `flutter pub get` needs read access to the SDK. The
 libraries and browser files are ordinary Git blobs. No LFS checkout, artifact
@@ -53,7 +55,7 @@ bash packages/arx_signal_rust/tool/build_prebuilt.sh --assemble --stage /tmp/sha
 ```
 
 The manual **Signal prebuilt artifacts** workflow performs the same matrix and
-opens a private refresh PR when artifacts change. Review the new hashes and
+opens a refresh PR when artifacts change. Review the new hashes and
 consumer checks before updating a downstream pin. A platform minimum is a
 build and support contract; a successful test on a current runner alone does
 not demonstrate execution on every historical OS version.
@@ -126,9 +128,9 @@ Run `python3 scripts/check_analysis.py` after resolving both the root and device
 example. The 15 informational diagnostics are verified against the unchanged
 ARX baseline; new diagnostics, including unused imports, fail the check.
 
-`python3 scripts/collect_licenses.py` regenerates the draft license inventory
-from the locked public package metadata. Some crate archives declare a license
-but omit its text; these gaps are listed and remain publication-review inputs.
+`python3 scripts/collect_licenses.py` regenerates the inventory from the locked public
+package metadata and the reviewed upstream documents indexed in
+`provenance/registry-license-sources.json`. Keep the retained texts with NOTICE.
 Stage the exact candidate and run `python3 scripts/scan_secrets.py` with gitleaks
 8.30.1 on PATH. Only reviewed, file-hash-bound synthetic fixture findings pass.
 

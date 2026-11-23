@@ -9,6 +9,4 @@ contract event registry. A browser or native host supplies its store harness
 and runs the same persistence contract as the SDK's SQLite implementation.
 
 The contract is copied unchanged from the frozen `comm_pipe` test helper.
-`scripts/verify_source.py` checks that both copies remain identical. This
-extraction does not change the application's existing test imports; AM-4191
-adapts those imports separately.
+`scripts/verify_source.py` checks that both copies remain identical.

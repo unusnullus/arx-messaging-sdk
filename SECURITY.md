@@ -1,9 +1,5 @@
-# Security reporting — private candidate
+# Reporting a vulnerability
 
-Do not publish keys, messages, credentials or user databases in an issue.
-Until a public security contact is approved, route findings privately through
-the project's existing maintainers. This is not yet a public reporting policy.
+If the repository’s **Security** tab offers **Report a vulnerability**, use that form to reach the maintainers privately. While access is restricted, collaborators can also use their existing private contact with the maintainers.
 
-This extraction preserves the existing security behavior; it is not a new
-security certification or a claim that known upstream limitations are fixed.
-Publication requires the scope, notice and ownership decisions in docs/publication.md.
+Keep vulnerability details, account data, private keys, credentials and message contents out of public issues.

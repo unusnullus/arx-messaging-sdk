@@ -1,12 +1,8 @@
 # ARX Messaging SDK
 
-Private candidate for AM-4190, hosted at
-[unusnullus/arx-messaging-sdk](https://github.com/unusnullus/arx-messaging-sdk).
-This repository has not been approved for public release. No first-party license grant is implied. See [publication](docs/publication.md).
+The SDK provides encrypted messaging and durable event delivery for Dart and Flutter applications. It includes native and browser bindings to Signal.
 
-This is the existing ARX messaging implementation, extracted at
-`120be8e734dae17f81cf31f26d1416ff6a77775e`. It is not a new protocol or a Signal
-upgrade. ARX still uses its internal packages until the separately reviewed cutover.
+The [LICENSE](LICENSE) covers first-party code. [NOTICE](NOTICE) lists third-party components and their licenses.
 
 | Package | Responsibility |
 | --- | --- |
@@ -22,16 +18,10 @@ existing EventStore contract to host tests. It is not another runtime layer.
 Runtime engines remain libsignal **0.74.1** and Dart Signal **0.7.4** for the
 existing group/registration paths. `compat/v0_106` is a fixture project only.
 
-Start with [building and testing](docs/building.md), the
-[architecture and integration contract](docs/integration.md), and the
-[extraction report](docs/extraction.md). Exact input hashes are in `provenance/`.
-The example and default tests use synthetic data; no production credentials are needed.
+To use the SDK, pin all its packages to the same Git commit and commit your application's `pubspec.lock`. The [build guide](docs/building.md) covers setup and platform requirements. The [integration guide](docs/integration.md) explains how to connect transport, storage and message handlers.
 
-There is no automatic release or publication workflow. All packages retain
-`publish_to: none`. A future consumer must pin one full repository SHA for all
-packages and commit its lockfile. A root SDK lockfile does not override an
-application's dependency resolution: the host must compare its own resolved graph.
+See [versioning](docs/versioning.md) to identify the SDK revision used by an ARX release and [extraction provenance](docs/extraction.md) to trace its original sources.
 
 [Standalone CI](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml)
 checks the desktop matrix, browsers, mobile example builds, generated bindings and
-source safety. CI does not publish packages or change ARX dependencies.
+source scanning.
