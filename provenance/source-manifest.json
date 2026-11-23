@@ -1211,8 +1211,8 @@
       "source_path": "packages/comm_pipe/doc/GUIDE.md",
       "path": "packages/comm_pipe/doc/GUIDE.md",
       "source_sha256": "7c1d4f7f3524f26125ac888b08c583e649186da5187180516a31b2fca3342ef2",
-      "candidate_sha256": "05c45df094e04d373686ac7c56d7329d25120e15492b155253a488a5826578fe",
-      "adaptation": "Repair standalone documentation link; host implementation remains in ARX."
+      "candidate_sha256": "423f3aea480583816a0174b00908e91f282861e263682306e70f6455263e23cf",
+      "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments."
     },
     {
       "source_path": "packages/comm_pipe/doc/protocol.md",
@@ -2208,8 +2208,8 @@
       "source_path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "source_sha256": "36e3c7bfeec7b4e9616525f92915272ceb8c80205a4d90f1b6f2f863d0094b33",
-      "candidate_sha256": "36e3c7bfeec7b4e9616525f92915272ceb8c80205a4d90f1b6f2f863d0094b33",
-      "adaptation": null
+      "candidate_sha256": "4eb305c24f94c618e860ce3416722522a63d178d3e4cc1ee20f22bdd5b971657",
+      "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_connection_1_integration_test.dart",

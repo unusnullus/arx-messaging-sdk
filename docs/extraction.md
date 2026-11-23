@@ -1,16 +1,14 @@
 # Extraction provenance
 
 Source: `unusnullus/arx-messnenger`, commit
-`120be8e734dae17f81cf31f26d1416ff6a77775e` (merged AM-4189 baseline).
-All five package trees and the application lock match the frozen
+`120be8e734dae17f81cf31f26d1416ff6a77775e`.
+At extraction, the five source package trees and the application lock matched the frozen
 `a926b7f7e21d96f9e1c469ad0b557823b4bddd28` baseline.
 
 `provenance/source-manifest.json` lists every exported source file, original and
-candidate SHA-256, and any deliberate adaptation. It also lists excluded internal
-planning documents. No private Git history is copied. This is a source manifest,
-not proof that an installed application equals a public build.
+candidate SHA-256, and any deliberate adaptation. The manifest records the extraction baseline. Verifying a shipped binary also requires the application artifact.
 
-Production `lib/`, native Rust and WASM source, generated bindings, fixtures and
+At the extraction baseline, production `lib/`, native Rust and WASM source, generated bindings, fixtures and
 existing test assertions are retained unchanged. Two DI tests now close their
 temporary databases before deletion, as Windows prohibits deleting open files.
 Packaging changes are confined to workspace

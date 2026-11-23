@@ -1,6 +1,6 @@
-# Candidate validation — 18 November 2026
+# Extraction baseline validation — 18 November 2026
 
-Source package trees are unchanged from the AM-4189 frozen baseline
+The source package trees used for this comparison came from the frozen baseline
 `a926b7f7e21d96f9e1c469ad0b557823b4bddd28`, exported from merged develop
 `120be8e734dae17f81cf31f26d1416ff6a77775e`. Runtime and generated binding hashes
 are checked separately from packaging adaptations.
@@ -38,48 +38,6 @@ The browser build uses wasm-bindgen 0.2.100 and produces JS/WASM locally. Native
 and browser runs here used macOS arm64, Dart 3.11.4, Rust 1.96.0 and protoc 33.0.
 The bridge regeneration also pins cargo-expand 1.0.127 and the Rust formatter.
 
-The SDK now has a separate private GitHub repository.
-[Hosted validation](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml)
-covers Linux/Windows/macOS, Chrome/Firefox, unsigned mobile example builds,
-fixture compatibility, source scanning and reproducible bindings. Acceptance
-requires every job to pass on the candidate revision; a local result alone does
-not satisfy the hosted platform gate.
-No app/device installation, real account, key, session or wallet was touched.
-ARX integration, production browser storage, native extension lifecycle and
-application upgrade acceptance remain later iterations.
+[Hosted validation](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml) runs desktop and browser tests, unsigned mobile example builds, fixture compatibility, source scanning and binding regeneration. Consult the run for the exact SDK revision under review.
 
-## Clean checkout and final review
-
-A separate clone at `fac423ce3a6a2040933057fb07f2dbb0e4c58908`, with an empty
-Dart package cache, passed all 1,923 default tests (5 original skips), the local
-HTTP example and the separate Git consumer's 98 public contract tests. Its Git
-working tree remained clean. External hosted versions and Git revisions were
-checked explicitly. Later candidate changes affect only CI/docs and a stronger
-example assertion: both senders must actually reach `EventStatus.delivered`.
-That assertion passed against both workspace and external Git dependencies.
-
-Actionlint 1.7.12 accepted the CI workflow. Shell syntax and Python parsing passed.
-Gitleaks 8.30.1 found no unreviewed findings in the staged snapshot; 22 exact,
-hash-bound fixture/lock matches were reviewed. All 600 copied source files and
-217 retained license/notice texts match their manifests.
-
-See `provenance/validation-results.json` for counts and log digests. Results prove
-package extraction and the exercised contracts, not a completed host cutover or
-a guarantee covering unexecuted application scenarios. The hosted CI run and its
-exact commit identify the accepted private candidate. Publication decisions remain
-in AM-4193 and do not block private candidate preparation.
-
-The initial three candidate commits were re-authored under the primary GitHub
-account before acceptance. Their file trees did not change. Historical local
-report hashes above remain evidence identifiers; subsequent hosted runs validate
-the normalized history directly. ARX source history was not rewritten.
-
-The [initial hosted run](https://github.com/unusnullus/arx-messaging-sdk/actions/runs/44296066577)
-passed seven jobs, including Linux, macOS, Chrome/Firefox, Android/iOS builds,
-fixture compatibility and binding regeneration. Windows exposed two existing DI
-tests deleting open SQLite files during cleanup. Their teardown now awaits the
-existing shutdown/close APIs before deleting test-owned temporary files; test
-assertions and production implementations are unchanged. Python checks also
-resolve Dart through PATH explicitly and normalize the Windows `.exe` suffix
-so Dart's native-hook runner does not append a second extension. The
-corrected candidate must pass the complete workflow before acceptance.
+The baseline counts and log digests are recorded in `provenance/validation-results.json`. Application upgrades, notifications, and other host-specific flows require testing in the consuming application.

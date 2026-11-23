@@ -1,14 +1,5 @@
-# Version and release policy proposal
+# Versioning and application releases
 
-Keep the five package versions at their baseline 0.1.0 during extraction. The
-candidate is identified by a full Git SHA and its source/dependency manifests.
-All five packages used by an application must resolve to that same SDK revision.
+Pin all SDK packages used by an application to the same full Git commit and commit the application lockfile. SDK updates go through SDK review. The host adopts an update in a separate change that records its new pin, resolved dependencies and any required integration changes.
 
-After publication approval, reviewed releases may add immutable descriptive tags
-and changelogs. Consumers still pin the commit and commit their own lockfile.
-A changed SDK repository does not automatically upgrade applications.
-
-SDK fixes land in an SDK PR. Application adoption lands in a separate application
-PR containing the new pin, lock changes and any required API adaptation. Do not
-couple a repository move with a Signal engine upgrade. Public maintainer/release
-authority and vulnerability handling remain AM-4193 decisions.
+To identify the SDK used by an application release, read the resolved SDK commit from the lockfile of that release. ARX 4.5.8 builds 838 and 839 both resolved to `f52e4b88ffe5cbf4d79fc44d03ec1a688f6a6071`. This is a historical record for those two builds.

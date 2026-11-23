@@ -440,8 +440,7 @@ recovery and application-settlement design is implemented and reviewed.
 
 ### Receive Context Binding
 
-AM-3235 adds `ReceiveContextBinding` to both public barrels as the next
-unactivated prerequisite of [AM-3230](https://linear.app/unus-nullus/issue/AM-3230).
+Both public barrels export `ReceiveContextBinding`.
 It is immutable comparison data, **not an authenticated receipt**, a trust
 decision, a durable terminal result, or permission to ACK/retire content.
 Existing codecs and callers do not use it yet. The proposed lifecycle remains

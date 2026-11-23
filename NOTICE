@@ -1,7 +1,6 @@
 ARX Messaging SDK — third-party notices
 
-This notice accompanies the source and prebuilt components used by ARX
-4.5.8+838 (SDK revision f52e4b88ffe5cbf4d79fc44d03ec1a688f6a6071).
+This notice accompanies the SDK sources and prebuilt libraries in this revision.
 The SDK’s first-party code is licensed under AGPL-3.0-only (see LICENSE).
 The following components retain their own licenses and copyright notices.
 
@@ -24,8 +23,8 @@ is separately identified in the inventory.
 
 Supplemental attribution
 ------------------------
-provenance/registry-license-sources.json identifies the 34 registry archives
-whose original inventory lacked texts. Each record gives the archive SHA-256,
+provenance/registry-license-sources.json records the sources for supplemental license texts
+associated with registry archives. Each record gives the archive SHA-256,
 the upstream commit recorded by Cargo, the path of the crate, and hashes for
 the retained documents. Relative document paths resolve at that upstream
 repository and commit; absolute URLs identify additional document sources.
@@ -47,5 +46,4 @@ https://static.crates.io/crates/{name}/{name}-{version}.crate.
   The retained MPL text comes from the SPDX license list. These two packages
   occur only in the v0.106 compatibility lockfile.
 
-This inventory covers the SDK repository. The host application and its native
-iOS consumers have their own source and distribution review.
+This inventory covers the components distributed in the SDK repository.
