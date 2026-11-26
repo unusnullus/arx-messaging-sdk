@@ -55,7 +55,10 @@ bash packages/arx_signal_rust/tool/build_prebuilt.sh --assemble --stage /tmp/sha
 ```
 
 The manual **Signal prebuilt artifacts** workflow performs the same matrix and
-opens a refresh PR when artifacts change. Review the new hashes and
+can open a refresh PR when artifacts change and repository settings allow
+GitHub Actions to create pull requests. If that permission is disabled, a
+maintainer can open the PR from the refresh branch pushed by the workflow.
+Review the new hashes and
 consumer checks before updating a downstream pin. A platform minimum is a
 build and support contract; a successful test on a current runner alone does
 not demonstrate execution on every historical OS version.

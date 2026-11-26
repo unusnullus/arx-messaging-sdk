@@ -1,5 +1,25 @@
-# Versioning and application releases
+# Find the SDK source for an ARX build
 
-Pin all SDK packages used by an application to the same full Git commit and commit the application lockfile. SDK updates go through SDK review. The host adopts an update in a separate change that records its new pin, resolved dependencies and any required integration changes.
+Open **Settings → About** in an ARX version with source links enabled. The source
+link opens the exact SDK commit used by that build.
 
-To identify the SDK used by an application release, read the resolved SDK commit from the lockfile of that release. ARX 4.5.8 builds 838 and 839 both resolved to `f52e4b88ffe5cbf4d79fc44d03ec1a688f6a6071`. This is a historical record for those two builds.
+Published [build verification reports](https://github.com/unusnullus/arx-messaging-sdk/releases)
+are grouped by ARX version and build number. Find your distribution in the report.
+Its section links to the SDK commit and names the JSON attachment with the comparison
+results. Reports cover the components listed for that distribution. For a direct
+download you can also compare the file's SHA-256 with the archive digest. App stores
+may repackage or re-sign the archive.
+
+## For application maintainers
+
+Pin every SDK package to the same full Git commit and commit the application
+lockfile. The resolved Git revision in the release lockfile identifies the
+source used by that build. Adopt SDK updates through a reviewed change in the
+consuming application.
+
+## Earlier revisions
+
+ARX 4.5.8 builds 838 and 839 and ARX 4.5.9 build 843 used
+[SDK revision f52e4b88](https://github.com/unusnullus/arx-messaging-sdk/tree/f52e4b88ffe5cbf4d79fc44d03ec1a688f6a6071).
+The [current NOTICE](../NOTICE) records the AGPL-3.0-only grant for first-party
+SDK code in that commit.

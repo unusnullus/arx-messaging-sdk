@@ -1,13 +1,13 @@
 # arx_signal_rust_example
 
-AM-1809 Phase 0 spike 1: runs the `arx_signal_rust` checks (Rust ↔ Rust
+The example runs the `arx_signal_rust` checks (Rust ↔ Rust
 PQXDH + SPQR, Rust ↔ Dart 0.7.4 X3DH) inside a real app on a device.
 
 ```bash
 flutter test integration_test -d <macos | iOS device id | Android device id>
 ```
 
-Or `flutter run` and tap **Run**. Not shipped. Building needs rustup and protoc.
+Or `flutter run` and tap **Run**. The example uses the prebuilt Signal library by default. See the [build guide](../../../docs/building.md) for platform tools and optional builds from Rust source.
 
 ## iOS without a VM Service connection
 

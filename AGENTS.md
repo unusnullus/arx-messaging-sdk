@@ -1,12 +1,11 @@
-# SDK candidate conventions
+# Working on the ARX Messaging SDK
 
-- This is a private/local extraction candidate for AM-4190. Do not publish it,
-  change repository visibility or select a first-party license without approval.
-- Preserve the frozen runtime behavior, names, formats and engine versions.
-  Explain packaging adaptations in `provenance/source-manifest.json`.
-- Do not hand-edit generated bindings. Use the pinned generator and review drift.
-- Run `scripts/verify_source.py`, `scripts/verify_dependencies.py` and affected
-  suites. Report unexecuted platform checks explicitly.
-- Keep imports minimal. Analyze new or modified Dart code, including tests.
-- Stage explicit file paths; do not stage build outputs, caches or credentials.
-- Use synthetic local data. Never use production keys or mutate host apps.
+Open a task branch from `main` and submit a pull request back to `main`.
+Changes to the messaging packages belong here. Applications adopt a reviewed SDK
+commit in a separate dependency update.
+
+- Preserve public APIs, on-disk formats and wire compatibility unless the change explicitly calls for a migration.
+- Follow the [contribution guide](CONTRIBUTING.md) when changing a file listed in the extraction manifest.
+- Regenerate bindings with the pinned generator and review the resulting diff.
+- Run `python3 scripts/verify_source.py`, `python3 scripts/verify_dependencies.py` and the affected tests. Analyze changed Dart code, including tests.
+- Stage explicit paths. Use synthetic test data and keep credentials, private logs and local caches out of Git.
