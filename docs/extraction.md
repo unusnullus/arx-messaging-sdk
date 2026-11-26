@@ -6,7 +6,7 @@ At extraction, the five source package trees and the application lock matched th
 `a926b7f7e21d96f9e1c469ad0b557823b4bddd28` baseline.
 
 `provenance/source-manifest.json` lists every exported source file, original and
-candidate SHA-256, and any deliberate adaptation. The manifest records the extraction baseline. Verifying a shipped binary also requires the application artifact.
+current SDK SHA-256, and deliberate changes. The original digest and revision stay fixed after extraction. See the [contribution guide](../CONTRIBUTING.md) for changes made in the SDK. Verifying a shipped binary also requires the application artifact.
 
 At the extraction baseline, production `lib/`, native Rust and WASM source, generated bindings, fixtures and
 existing test assertions are retained unchanged. Two DI tests now close their

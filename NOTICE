@@ -1,8 +1,12 @@
-ARX Messaging SDK — third-party notices
+ARX Messaging SDK — license and third-party notices
 
 This notice accompanies the SDK sources and prebuilt libraries in this revision.
 The SDK’s first-party code is licensed under AGPL-3.0-only (see LICENSE).
-The following components retain their own licenses and copyright notices.
+
+Effective 2026-11-26, the SDK copyright holder also licenses its first-party
+SDK code in commit f52e4b88ffe5cbf4d79fc44d03ec1a688f6a6071 under
+AGPL-3.0-only (see LICENSE). Third-party components retain their respective
+licenses and copyright notices.
 
 Component index and license texts
 ---------------------------------

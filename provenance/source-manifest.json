@@ -70,8 +70,9 @@
       "source_path": "packages/arx_signal_rust/example/README.md",
       "path": "packages/arx_signal_rust/example/README.md",
       "source_sha256": "446f7b2721f7df764c5861a3fd316048b1f9613038da4edf709ad4b7cf675d31",
-      "candidate_sha256": "446f7b2721f7df764c5861a3fd316048b1f9613038da4edf709ad4b7cf675d31",
-      "adaptation": null
+      "candidate_sha256": "93a5aa339d2e743699371e388fda246abe7ed43813a0a3bada7ace946e52bf92",
+      "adaptation": null,
+      "sdk_change": "Update guidance for SDK contributors and consumers."
     },
     {
       "source_path": "packages/arx_signal_rust/example/analysis_options.yaml",
@@ -1155,8 +1156,9 @@
       "source_path": "packages/arx_signal_rust/web_bench/README.md",
       "path": "packages/arx_signal_rust/web_bench/README.md",
       "source_sha256": "721a0bca0d0b028bbfa5d68c87283d818672120ee1413f87d7885ea009e46b87",
-      "candidate_sha256": "721a0bca0d0b028bbfa5d68c87283d818672120ee1413f87d7885ea009e46b87",
-      "adaptation": null
+      "candidate_sha256": "3c4d068da33c9672032dd2904f968b043d695601d4cfb8a083025a49930ce40e",
+      "adaptation": null,
+      "sdk_change": "Update guidance for SDK contributors and consumers."
     },
     {
       "source_path": "packages/arx_signal_rust/web_bench/rust-toolchain.toml",
@@ -1218,8 +1220,9 @@
       "source_path": "packages/comm_pipe/doc/protocol.md",
       "path": "packages/comm_pipe/doc/protocol.md",
       "source_sha256": "5ee3d7e0cbf74849f4d22cf14fc1c476ad26d0ea504de672b6a2751ffaeafc34",
-      "candidate_sha256": "5ee3d7e0cbf74849f4d22cf14fc1c476ad26d0ea504de672b6a2751ffaeafc34",
-      "adaptation": null
+      "candidate_sha256": "52a640d84d61fe7833660faef0e8f96735a3648ae9017b98f77de2e021f70913",
+      "adaptation": null,
+      "sdk_change": "Update guidance for SDK contributors and consumers."
     },
     {
       "source_path": "packages/comm_pipe/integration_test.sh",
@@ -1513,9 +1516,10 @@
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
-      "source_sha256": "b2b7dea8c9b9d78bdb2fc6a7529a5215b43b281f0b9a9ac04275013189165997",
+      "source_sha256": "876ff2ed26b5c5cd05cb8ee40eeff07db97494ed8c7b64fae1070ff42cc10d0b",
       "candidate_sha256": "b2b7dea8c9b9d78bdb2fc6a7529a5215b43b281f0b9a9ac04275013189165997",
-      "adaptation": "AM-4322: deliberate SDK change after AM-4192 moved comm_pipe out of arx-messnenger; adds calls.recording.started/.stopped to the batch body template and its tests. ARX holds no original for it; how such changes are recorded is open in AM-4325."
+      "adaptation": null,
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_additional_channels.dart",
@@ -1788,14 +1792,16 @@
       "path": "packages/comm_pipe/test/event_type_test.dart",
       "source_sha256": "3b15366a580855cbba9da7000575ba9dab7437f1edd616caae421d53c472a84a",
       "candidate_sha256": "6fa2f282725366bc80ae43d95dc64f2c87a7c8d1a11708ee40420bb4ff814070",
-      "adaptation": "AM-4322: deliberate SDK change after AM-4192 moved comm_pipe out of arx-messnenger; adds calls.recording.started/.stopped to the batch body template and its tests. ARX holds no original for it; how such changes are recorded is open in AM-4325."
+      "adaptation": null,
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
     },
     {
       "source_path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
       "path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
       "source_sha256": "68d09a2ad6e9d64a124e8d973b9499365738af17f7c02c15427ef8634bd65589",
       "candidate_sha256": "21a4e418ebf80e8473ff1d27e401428c7e927ad88307417152ef86ab1bb3e486",
-      "adaptation": "AM-4322: deliberate SDK change after AM-4192 moved comm_pipe out of arx-messnenger; adds calls.recording.started/.stopped to the batch body template and its tests. ARX holds no original for it; how such changes are recorded is open in AM-4325."
+      "adaptation": null,
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
     },
     {
       "source_path": "packages/comm_pipe/test/heartbeat/heartbeat_controller_test.dart",
@@ -1837,7 +1843,8 @@
       "path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
       "source_sha256": "b4ca2b17355dcb2093aa47bef1ea091361c9bf5a9d2fa5366b5a88bded8f0f09",
       "candidate_sha256": "572492a38338259bbd47f227ed30dc4c85def1af0fd902ad251d7ed9f71c6a3f",
-      "adaptation": "AM-4322: deliberate SDK change after AM-4192 moved comm_pipe out of arx-messnenger; adds calls.recording.started/.stopped to the batch body template and its tests. ARX holds no original for it; how such changes are recorded is open in AM-4325."
+      "adaptation": null,
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_initial_subscription_test.dart",
@@ -2166,8 +2173,9 @@
       "source_path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "source_sha256": "221f20e64b30ddbf3e2d67defb4f1991464127c7f23fa1861285dc12ace810c7",
-      "candidate_sha256": "221f20e64b30ddbf3e2d67defb4f1991464127c7f23fa1861285dc12ace810c7",
-      "adaptation": null
+      "candidate_sha256": "48e289f1e6e33e7c58ee7104dcdced70c2620ecf07dbbb2f548b583b8da3ac66",
+      "adaptation": null,
+      "sdk_change": "Update guidance for SDK contributors and consumers."
     },
     {
       "source_path": "packages/comm_pipe/tools/raw_rx.dart",

@@ -1,6 +1,6 @@
 # Protocol
 
-For the canonical list of events, payload schemas, and metadata, see `open-api/schemas/event_schemas.json` and, for the chat message events (AM-2751), `packages/arx_wire/open-api/chat_event_schemas.json`.
+The consuming application supplies its event schemas and metadata. For the SDK transport contract, see the [developer guide](GUIDE.md).
 This file documents only the batch API endpoint and request structure.
 
 ## Event reference

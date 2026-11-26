@@ -15,8 +15,8 @@
 // It holds wallet private keys: put it straight into the GitHub secret and
 // delete it.
 //
-//   dart run tools/provision_test_accounts.dart --confirm-host signal.arx.pro --out pool.json
-//   gh secret set COMM_PIPE_TEST_ACCOUNTS < pool.json && rm pool.json
+//   dart run tools/provision_test_accounts.dart --base-url "$TEST_BASE_URL" --confirm-host "$TEST_HOST" --out "$POOL_FILE"
+// Use a dedicated test server and a private output path outside the repository.
 //
 // Every account this makes is a real account on the backend it names, so the
 // host must be confirmed by name.
