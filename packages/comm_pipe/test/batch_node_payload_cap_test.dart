@@ -2,8 +2,10 @@
 //
 // One part of a secure-items snapshot (`secure_items_sync`, node
 // `sync.secure_items`) may take up to 65 536 characters; every other node keeps
-// the global 16 000. And the node is in the batch skeleton: without it the
-// transport refuses the event ("not in batch schema") and nothing is sent.
+// the global 16 000, except the two group-call nodes (AM-4538, see
+// group_call_batch_nodes_test.dart). And the node is in the batch skeleton:
+// without it the transport refuses the event ("not in batch schema") and nothing
+// is sent.
 
 import 'dart:convert';
 
@@ -48,8 +50,8 @@ List<String> _rejectedIds(BatchResult result) => <String>[
 ];
 
 void main() {
-  test('only sync.secure_items has a cap of its own: 65 536', () {
-    expect(kBatchApiMaxInnerPayloadCharsByNode, <String, int>{'sync.secure_items': 65536});
+  test('only sync.secure_items and the group-call ring and signal have a cap of their own', () {
+    expect(kBatchApiMaxInnerPayloadCharsByNode, <String, int>{'sync.secure_items': 65536, 'calls.group.ring': 49152, 'calls.group.signal': 24576});
     expect(batchApiMaxInnerPayloadCharsFor('sync.secure_items'), 65536);
     expect(batchApiMaxInnerPayloadCharsFor('messages.send'), kBatchApiMaxInnerPayloadChars);
     expect(kBatchApiMaxInnerPayloadChars, 16000);
