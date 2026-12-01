@@ -139,6 +139,7 @@ class SecureMessengerFactory {
         awaitInboundCommit: config.awaitInboundCommit,
         isDurableContent: config.isDurableContent,
         wasContentCommitted: config.wasContentCommitted,
+        wasHandledElsewhere: config.wasHandledElsewhere,
       ),
       store: eventStore,
       transports: TransportBundle(inbound: inboundTransport, outbound: outboundTransport, fetch: fetchInboundTransport),

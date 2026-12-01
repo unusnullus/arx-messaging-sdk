@@ -218,6 +218,12 @@ class InboundPipe {
   /// healthy chain). Group duplicates stay the benign no-op they were pre-IT-1.
   final Future<bool> Function(String eventId)? _wasContentCommitted;
 
+  /// AM-4509 (PRD-329) — whether a host-side handler already took this event: decrypted it (advancing the Signal ratchet),
+  /// stored it and acknowledged it, as the push handler does in the notification extension and the Android push isolate.
+  /// Asked before an arriving event is staged and again before a staged row is decoded, because decoding it would be a second
+  /// decrypt of a ratchet step that already advanced (a duplicate, then a quarantine). `null` (the default) never asks.
+  final Future<bool> Function(String eventId)? _wasHandledElsewhere;
+
   /// PRD-240 A2 — wall-time budget for one adaptive drain burst. While the
   /// store keeps yielding FULL batches, [_drainUntilIdle] processes them
   /// back-to-back (instead of one batch per process tick); this ceiling bounds
@@ -266,6 +272,7 @@ class InboundPipe {
     bool Function(EventType)? awaitInboundCommit,
     bool Function(EventType)? isDurableContent,
     Future<bool> Function(String eventId)? wasContentCommitted,
+    Future<bool> Function(String eventId)? wasHandledElsewhere,
     Duration drainBudget = const Duration(seconds: 3),
     Duration startCatchUpWait = const Duration(milliseconds: 1500),
     Duration reconnectDrainFallback = const Duration(seconds: 5),
@@ -286,6 +293,7 @@ class InboundPipe {
        _awaitInboundCommit = awaitInboundCommit ?? ((_) => false),
        _isDurableContent = isDurableContent ?? ((_) => false),
        _wasContentCommitted = wasContentCommitted,
+       _wasHandledElsewhere = wasHandledElsewhere,
        _drainBudget = drainBudget,
        _startCatchUpWait = startCatchUpWait,
        _reconnectDrainFallback = reconnectDrainFallback,
@@ -1079,6 +1087,14 @@ class InboundPipe {
             continue;
           }
 
+          // AM-4509 — taken by the host's push handler between this row being staged and now (a pull staged it, then the
+          // handler decrypted, stored and acknowledged it): drop the row undecoded. Before any seqno or ack bookkeeping.
+          if (await _handledElsewhere(entry.eventId)) {
+            await _retireHandledElsewhere(eventId: entry.eventId, eventName: entry.eventName, senderAddr: entry.senderAddr);
+            await _store.markProcessed(entry.eventId);
+            continue;
+          }
+
           if (eventType.encrypt && entry.seqno != null) {
             final int lastSeqno = await _store.getLastInboundSeqno(entry.senderAddr);
             final int expectedSeqno = lastSeqno + 1;
@@ -1633,6 +1649,12 @@ class InboundPipe {
       await _confirmTransportAccepted(raw);
       return;
     }
+    // AM-4509 — the host's push handler already took this event: never stage it, so it is never decoded a second time.
+    if (await _handledElsewhere(raw.id)) {
+      await _retireHandledElsewhere(eventId: raw.id, eventName: raw.name, senderAddr: raw.senderAddr);
+      await _confirmTransportAccepted(raw);
+      return;
+    }
 
     final InboundEntry entry = InboundEntry(
       eventId: raw.id,
@@ -1679,6 +1701,34 @@ class InboundPipe {
     // session, over which this line contributes ~5.2k of the 50k — the same
     // ~10% share it held of 200k over 7.5 days.
     _log(LogLevel.info, 'stored inbound raw: eventId=${raw.id} eventName=${raw.name} sender=${raw.senderAddr} ts=${raw.timestamp}');
+  }
+
+  /// AM-4509 (PRD-329) — asks the host whether it already took [eventId]. A host that cannot answer is treated as "no": the
+  /// pipe then behaves exactly as it did before the host handler existed, never worse.
+  Future<bool> _handledElsewhere(String eventId) async {
+    final Future<bool> Function(String eventId)? probe = _wasHandledElsewhere;
+    if (probe == null) {
+      return false;
+    }
+    try {
+      return await probe(eventId);
+    } catch (error) {
+      _log(LogLevel.warn, 'host handled-event probe failed (treated as not handled): eventId=$eventId error=$error');
+      return false;
+    }
+  }
+
+  /// AM-4509 (PRD-329) — retires an event the host already took, without decoding it: records it in the dedup ledger so a
+  /// redelivery is recognised without asking the host again, and re-sends the transport ACK for a type that needs one. The
+  /// host acknowledged it too, but an ACK that failed there would otherwise leave the server redelivering it for seven days;
+  /// the ACK is idempotent on the server.
+  Future<void> _retireHandledElsewhere({required String eventId, required String eventName, required String senderAddr}) async {
+    _log(LogLevel.info, 'inbound event already taken by the host handler (not decoded): eventId=$eventId eventName=$eventName');
+    await _dedup.record(eventId);
+    final EventType? type = _registry.fromWireValue(eventName);
+    if (type != null && type.ack == EventAck.needsAck) {
+      unawaited(sendAck(eventId, senderAddr));
+    }
   }
 
   Future<void> _confirmTransportAccepted(RawInboundEvent raw) async {
