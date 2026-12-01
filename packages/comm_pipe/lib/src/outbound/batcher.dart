@@ -24,7 +24,18 @@ const int kBatchApiMaxInnerPayloadChars = 16000;
 /// account's passwords and two-factor accounts, sent to the account's own
 /// devices only. The app sizes its parts so one fits this cap through the
 /// whole codec stack.
-const Map<String, int> kBatchApiMaxInnerPayloadCharsByNode = <String, int>{'sync.secure_items': 65536};
+///
+/// AM-4538 (PRD-330A §6.1) — group calls. The app admits a body of up to 32 KiB
+/// in a ring (`calls.group.ring`) and 16 KiB in a signal (`calls.group.signal`);
+/// base64 of that plus the envelope needs 44 716 and 22 872 characters. The caps
+/// leave room above those floors. A ring cancel (`calls.group.ring_cancel`, a
+/// body of up to 4 KiB, 6 488 characters) fits the global cap and has no entry.
+/// batch-ingest holds the same two nodes to the same numbers.
+const Map<String, int> kBatchApiMaxInnerPayloadCharsByNode = <String, int>{
+  'sync.secure_items': 65536,
+  'calls.group.ring': 49152,
+  'calls.group.signal': 24576,
+};
 
 /// The `payload` cap of an event placed under [batchNode]: its entry in
 /// [kBatchApiMaxInnerPayloadCharsByNode], else [kBatchApiMaxInnerPayloadChars].

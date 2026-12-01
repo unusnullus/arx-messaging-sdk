@@ -612,6 +612,16 @@ class HttpBatchOutboundTransport implements OutboundTransport {
           'started': <Map<String, dynamic>>[],
           'stopped': <Map<String, dynamic>>[],
         },
+        // AM-4538 (PRD-330A §6.5): group calls, one node per event type. Missing here, the send
+        // throws StateError('Batch node "calls.group.ring" is not in batch schema') and fails the
+        // whole batch. batch-ingest silently drops a node it does not know, so a node must be
+        // in both places. `ring` and `signal` have a payload cap of their own in
+        // [kBatchApiMaxInnerPayloadCharsByNode].
+        'group': <String, dynamic>{
+          'ring': <Map<String, dynamic>>[],
+          'ring_cancel': <Map<String, dynamic>>[],
+          'signal': <Map<String, dynamic>>[],
+        },
       },
       'chats': <String, dynamic>{
         'settings': <Map<String, dynamic>>[],
