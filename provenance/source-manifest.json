@@ -1363,7 +1363,7 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "source_sha256": "39fc1725dd517fb58cc05c1d682d770f71d08765c25d68dd97f2c56fc677cf39",
-      "candidate_sha256": "175a458eb944b3c26d2998436fc2ad19472cb99c74741b6c65c86244bbc71e64",
+      "candidate_sha256": "eb6ba221331a194f0b2ba1f8ed87223d5c1b087a6bdfff052d3a4b685c30fec7",
       "adaptation": null,
       "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes."
     },
@@ -1701,7 +1701,7 @@
       "source_path": "packages/comm_pipe/test/batch_node_payload_cap_test.dart",
       "path": "packages/comm_pipe/test/batch_node_payload_cap_test.dart",
       "source_sha256": "b8df16c19b8502bfe9df02cd2ee48e8ab0eeb3f07f0937b66a343f458c34d7a7",
-      "candidate_sha256": "81dcdc6d2d82cbb089dab9ecef509942cfca2395c5b14cb834b22bc92833a4c7",
+      "candidate_sha256": "fe8eff0ec6f2815e3f188a367209c7c6af04337118afafed40e09e8fbe4eae17",
       "adaptation": null,
       "sdk_change": "Expect the group-call ring and signal caps in the per-node cap map."
     },

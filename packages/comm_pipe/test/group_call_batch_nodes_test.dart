@@ -17,10 +17,20 @@ import 'fixtures/test_event_types.dart';
 
 // Mirror the app's `group_call_ring`, `group_call_ring_cancel` and `group_call_signal`.
 const EventType _groupCallRing = EventType('group_call_ring', EventChannel.call, batchNode: 'calls.group.ring', b64encode: true);
-const EventType _groupCallRingCancel = EventType('group_call_ring_cancel', EventChannel.call, batchNode: 'calls.group.ring_cancel', b64encode: true);
+const EventType _groupCallRingCancel = EventType(
+  'group_call_ring_cancel',
+  EventChannel.call,
+  batchNode: 'calls.group.ring_cancel',
+  b64encode: true,
+);
 const EventType _groupCallSignal = EventType('group_call_signal', EventChannel.call, batchNode: 'calls.group.signal', b64encode: true);
 
-final EventTypeRegistry _registry = EventTypeRegistry(<EventType>[...TestEventTypes.values, _groupCallRing, _groupCallRingCancel, _groupCallSignal]);
+final EventTypeRegistry _registry = EventTypeRegistry(<EventType>[
+  ...TestEventTypes.values,
+  _groupCallRing,
+  _groupCallRingCancel,
+  _groupCallSignal,
+]);
 
 /// How the app derives the smallest `payload` cap that admits a body of [maxBodyBytes]: base64 of the
 /// body, plus 1 024 characters for the envelope.
@@ -177,7 +187,9 @@ void main() {
     test('a ring of 44 716 characters, the smallest the app can need, is sent', () async {
       final (:HttpBatchOutboundTransport transport, :List<Map<String, dynamic>> bodies) = _transport();
 
-      final BatchResult result = await transport.sendBatch(<OutboundEnvelope>[_envelope(type: 'group_call_ring', id: 'floor', chars: 44716)]);
+      final BatchResult result = await transport.sendBatch(<OutboundEnvelope>[
+        _envelope(type: 'group_call_ring', id: 'floor', chars: 44716),
+      ]);
 
       expect(_rejectedIds(result), isEmpty);
       expect(_items(bodies.single, 'ring'), hasLength(1));

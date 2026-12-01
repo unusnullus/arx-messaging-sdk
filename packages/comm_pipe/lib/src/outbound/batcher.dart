@@ -31,7 +31,11 @@ const int kBatchApiMaxInnerPayloadChars = 16000;
 /// leave room above those floors. A ring cancel (`calls.group.ring_cancel`, a
 /// body of up to 4 KiB, 6 488 characters) fits the global cap and has no entry.
 /// batch-ingest holds the same two nodes to the same numbers.
-const Map<String, int> kBatchApiMaxInnerPayloadCharsByNode = <String, int>{'sync.secure_items': 65536, 'calls.group.ring': 49152, 'calls.group.signal': 24576};
+const Map<String, int> kBatchApiMaxInnerPayloadCharsByNode = <String, int>{
+  'sync.secure_items': 65536,
+  'calls.group.ring': 49152,
+  'calls.group.signal': 24576,
+};
 
 /// The `payload` cap of an event placed under [batchNode]: its entry in
 /// [kBatchApiMaxInnerPayloadCharsByNode], else [kBatchApiMaxInnerPayloadChars].

@@ -51,7 +51,11 @@ List<String> _rejectedIds(BatchResult result) => <String>[
 
 void main() {
   test('only sync.secure_items and the group-call ring and signal have a cap of their own', () {
-    expect(kBatchApiMaxInnerPayloadCharsByNode, <String, int>{'sync.secure_items': 65536, 'calls.group.ring': 49152, 'calls.group.signal': 24576});
+    expect(kBatchApiMaxInnerPayloadCharsByNode, <String, int>{
+      'sync.secure_items': 65536,
+      'calls.group.ring': 49152,
+      'calls.group.signal': 24576,
+    });
     expect(batchApiMaxInnerPayloadCharsFor('sync.secure_items'), 65536);
     expect(batchApiMaxInnerPayloadCharsFor('messages.send'), kBatchApiMaxInnerPayloadChars);
     expect(kBatchApiMaxInnerPayloadChars, 16000);
