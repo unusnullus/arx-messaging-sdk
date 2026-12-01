@@ -104,6 +104,8 @@ abstract final class CommPipeDI {
         beforeQuarantine: config.beforeQuarantine,
         awaitInboundCommit: config.awaitInboundCommit,
         wasContentCommitted: config.wasContentCommitted,
+        wasHandledElsewhere: config.wasHandledElsewhere,
+        acquireDecodeLease: config.acquireDecodeLease,
       ),
     );
 
