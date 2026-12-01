@@ -100,6 +100,17 @@ class SecureMessengerConfig {
   /// the marker atomically with the content insert.
   final Future<bool> Function(String eventId)? wasContentCommitted;
 
+  /// AM-4509 (PRD-329) — whether the host already took an inbound event: decrypted, stored and acknowledged it (the push
+  /// handler in the iOS notification extension or the Android push isolate). Forwarded verbatim into
+  /// `CommPipeConfig.wasHandledElsewhere`: a `true` retires the event without decoding it, because decoding it again would be a
+  /// second decrypt of a ratchet step that already advanced. `null` (the default) never asks.
+  final Future<bool> Function(String eventId)? wasHandledElsewhere;
+
+  /// AM-4509 (PRD-329 D7) — forwarded verbatim into `CommPipeConfig.acquireDecodeLease`: the host's lease around a decode
+  /// pass, so the push handler and the app never advance the Signal ratchet at once. Returns the release callback, or `null`
+  /// when the other process holds the lease (the pass is skipped and retried). `null` (the default) means no lease is needed.
+  final Future<void Function()?> Function()? acquireDecodeLease;
+
   /// AM-1261 — one-time repair of a server one-time-pre-key pool corrupted by
   /// the pre-fix replenish race. On the first start where [shouldResyncPreKeys]
   /// returns true, the device forces one full replenish so the server (which
@@ -151,6 +162,8 @@ class SecureMessengerConfig {
     this.awaitInboundCommit,
     this.isDurableContent,
     this.wasContentCommitted,
+    this.wasHandledElsewhere,
+    this.acquireDecodeLease,
     this.shouldResyncPreKeys,
     this.onPreKeyResyncComplete,
     this.databaseEncryptionKey,

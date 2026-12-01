@@ -249,6 +249,8 @@ abstract final class SecureMessengerDI {
         awaitInboundCommit: config.awaitInboundCommit,
         isDurableContent: config.isDurableContent,
         wasContentCommitted: config.wasContentCommitted,
+        wasHandledElsewhere: config.wasHandledElsewhere,
+        acquireDecodeLease: config.acquireDecodeLease,
       ),
     );
 
