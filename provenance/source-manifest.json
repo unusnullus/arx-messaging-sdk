@@ -1291,18 +1291,18 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "79c26c258529af99b45d17c9fff9fb435bdac1fd654366c8540ac00237a6cded",
+      "candidate_sha256": "9237ad332bd1ab79ffe40336b7cf183bb773fc00cd7061b4bcdba74c837a03f7",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere, passed to the InboundPipe."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "source_sha256": "acd7770f7d3c5bab62947e3254d48ea3ab17198519e01ffc600f2e605a6f48db",
-      "candidate_sha256": "037e6ade9dd8457a98c5acddbcf72daa57d7680eacfd4701d4c417ea5934a629",
+      "candidate_sha256": "054c40ce7dd7e552bec44d2f350093331119478b28643c0d4ffe046f2770b53f",
       "adaptation": null,
-      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere into the InboundPipe."
+      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere and acquireDecodeLease into the InboundPipe."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/heartbeat/heartbeat_controller.dart",
@@ -1329,10 +1329,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "406a9d750c7a866b7353a10d3ee0eed56cd6d0733d9b6c89d60b266752d1276a",
+      "candidate_sha256": "cbe057ed865a1e3d7ba091e2d57e9dfc6321718d3cbd5b2baa677be5d75864df",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe. An arriving event, and a staged row before it is decoded, that the host (the push handler) already took is retired without decoding: recorded in the dedup ledger, its ACK re-sent for a type that needs one."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it)."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -3745,9 +3745,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "source_sha256": "74b4fa6b80952f2f038a30ac1115d066f1a34e33b43b4384fdeea2376622eb8a",
-      "candidate_sha256": "3a5977beaf169eddbd4c3e63995b3ea6337f1846456f5bd5852077707daa16e4",
+      "candidate_sha256": "3cb45a6fb6c06bf98355d5854cafd2c8ac6a47a3504d2d6cf819542e34172567",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere into CommPipeConfig."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/file_key_blob.dart",
@@ -3824,9 +3824,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "source_sha256": "f9e48d5a8e877665cc4726f2503b8ae09d8ad70546520eaeaa1b14e23a294dda",
-      "candidate_sha256": "1c4d56888130c28c1e895ea74e1dcf8d3a5c50381897a33ad7e0e7eb68651f9e",
+      "candidate_sha256": "e476c7751f32559009214016686229cf23adcb595617c691acd1af9a5db0f0a6",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere into CommPipeConfig."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
@@ -3853,9 +3853,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "source_sha256": "3d7e78143307a5b11e0cc0605a4f3463b6f405a1237500d56b3f3c126013c439",
-      "candidate_sha256": "f7f7098f077009d22394bc16ad1a73374586649937099a73d4db07f57a540dfb",
+      "candidate_sha256": "cb9aed23750a37acda760d002168da71dd32e536ca0bd0ad2380be8fa325e37b",
       "adaptation": null,
-      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere, forwarded into CommPipeConfig."
+      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_suspend_outcome.dart",

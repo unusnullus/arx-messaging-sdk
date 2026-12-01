@@ -175,6 +175,12 @@ class CommPipeConfig {
   /// "not handled".
   final Future<bool> Function(String eventId)? wasHandledElsewhere;
 
+  /// AM-4509 (PRD-329 D7) — the host's lease around a decode pass: the push handler and the app can both advance the Signal
+  /// ratchet, so they must never decode at once. The pipe awaits it once per pass over the pending rows (only when there is
+  /// work) and calls the returned callback when the pass ends. It returns `null` when the lease could not be had: the pass
+  /// is skipped, never run without it. `null` (the default) means no lease is needed. A throw counts as "not available".
+  final Future<void Function()?> Function()? acquireDecodeLease;
+
   /// AM-2066 — set membership only, independent of any feature flag: is this a
   /// content type the app persists? Lets the pipe tell "not durable content"
   /// apart from "durable content, ledger currently off", which decides whether
@@ -214,6 +220,7 @@ class CommPipeConfig {
     this.isDurableContent,
     this.wasContentCommitted,
     this.wasHandledElsewhere,
+    this.acquireDecodeLease,
   });
 
   /// PRD-CP-43 — assembled [HeartbeatConfig] for the inbound pipe.
@@ -351,6 +358,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       isDurableContent: config.isDurableContent,
       wasContentCommitted: config.wasContentCommitted,
       wasHandledElsewhere: config.wasHandledElsewhere,
+      acquireDecodeLease: config.acquireDecodeLease,
     );
 
     return CommPipe.fromComponents(

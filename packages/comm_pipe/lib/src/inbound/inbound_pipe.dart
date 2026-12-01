@@ -224,6 +224,13 @@ class InboundPipe {
   /// decrypt of a ratchet step that already advanced (a duplicate, then a quarantine). `null` (the default) never asks.
   final Future<bool> Function(String eventId)? _wasHandledElsewhere;
 
+  /// AM-4509 (PRD-329 D7) — the host's lease around a decode pass. The push handler and the app can both advance the Signal
+  /// ratchet, so they must never decode at once: the host hands out one lease per account and the pipe holds it for a whole
+  /// pass over the pending rows. Returns the release callback, or `null` when the lease could not be had (the other process
+  /// holds it): the pass is then skipped and the rows stay pending for the next tick, never decoded without it. `null` (the
+  /// default) means the host needs no lease.
+  final Future<void Function()?> Function()? _acquireDecodeLease;
+
   /// PRD-240 A2 — wall-time budget for one adaptive drain burst. While the
   /// store keeps yielding FULL batches, [_drainUntilIdle] processes them
   /// back-to-back (instead of one batch per process tick); this ceiling bounds
@@ -273,6 +280,7 @@ class InboundPipe {
     bool Function(EventType)? isDurableContent,
     Future<bool> Function(String eventId)? wasContentCommitted,
     Future<bool> Function(String eventId)? wasHandledElsewhere,
+    Future<void Function()?> Function()? acquireDecodeLease,
     Duration drainBudget = const Duration(seconds: 3),
     Duration startCatchUpWait = const Duration(milliseconds: 1500),
     Duration reconnectDrainFallback = const Duration(seconds: 5),
@@ -294,6 +302,7 @@ class InboundPipe {
        _isDurableContent = isDurableContent ?? ((_) => false),
        _wasContentCommitted = wasContentCommitted,
        _wasHandledElsewhere = wasHandledElsewhere,
+       _acquireDecodeLease = acquireDecodeLease,
        _drainBudget = drainBudget,
        _startCatchUpWait = startCatchUpWait,
        _reconnectDrainFallback = reconnectDrainFallback,
@@ -957,6 +966,7 @@ class InboundPipe {
     _processing = true;
     final Completer<void> done = Completer<void>();
     _processingDone = done;
+    void Function()? releaseDecodeLease;
 
     try {
       // A halted pass touches nothing, not even the sweep: the point of the
@@ -1005,6 +1015,19 @@ class InboundPipe {
       // must still stop this pass before it claims anything.
       if (_haltedForSuspend) {
         return 0;
+      }
+
+      // AM-4509 (PRD-329 D7) — take the host's decode lease before claiming anything, so a pass the other process is
+      // blocking leaves its rows exactly as they were. Only when there is work: this runs every tick.
+      if (entries.isNotEmpty && _acquireDecodeLease != null) {
+        releaseDecodeLease = await _takeDecodeLease();
+        if (releaseDecodeLease == null) {
+          _log(LogLevel.info, 'inbound pass skipped: the host holds the decode lease (${entries.length} row(s) stay pending)');
+          return 0;
+        }
+        if (_haltedForSuspend) {
+          return 0;
+        }
       }
 
       // PRD-240 A4 — claim the whole batch with ONE storage write instead of
@@ -1324,8 +1347,29 @@ class InboundPipe {
 
       return entries.length;
     } finally {
+      _releaseDecodeLease(releaseDecodeLease);
       _processing = false;
       done.complete();
+    }
+  }
+
+  /// AM-4509 — asks the host for the decode lease. A host that throws counts as "not available": the pass is skipped and
+  /// retried, which is safe, where decoding without the lease would not be.
+  Future<void Function()?> _takeDecodeLease() async {
+    try {
+      return await _acquireDecodeLease!();
+    } catch (error) {
+      _log(LogLevel.warn, 'decode lease request failed (pass skipped): $error');
+      return null;
+    }
+  }
+
+  void _releaseDecodeLease(void Function()? release) {
+    if (release == null) return;
+    try {
+      release();
+    } catch (error) {
+      _log(LogLevel.error, 'decode lease release failed: $error');
     }
   }
 

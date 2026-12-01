@@ -105,6 +105,7 @@ abstract final class CommPipeDI {
         awaitInboundCommit: config.awaitInboundCommit,
         wasContentCommitted: config.wasContentCommitted,
         wasHandledElsewhere: config.wasHandledElsewhere,
+        acquireDecodeLease: config.acquireDecodeLease,
       ),
     );
 
