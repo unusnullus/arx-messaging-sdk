@@ -19,10 +19,8 @@ may be a build tool, platform-specific dependency or test dependency.
 Signal components
 -----------------
 The native and browser bridges use Signal's libsignal v0.74.1
-(AGPL-3.0-only) and its pinned curve25519-dalek fork. The Dart group messaging
-path uses libsignal_protocol_dart 0.7.4, whose package includes the GNU GPL
-version 3 text. Consult the respective upstream notices and the Dart and
-Cargo lockfiles for the exact sources. The v0.106 compatibility fixture
+(AGPL-3.0-only) and its pinned curve25519-dalek fork. Consult the respective
+upstream notices and the Dart and Cargo lockfiles for the exact sources. The v0.106 compatibility fixture
 is separately identified in the inventory.
 
 Supplemental attribution

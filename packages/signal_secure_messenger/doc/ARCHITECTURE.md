@@ -50,7 +50,7 @@ are re-exported through this package's barrel.
 ```mermaid
 graph TB
     subgraph app ["Application Layer (lib/)"]
-        A["Imports ONLY:<br/>signal_secure_messenger.dart<br/><br/>Injects: SecureMessenger<br/><br/>ZERO knowledge of: encryption,<br/>sessions, keys, codecs, CommPipe,<br/>signal_crypto, libsignal_protocol_dart"]
+        A["Imports ONLY:<br/>signal_secure_messenger.dart<br/><br/>Injects: SecureMessenger<br/><br/>ZERO knowledge of: encryption,<br/>sessions, keys, codecs, CommPipe,<br/>signal_crypto, arx_signal_rust"]
     end
 
     subgraph ssm ["packages/signal_secure_messenger"]
@@ -92,7 +92,7 @@ graph TB
 │  Imports ONLY: signal_secure_messenger.dart               │
 │  Injects: SecureMessenger                                │
 │  ZERO knowledge of: encryption, sessions, keys, codecs,  │
-│  CommPipe, signal_crypto, libsignal_protocol_dart         │
+│  CommPipe, signal_crypto, arx_signal_rust                 │
 └──────────────┬───────────────────────────────────────────┘
                │
 ┌──────────────▼───────────────────────────────────────────┐
@@ -141,7 +141,7 @@ graph TB
 |-----------|-------------|
 | **Single package dependency** | App imports only `signal_secure_messenger.dart` |
 | **Single interface** | Every app component injects `SecureMessenger` |
-| **Zero crypto imports** | No `signal_crypto`, `CryptoKeyManager`, `libsignal_protocol_dart` in `lib/` |
+| **Zero crypto imports** | No `signal_crypto`, `CryptoKeyManager`, `arx_signal_rust` in `lib/` |
 | **Zero transport imports** | No `comm_pipe` in `lib/` (types re-exported through barrel) |
 | **Encryption is invisible** | `send()` takes plaintext, `on()` returns plaintext |
 | **Sessions are automatic** | Only server-driven `onPeerRestored()` — no manual session management |

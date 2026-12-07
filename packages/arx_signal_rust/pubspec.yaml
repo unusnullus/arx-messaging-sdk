@@ -16,7 +16,5 @@ dependencies:
   flutter_rust_bridge_hooks: 2.13.0
 
 dev_dependencies:
-  # Interop tests against the Dart client fleet the Rust clients must talk to.
-  libsignal_protocol_dart: ^0.7.2
   lints: any
   test: ^1.24.0

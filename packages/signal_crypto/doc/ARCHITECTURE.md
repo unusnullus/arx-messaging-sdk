@@ -38,7 +38,7 @@ transport-agnostic and has **no Flutter dependency**.
 └────────────────────────────────────────────────┘
                          │
 ┌────────────────────────▼───────────────────────┐
-│         libsignal_protocol_dart                │
+│  arx_signal_rust (libsignal v0.74.1, Rust)     │
 │  (Signal Protocol primitives — sole dep)       │
 └────────────────────────────────────────────────┘
 ```
@@ -71,11 +71,13 @@ lib/
 ## Design Principles
 
 1. **Pure Dart** — no Flutter dependency, testable without a device.
-2. **Single production dependency** — `libsignal_protocol_dart`.
+2. **Single protocol dependency** — `arx_signal_rust` (libsignal v0.74.1 through
+   flutter_rust_bridge). The value types (`SignalProtocolAddress`, `IdentityKey`,
+   `PreKeyRecord`, ...) are this package's own, in `package:signal_crypto/signal_types.dart`.
 3. **Interface-first** — abstract stores allow SQLite-backed app
    implementations and in-memory test doubles.
-4. **Future-proof** — the interface layer allows migration away from
-   `libsignal_protocol_dart` without changing consumers.
+4. **Future-proof** — the interface layer allows changing the engine without
+   changing consumers.
 5. **Placeholder directories** — `protocol/`, `keys/`, `file_crypto/`
    are populated by subsequent PRDs (20, 22, 24).
 

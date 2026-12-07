@@ -519,8 +519,9 @@
       "source_path": "packages/arx_signal_rust/example/lib/scenarios.dart",
       "path": "packages/arx_signal_rust/example/lib/scenarios.dart",
       "source_sha256": "59cf67bd4a34b9b2e258e289fa7cc4126ef23327c80a666faa05bbed3489257a",
-      "candidate_sha256": "59cf67bd4a34b9b2e258e289fa7cc4126ef23327c80a666faa05bbed3489257a",
-      "adaptation": null
+      "candidate_sha256": "70d9727cf8a2afc1f81e07c2775b55cb54945c417696f9f10be86dbdbd6e6920",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/example/macos/.gitignore",
@@ -722,8 +723,9 @@
       "source_path": "packages/arx_signal_rust/example/pubspec.yaml",
       "path": "packages/arx_signal_rust/example/pubspec.yaml",
       "source_sha256": "3702accd21b4296c71d0094ab4920e14a0275159586f80619592a4f47db8daf0",
-      "candidate_sha256": "69131fcc9b65290b5ae3e09663e6ac819528ceeecb3c2303f1662401dcf76d28",
-      "adaptation": "Standalone optional Flutter example: remove workspace resolution and retain applicable original root overrides."
+      "candidate_sha256": "08abbfc85cb1e68911ee65d82b71bb6deb3b257cba8371e0992158c27bc28149",
+      "adaptation": "Standalone optional Flutter example: remove workspace resolution and retain applicable original root overrides.",
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/flutter_rust_bridge.yaml",
@@ -827,8 +829,9 @@
       "source_path": "packages/arx_signal_rust/lib/src/testing/rust_device.dart",
       "path": "packages/arx_signal_rust/lib/src/testing/rust_device.dart",
       "source_sha256": "7edb1b3db9e0717ac6a383df01a22482b65f42f4f2d6bc645eff78822a9fd44c",
-      "candidate_sha256": "7edb1b3db9e0717ac6a383df01a22482b65f42f4f2d6bc645eff78822a9fd44c",
-      "adaptation": null
+      "candidate_sha256": "f308c773328b9889e3190b20b74e070ddf984575ab77fb5853cf0ff4a2aa8d62",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/lib/src/web/wasm_api.dart",
@@ -848,8 +851,9 @@
       "source_path": "packages/arx_signal_rust/pubspec.yaml",
       "path": "packages/arx_signal_rust/pubspec.yaml",
       "source_sha256": "a5156ff619c8730b5ecaaf8935a48b60175d1fbd20087e5ce425130d89611123",
-      "candidate_sha256": "8291e087dd37632030773657c83138efc8f4ec014f5d6785a700186cfaf02b9a",
-      "adaptation": "AM-4282: ship verified native and browser artifacts alongside the original sources."
+      "candidate_sha256": "0aaab0a3d8f8b429c6ef3e241e19ffe9022332fd4ab0db7dbe918acdd267a58d",
+      "adaptation": "AM-4282: ship verified native and browser artifacts alongside the original sources.",
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/rust/.cargo/config.toml",
@@ -1002,8 +1006,9 @@
       "source_path": "packages/arx_signal_rust/test/fixtures/dart_0_7_4_state.json",
       "path": "packages/arx_signal_rust/test/fixtures/dart_0_7_4_state.json",
       "source_sha256": "214fda1c96d7d7c4f2b102c6e70a81b2b2d6d5d87cbcfd111fcf8b57d79f8063",
-      "candidate_sha256": "214fda1c96d7d7c4f2b102c6e70a81b2b2d6d5d87cbcfd111fcf8b57d79f8063",
-      "adaptation": null
+      "candidate_sha256": "6cf7cbb5b5bd09e88994399b1584d77183db0792c23d511477e49ee8d233f0fa",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/test/fixtures/rust_v0_74_1_state.json",
@@ -1016,8 +1021,9 @@
       "source_path": "packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json",
       "path": "packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json",
       "source_sha256": "3b8f730d1619962e800dcd184debc00d11f51d936db92ef162986c52e45691f4",
-      "candidate_sha256": "3b8f730d1619962e800dcd184debc00d11f51d936db92ef162986c52e45691f4",
-      "adaptation": null
+      "candidate_sha256": "44b0e5737fceabecf24b431ffeb9e33ff43f7c0080bb51b1b28a9423bdfdbb56",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/test/inspection_test.dart",
@@ -1030,36 +1036,40 @@
       "source_path": "packages/arx_signal_rust/test/interop_matrix_test.dart",
       "path": "packages/arx_signal_rust/test/interop_matrix_test.dart",
       "source_sha256": "b56f7f11294369518ecf2cd83bd7412b22d88ef427303cbce0bbce57a9424f04",
-      "candidate_sha256": "b56f7f11294369518ecf2cd83bd7412b22d88ef427303cbce0bbce57a9424f04",
-      "adaptation": null
+      "candidate_sha256": "fd7206e12c800476d5541a7b45d8ce396763131fdd03f2e0637aaf3449a6ef4c",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/test/round_trip_test.dart",
       "path": "packages/arx_signal_rust/test/round_trip_test.dart",
       "source_sha256": "963e78d1c2516cae0b9f283aea8dba83c0e22396e7bac78cc9d7e6c8267cb6a0",
-      "candidate_sha256": "963e78d1c2516cae0b9f283aea8dba83c0e22396e7bac78cc9d7e6c8267cb6a0",
-      "adaptation": null
+      "candidate_sha256": "35b5adf51712d2c9a7682d05874c4b9c32afe98cb7dcb6bb4d703edbebb1f20c",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/test/state_migration_test.dart",
       "path": "packages/arx_signal_rust/test/state_migration_test.dart",
       "source_sha256": "5e8dc7535e7d94221cdaa6248c854e2311114583699fcafdff7a31d8a8dfed5a",
-      "candidate_sha256": "5e8dc7535e7d94221cdaa6248c854e2311114583699fcafdff7a31d8a8dfed5a",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/test/support/peers.dart",
       "path": "packages/arx_signal_rust/test/support/peers.dart",
       "source_sha256": "df0f3240ddd1b04ce987734c164d345db80457f85688b4ae95bb8da2ebe61676",
-      "candidate_sha256": "df0f3240ddd1b04ce987734c164d345db80457f85688b4ae95bb8da2ebe61676",
-      "adaptation": null
+      "candidate_sha256": "21df7e66eae96f1ecd3901830f93ed8f678f019459ad8126e7613556bd58f7be",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/test/xeddsa_test.dart",
       "path": "packages/arx_signal_rust/test/xeddsa_test.dart",
       "source_sha256": "bf2aaf700ea4df7bacaf2d0c6eae6f5d43679d06b9f5206ad70e346294373ddc",
-      "candidate_sha256": "bf2aaf700ea4df7bacaf2d0c6eae6f5d43679d06b9f5206ad70e346294373ddc",
-      "adaptation": null
+      "candidate_sha256": "ddaeced40b6b21297e77093a58a1c0f895595ece052bef4b8ae9f0160b57ce9b",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/tool/build_web.sh",
@@ -1079,15 +1089,15 @@
       "source_path": "packages/arx_signal_rust/tool/generate_state_fixtures.dart",
       "path": "packages/arx_signal_rust/tool/generate_state_fixtures.dart",
       "source_sha256": "2d9d70f083a13077757adbc5b61055c07653283f1c2820826b9b29c9b4bb52c5",
-      "candidate_sha256": "2d9d70f083a13077757adbc5b61055c07653283f1c2820826b9b29c9b4bb52c5",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/tool/generate_xeddsa_vectors.dart",
       "path": "packages/arx_signal_rust/tool/generate_xeddsa_vectors.dart",
       "source_sha256": "3133faef3781daa9ceabae934e944fe7b7cc912b61299475ccc2e63956fac46c",
-      "candidate_sha256": "3133faef3781daa9ceabae934e944fe7b7cc912b61299475ccc2e63956fac46c",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/arx_signal_rust/web/.cargo/config.toml",
@@ -1683,15 +1693,17 @@
       "source_path": "packages/comm_pipe/lib/src/utils/token_registration_util.dart",
       "path": "packages/comm_pipe/lib/src/utils/token_registration_util.dart",
       "source_sha256": "b45eeabed69512776310fe76ba8590997e9af460279cedfb47760505f6c31007",
-      "candidate_sha256": "b45eeabed69512776310fe76ba8590997e9af460279cedfb47760505f6c31007",
-      "adaptation": null
+      "candidate_sha256": "006278c4b019440ab0e4940d77fc55c0209dc9cb3bd9bd3024c0da203118a475",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/comm_pipe/pubspec.yaml",
       "path": "packages/comm_pipe/pubspec.yaml",
       "source_sha256": "c1727f8feb05fd8e7fd9948b57cda1d2d311df5ad9423040096148a0309ef60a",
-      "candidate_sha256": "c1727f8feb05fd8e7fd9948b57cda1d2d311df5ad9423040096148a0309ef60a",
-      "adaptation": null
+      "candidate_sha256": "57a2aee11d2f08089041ef81e3194ccd706818fa18c511185f22d35d6a9a9726",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/comm_pipe/test/ack_message_test.dart",
@@ -2108,8 +2120,9 @@
       "source_path": "packages/comm_pipe/test/utils/token_registration_util_test.dart",
       "path": "packages/comm_pipe/test/utils/token_registration_util_test.dart",
       "source_sha256": "25dd4966fb55ba8b6dd0507bf4f0e4f2091df343ca07187856631fc6327c895d",
-      "candidate_sha256": "25dd4966fb55ba8b6dd0507bf4f0e4f2091df343ca07187856631fc6327c895d",
-      "adaptation": null
+      "candidate_sha256": "6f74faa9e41f6b17c07677c8462720457f86271a95ec9ac4772a76381d9bd721",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/comm_pipe/tools/.gitignore",
@@ -2340,9 +2353,9 @@
       "source_path": "packages/signal_crypto/doc/ARCHITECTURE.md",
       "path": "packages/signal_crypto/doc/ARCHITECTURE.md",
       "source_sha256": "3682f92ba7668e597c68ca3883d4cc824dda86c3ba509e07e3ec2e5220c67fe9",
-      "candidate_sha256": "60141c471af9f54166b95bad973b351116970b50c3f63dcfc9be8b40413ebbf6",
+      "candidate_sha256": "486c56a5bcccb4b0402197e01d52de5eea59dbaf653bae4509dc0aa9a1ee3d89",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/doc/BROWSER_STORAGE_COORDINATION.md",
@@ -2370,9 +2383,9 @@
       "source_path": "packages/signal_crypto/lib/signal_crypto.dart",
       "path": "packages/signal_crypto/lib/signal_crypto.dart",
       "source_sha256": "def94d3cf26868417483ed6160adc8dea76c781a083e68dd9774df0cd23e1482",
-      "candidate_sha256": "b7bcb17cc5a9307b8a0d820cf6ffa26ce391e5b184a197d305028212877af121",
+      "candidate_sha256": "bbe4e09b7de9bc6ee00324b45c43d578f36ca47efda030162b0cca0e41b13af2",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto_codec.dart",
@@ -2392,17 +2405,17 @@
       "source_path": "packages/signal_crypto/lib/signal_crypto_messaging.dart",
       "path": "packages/signal_crypto/lib/signal_crypto_messaging.dart",
       "source_sha256": "5d3e4552887c1abf222b362bd87adfa1b1966d77bdffd8bbdb18dccd65e9c64d",
-      "candidate_sha256": "af6eecea51f0c17eef9f06a4445b5ba159ee12a48d3b1ff2bb2b131d2cc6bd86",
+      "candidate_sha256": "d0b424da1750740e8f68f38741a960cb39edc27eb4f0de4d1271fbf19c899364",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto_stores.dart",
       "path": "packages/signal_crypto/lib/signal_crypto_stores.dart",
       "source_sha256": "98c6e4160c9cd62c031441cbaf4f3fc29e15d68a56a0438c1eb7f5c8d999b714",
-      "candidate_sha256": "352e1fb40336685649633f4d53637f7dc5b6b3b80771122dfb0c234fa74a2a7f",
+      "candidate_sha256": "3a09bec21ac53b7e1ece732e7111e5546a75e3b83e0beeb746e5a6e391a81f26",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/event_decode_rejected.dart",
@@ -2422,8 +2435,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "source_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "candidate_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "adaptation": null
+      "candidate_sha256": "dd955608f1bbe70536c53fe366a9dead559693751c49b76dc464f9889fed237e",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode.dart",
@@ -2457,9 +2471,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "2f25e96b9bc39e9832d163022a701a4dc830d06f456f66b86e6f8a8cb65dc9c0",
+      "candidate_sha256": "c8fb6a98a6762a4ccf153394b082c612dbb11b2629165747d548ee93754533db",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_message_type.dart",
@@ -2585,8 +2599,9 @@
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "source_sha256": "ef164d756e91985d2c18c4a83f5f898a9a540905db3c94686180e5f593f883e8",
-      "candidate_sha256": "ef164d756e91985d2c18c4a83f5f898a9a540905db3c94686180e5f593f883e8",
-      "adaptation": null
+      "candidate_sha256": "96a987cd37fc3745b94199a487f632268f2a8631d7b8b20b552f6f8bb00ae638",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_file_crypto_service.dart",
@@ -2655,36 +2670,41 @@
       "source_path": "packages/signal_crypto/lib/src/keys/ec_public_key_decoder.dart",
       "path": "packages/signal_crypto/lib/src/keys/ec_public_key_decoder.dart",
       "source_sha256": "e7773f14636a11cdb23b56dd9ddf43006765e090bb91eee07e46bf9f96453585",
-      "candidate_sha256": "e7773f14636a11cdb23b56dd9ddf43006765e090bb91eee07e46bf9f96453585",
-      "adaptation": null
+      "candidate_sha256": "5daed21d0d0625396211138d4e107390b952835a44dc18ee095df24ba17661ce",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/keys/identity_signatures.dart",
       "path": "packages/signal_crypto/lib/src/keys/identity_signatures.dart",
       "source_sha256": "9f263407cad451bd72fcc080d16438f38965313929687e0ebee561f9db944f1a",
-      "candidate_sha256": "9f263407cad451bd72fcc080d16438f38965313929687e0ebee561f9db944f1a",
-      "adaptation": null
+      "candidate_sha256": "0f928794c92b1e58e30a4e955b770940ad6db0529f0815ec126e3c430c8ffe8c",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/keys/key_generator.dart",
       "path": "packages/signal_crypto/lib/src/keys/key_generator.dart",
       "source_sha256": "b5d0e17f9d5666c2450e6457e139c91a6577183ddaeab9cdbb8655f408f23b02",
-      "candidate_sha256": "b5d0e17f9d5666c2450e6457e139c91a6577183ddaeab9cdbb8655f408f23b02",
-      "adaptation": null
+      "candidate_sha256": "757e95af3ea3aee6df8e5d937b29f9083c6263aa80a8a7b6b81b06565ee125d5",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/keys/pre_key_bundle_builder.dart",
       "path": "packages/signal_crypto/lib/src/keys/pre_key_bundle_builder.dart",
       "source_sha256": "56a793ed53dc3acafa29bdb44740f755da4546bf90a3cc37920437c82d30b531",
-      "candidate_sha256": "56a793ed53dc3acafa29bdb44740f755da4546bf90a3cc37920437c82d30b531",
-      "adaptation": null
+      "candidate_sha256": "b05ce484d6194b1025826d650ecd161f5830002a69f9401e0a5a21f20d024bb0",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/keys/registration_keys.dart",
       "path": "packages/signal_crypto/lib/src/keys/registration_keys.dart",
       "source_sha256": "3cd4f169ad5a9700348330732bf61423bd2c238af945e2d8ec63d9a1a9c48681",
-      "candidate_sha256": "3cd4f169ad5a9700348330732bf61423bd2c238af945e2d8ec63d9a1a9c48681",
-      "adaptation": null
+      "candidate_sha256": "b37d575d88c55edab475af036bb3d3b75e37381d275bd27c71a992bd5ebb4f3f",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/keys/session_start_keys.dart",
@@ -2697,15 +2717,17 @@
       "source_path": "packages/signal_crypto/lib/src/keys/signal_pre_key_bundle.dart",
       "path": "packages/signal_crypto/lib/src/keys/signal_pre_key_bundle.dart",
       "source_sha256": "f4832a0f49a025ddda3fc3a55447be19bc540da7aeafd1897c1004efebf791bf",
-      "candidate_sha256": "f4832a0f49a025ddda3fc3a55447be19bc540da7aeafd1897c1004efebf791bf",
-      "adaptation": null
+      "candidate_sha256": "e4a5e2f94decf52be799a2e0ae5c35f3f309e2b036c45f1d253380ef1d085f10",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/common_sqlite_identity_change_store.dart",
       "path": "packages/signal_crypto/lib/src/persistence/common_sqlite_identity_change_store.dart",
       "source_sha256": "3ed02ea3544100eb987699070ed6b84af52fe75ed4ff8090c94d48251028a329",
-      "candidate_sha256": "3ed02ea3544100eb987699070ed6b84af52fe75ed4ff8090c94d48251028a329",
-      "adaptation": null
+      "candidate_sha256": "c0ff89b5ed7285def661a867a9a756a29dc32f1d0e382febfc96c301ab7e539e",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/common_sqlite_operation_queue.dart",
@@ -2732,16 +2754,17 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/cypher_key_entity.dart",
       "path": "packages/signal_crypto/lib/src/persistence/cypher_key_entity.dart",
       "source_sha256": "69bc3bcfbeabedca016a44ddaf142722f1a4daf5c159d9405fdc3c5f6ac1557c",
-      "candidate_sha256": "7cfe96c0f7db65c2f9f56a5656b6d71521031619fe6b2f7cdb420820ad39636d",
+      "candidate_sha256": "c6013fc0c05174a34f48b72c010ff4e4d20b910f9aa04cad53db683418a8bbc6",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/identity_change_record.dart",
       "path": "packages/signal_crypto/lib/src/persistence/identity_change_record.dart",
       "source_sha256": "1c6ad9cab0a6479269ac3ec6b0f42ba196332163499f2581ee8aa110a4595f03",
-      "candidate_sha256": "1c6ad9cab0a6479269ac3ec6b0f42ba196332163499f2581ee8aa110a4595f03",
-      "adaptation": null
+      "candidate_sha256": "de71e8c620c649d54eb707cb1fd5f572dbf577888e24fe4b8ad792346ed53354",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/legacy_signal_import_exception.dart",
@@ -2782,8 +2805,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlite_identity_change_store.dart",
       "path": "packages/signal_crypto/lib/src/persistence/sqlite_identity_change_store.dart",
       "source_sha256": "f577f7ad5619998d79546043cf972894b73e2b494a92672509ff791e947ca952",
-      "candidate_sha256": "f577f7ad5619998d79546043cf972894b73e2b494a92672509ff791e947ca952",
-      "adaptation": null
+      "candidate_sha256": "f60b2bb1831304f1fe0862645872a66be7af66a31ef65f69cee5470327ab72c5",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlite_reader_pool_drain.dart",
@@ -2796,15 +2820,17 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/address_parser.dart",
       "path": "packages/signal_crypto/lib/src/protocol/address_parser.dart",
       "source_sha256": "b3624535d266fd1f1eb199f26fc4482af032ddc324a8301778f336ad9adb3920",
-      "candidate_sha256": "b3624535d266fd1f1eb199f26fc4482af032ddc324a8301778f336ad9adb3920",
-      "adaptation": null
+      "candidate_sha256": "c4fda5aab5546c39837b273bf6f29880061d1199b9fad5a3d54fc0e046cc4190",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/business_preparation.dart",
       "path": "packages/signal_crypto/lib/src/protocol/business_preparation.dart",
       "source_sha256": "938f9c91450ac0261afe399fc9d9776bbc7dfa18e3f6c78266d086c7f6a4ac18",
-      "candidate_sha256": "938f9c91450ac0261afe399fc9d9776bbc7dfa18e3f6c78266d086c7f6a4ac18",
-      "adaptation": null
+      "candidate_sha256": "634fba568b73a99f4138d64af2148e77aeabfdba10646c00623cc892d0c34687",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/compression_service.dart",
@@ -2817,9 +2843,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/decrypt_failure_classifier.dart",
       "path": "packages/signal_crypto/lib/src/protocol/decrypt_failure_classifier.dart",
       "source_sha256": "d7e58150b84561845995951620677888714ce93e220d91036e937a4cfb901a64",
-      "candidate_sha256": "05b5f592796d9ea98a4f3d8ab62f977ee6ea867006c5d015557bef26b5631b7b",
+      "candidate_sha256": "135cefce60bb1ef85c5acf19f6d38560469e4aac40cf31985309c1a027714393",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/decryption_result.dart",
@@ -2832,15 +2858,17 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "source_sha256": "b3d0e8b1c6b4e2ab78202fdec90dfa16edc815e7b5240a906521411d314f38d4",
-      "candidate_sha256": "b3d0e8b1c6b4e2ab78202fdec90dfa16edc815e7b5240a906521411d314f38d4",
-      "adaptation": null
+      "candidate_sha256": "21a9c5d7340de23b2afac8b4ef67c6059fe585dbb9cd5415312bdb2204978c88",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/encryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/encryption_service.dart",
       "source_sha256": "a4da31e3027b98aee6fcd548b7fa0d593d4cc1be7268208f2a496d51ee5d361c",
-      "candidate_sha256": "a4da31e3027b98aee6fcd548b7fa0d593d4cc1be7268208f2a496d51ee5d361c",
-      "adaptation": null
+      "candidate_sha256": "03020b978318e786343f56be5dbee687da29477b00f8bfd1b25d2738028a2f00",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/group_decryption_service.dart",
@@ -2881,8 +2909,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/rust_signal_engine.dart",
       "path": "packages/signal_crypto/lib/src/protocol/rust_signal_engine.dart",
       "source_sha256": "5d792b84d584619c4b5227d97e8303ef7ea0c5d06184d8e0f38ff7d83bd0c367",
-      "candidate_sha256": "5d792b84d584619c4b5227d97e8303ef7ea0c5d06184d8e0f38ff7d83bd0c367",
-      "adaptation": null
+      "candidate_sha256": "caa111b9da40b4645ac578a520d6d40395d6937dfcd7ef62d0be4dd1643826cd",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/session_crypto_mutex.dart",
@@ -2895,8 +2924,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "source_sha256": "be393cce3110d560960c9fda13930a6506bd8802fd8387cbbabe21cf60191595",
-      "candidate_sha256": "be393cce3110d560960c9fda13930a6506bd8802fd8387cbbabe21cf60191595",
-      "adaptation": null
+      "candidate_sha256": "770e4b3976cc3f9fea5368b0476213cd9aa996489443299e3077a6df18b72661",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/skdm_service.dart",
@@ -2909,22 +2939,25 @@
       "source_path": "packages/signal_crypto/lib/src/store/signal_identity_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_identity_key_store.dart",
       "source_sha256": "e4ef237d7d2c946246e0f4d4ff30751b99dab0b8458f7b14d0f6fb12ccb35fa4",
-      "candidate_sha256": "e4ef237d7d2c946246e0f4d4ff30751b99dab0b8458f7b14d0f6fb12ccb35fa4",
-      "adaptation": null
+      "candidate_sha256": "53aff0be14c70262d24847b698001e71754c3f6a860b39d5158b39838566f6d8",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_pre_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_pre_key_store.dart",
       "source_sha256": "59b0fa34ee0cd1ea1954b7bf3699d7186ea7dd81d9d2c22a659d84c0c03595d7",
-      "candidate_sha256": "59b0fa34ee0cd1ea1954b7bf3699d7186ea7dd81d9d2c22a659d84c0c03595d7",
-      "adaptation": null
+      "candidate_sha256": "51a480abbb69aec700810475865d4639e3ff202211ab5c73ede7c2ef03c799f3",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_protocol_store.dart",
       "source_sha256": "170bdf2dba4c60e7554143c668d1d2f3dad6273992254818424336251c86016c",
-      "candidate_sha256": "170bdf2dba4c60e7554143c668d1d2f3dad6273992254818424336251c86016c",
-      "adaptation": null
+      "candidate_sha256": "e13dc33153d0c36069399f343f3b115534c98b9b5b9ad57ae4636b93cc6e594a",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_sender_key_store.dart",
@@ -2937,22 +2970,25 @@
       "source_path": "packages/signal_crypto/lib/src/store/signal_session_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_session_store.dart",
       "source_sha256": "9b6338691f07b5460c87919209810ce5008a8eceee6c7fac2f628d40caa573f9",
-      "candidate_sha256": "9b6338691f07b5460c87919209810ce5008a8eceee6c7fac2f628d40caa573f9",
-      "adaptation": null
+      "candidate_sha256": "b0afc532d4204f29e77e4af431c818e455e285af3d32f027e7dab1685f29ad50",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_signed_pre_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_signed_pre_key_store.dart",
       "source_sha256": "f393bb8c90fbc0e86c0bba3151d4531d648e6099e8855cf44731d0c331faa076",
-      "candidate_sha256": "f393bb8c90fbc0e86c0bba3151d4531d648e6099e8855cf44731d0c331faa076",
-      "adaptation": null
+      "candidate_sha256": "4be0beac3e41f28521195b30be90ac4821130253cdd8d64d758d3bd42bfc49ed",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/buffering_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/buffering_protocol_store.dart",
       "source_sha256": "21273f55dd1c478d24d4bc876d456da110f453f01e7273aca6ee855380872e34",
-      "candidate_sha256": "21273f55dd1c478d24d4bc876d456da110f453f01e7273aca6ee855380872e34",
-      "adaptation": null
+      "candidate_sha256": "f2bdd44cbcb096202fffd31f1e105a60144223614f9c296c9e1e4c9388bf698b",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/buffering_sender_key_store.dart",
@@ -2965,22 +3001,25 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_identity_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_identity_key_store.dart",
       "source_sha256": "e18302a0df8ae55f2f44fad66ddb0a5dba0cd3d1481cb4e3217380340e48f1fe",
-      "candidate_sha256": "e18302a0df8ae55f2f44fad66ddb0a5dba0cd3d1481cb4e3217380340e48f1fe",
-      "adaptation": null
+      "candidate_sha256": "e58ae2b88e6a17fcaf3e65b4cf391e54dde58f99cbfb62a376accbafabcccff1",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_pre_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_pre_key_store.dart",
       "source_sha256": "d6866f37f45e76c22a702d59d85c12e054624ee9a900de81119b3f35d2043d25",
-      "candidate_sha256": "d6866f37f45e76c22a702d59d85c12e054624ee9a900de81119b3f35d2043d25",
-      "adaptation": null
+      "candidate_sha256": "6844ef6dee0601d5a4a56c2352c43781fd971aebbb0bf8fd5e8392a90fd21153",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_protocol_store.dart",
       "source_sha256": "c1324921a2c3be3b249f201b0549c52b1ddec0c0706ba645a27a2850dea13153",
-      "candidate_sha256": "c1324921a2c3be3b249f201b0549c52b1ddec0c0706ba645a27a2850dea13153",
-      "adaptation": null
+      "candidate_sha256": "d3dd57c7bacacd46d6650766a2732ab2c9bfc16f208b299344acbfe9be80e8fc",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_sender_key_store.dart",
@@ -2993,36 +3032,41 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_session_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_session_store.dart",
       "source_sha256": "2f41864416994d1df23da567f4e29c72a7586f04260b89a3aeb20b3a0286eb90",
-      "candidate_sha256": "2f41864416994d1df23da567f4e29c72a7586f04260b89a3aeb20b3a0286eb90",
-      "adaptation": null
+      "candidate_sha256": "c2403c0895a4a43fac54b712cc22c41a8dd057c1814cd1ca8fd47492e0bb2951",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_signed_pre_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_signed_pre_key_store.dart",
       "source_sha256": "09880c2611e7d4916530cba6b7644be87462fe7c1c109e3a6226b8af013d5f12",
-      "candidate_sha256": "09880c2611e7d4916530cba6b7644be87462fe7c1c109e3a6226b8af013d5f12",
-      "adaptation": null
+      "candidate_sha256": "af96bc6d70e16be1ab3138cf5086af89aeae34de0eed44873aaf943be51331b1",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_identity_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_testing/in_memory_identity_key_store.dart",
       "source_sha256": "280e755c75a6380abf28d55090c22cd837e4d8e5c4674a7aa901550838679a9b",
-      "candidate_sha256": "280e755c75a6380abf28d55090c22cd837e4d8e5c4674a7aa901550838679a9b",
-      "adaptation": null
+      "candidate_sha256": "9fd6c393d5ef59867f4054671725f229709d99a60cee3306fa85155f782aae51",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_pre_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_testing/in_memory_pre_key_store.dart",
       "source_sha256": "dc26f4e22852e409771ab7ad3e8b844c934a0cd6f08e3f6870f64a7a6d863902",
-      "candidate_sha256": "dc26f4e22852e409771ab7ad3e8b844c934a0cd6f08e3f6870f64a7a6d863902",
-      "adaptation": null
+      "candidate_sha256": "3a3ab737b35a1c47ac06adc59866165931ea2775be3eae14aab7f2676980e426",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store_testing/in_memory_protocol_store.dart",
       "source_sha256": "52ef107a49e81b7e1d936873e840ffc0a39bd3b685d9cc30b83f8f381c31e7a2",
-      "candidate_sha256": "52ef107a49e81b7e1d936873e840ffc0a39bd3b685d9cc30b83f8f381c31e7a2",
-      "adaptation": null
+      "candidate_sha256": "cb193214ea74d104a2b3296d68c74c580c11d232997ee9690df9699063bf3a4c",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_sender_key_store.dart",
@@ -3035,31 +3079,33 @@
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_session_store.dart",
       "path": "packages/signal_crypto/lib/src/store_testing/in_memory_session_store.dart",
       "source_sha256": "f0d4eac7228afd5d01a6ffb75a2d39924bfeae0fd4e10a13efeb284c2d6b4866",
-      "candidate_sha256": "f0d4eac7228afd5d01a6ffb75a2d39924bfeae0fd4e10a13efeb284c2d6b4866",
-      "adaptation": null
+      "candidate_sha256": "e87a404ca4348017638802f66684a8e983f600b0afee7380042f9d7b730fbea9",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_signed_pre_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_testing/in_memory_signed_pre_key_store.dart",
       "source_sha256": "2312c9c8980bc55694ef9d1a016a18cb62699f4bd22c96469096d65bbd258131",
-      "candidate_sha256": "2312c9c8980bc55694ef9d1a016a18cb62699f4bd22c96469096d65bbd258131",
-      "adaptation": null
+      "candidate_sha256": "5ac73f112c178c42502fbc5ab48d823fe2ea518b618df1cb5b527300de6c55e3",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/lib/testing.dart",
       "path": "packages/signal_crypto/lib/testing.dart",
       "source_sha256": "8744f167c103e5b9994821f941ed1c0a2e8ea28de212bd76426430da130001a4",
-      "candidate_sha256": "d284754ed2e3fd0825972a4a06f585b9855d6aa40dc1f54b1abd16a86194a82d",
+      "candidate_sha256": "4a0f68c3736518579426b9692da415931b61df0bc26c483bfade14adcdac26c6",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/pubspec.yaml",
       "path": "packages/signal_crypto/pubspec.yaml",
       "source_sha256": "56a9604ce40b985e1071698c1f58714078f631eae1d7e72994d20813317e8a7b",
-      "candidate_sha256": "1945b0647628dfcca5c1d449c8143d029a3250d8056a3193a2ebbf850824075f",
+      "candidate_sha256": "950f06e73a23e52092961c16f6e92ba9c854cb3dd098d6189422d66b4f552a76",
       "adaptation": null,
-      "sdk_change": "AM-1809: own Signal value types."
+      "sdk_change": "AM-1809: own Signal value types. AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/boundary/export_boundary_test.dart",
@@ -3087,23 +3133,25 @@
       "source_path": "packages/signal_crypto/test/codec/helpers/codec_test_env.dart",
       "path": "packages/signal_crypto/test/codec/helpers/codec_test_env.dart",
       "source_sha256": "9e0f020f77014ad82efa9e2efdab88d45e3eeb9c5e0ffd437df4d137d5e456be",
-      "candidate_sha256": "f5451e20bc425e108c33ddb81a19ed048a9283769d74106b16fec735da3e2fce",
+      "candidate_sha256": "6816b03782cbd6e666a7604b98bd79cbc8a70ba1641b368f4a5c50d1bf57d755",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "source_sha256": "c1e3ccf6e013e0ed4c77d98ca824cfd4fc47c64b6b8edc284eb90206ec8d0f81",
-      "candidate_sha256": "c1e3ccf6e013e0ed4c77d98ca824cfd4fc47c64b6b8edc284eb90206ec8d0f81",
-      "adaptation": null
+      "candidate_sha256": "f46ccc4ada0fa17a4d4a4e60ec2c6a770c12bb8044ed5c46de6a299174af8d6d",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/native_nb_compat_test.dart",
       "path": "packages/signal_crypto/test/codec/native_nb_compat_test.dart",
       "source_sha256": "3cbf7e1eeb258a6c2e0d46c6c86d66a7e26cff426227d24c2bbbfdc479e01699",
-      "candidate_sha256": "3cbf7e1eeb258a6c2e0d46c6c86d66a7e26cff426227d24c2bbbfdc479e01699",
-      "adaptation": null
+      "candidate_sha256": "606602192b1eb9de06b8f9cc3d5b54083b89827e1b69db41ed6325783d30b2f6",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/payload_decode/compressed_json_decode_test.dart",
@@ -3116,22 +3164,25 @@
       "source_path": "packages/signal_crypto/test/codec/signal_codec_decode_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_decode_test.dart",
       "source_sha256": "1386b479f7d8f3d77a214c33628a4e1f9028555bce85d2fdfd69452e8be7b0f0",
-      "candidate_sha256": "1386b479f7d8f3d77a214c33628a4e1f9028555bce85d2fdfd69452e8be7b0f0",
-      "adaptation": null
+      "candidate_sha256": "9a5b6c1baa571b7cbfdf4344135e3cb145e999c2bda568c2ae486b9539523914",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_durability_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_durability_test.dart",
       "source_sha256": "e1c31448e99be5f77545997f564ee98592220d6785e1d7c0fa46627460209196",
-      "candidate_sha256": "e1c31448e99be5f77545997f564ee98592220d6785e1d7c0fa46627460209196",
-      "adaptation": null
+      "candidate_sha256": "1d6378763408bdefda72f54bda53c8e3d1e190f27af3416109ddf48564efd877",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_encode_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_encode_test.dart",
       "source_sha256": "796d374156af5b111bfa895aa3d7289dd0ece93a73a0e13dceeac0ded56e415d",
-      "candidate_sha256": "796d374156af5b111bfa895aa3d7289dd0ece93a73a0e13dceeac0ded56e415d",
-      "adaptation": null
+      "candidate_sha256": "1929a509702cdc0f34a8602264db392aaedfc051641462341ec38314420c0061",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_group_test.dart",
@@ -3144,57 +3195,65 @@
       "source_path": "packages/signal_crypto/test/codec/signal_codec_plaintext_rejection_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_plaintext_rejection_test.dart",
       "source_sha256": "a9492a5f94b1f09076a8f82fcaf76addc7fe1a5adfce52d55fd8a0f67c327c25",
-      "candidate_sha256": "a9492a5f94b1f09076a8f82fcaf76addc7fe1a5adfce52d55fd8a0f67c327c25",
-      "adaptation": null
+      "candidate_sha256": "8768fc4cd8068b845164ba34dd08566080cad24196d9dc4aa767c2b350d3f97b",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_policy_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_policy_test.dart",
       "source_sha256": "c0a1c10972c3c23ce1740fddda2df7b80716effe3465c89c53a7a7c53a34f2d7",
-      "candidate_sha256": "c0a1c10972c3c23ce1740fddda2df7b80716effe3465c89c53a7a7c53a34f2d7",
-      "adaptation": null
+      "candidate_sha256": "a0d47a100fabd9aea774fdda439965cdb66444b13ffab64b9ad4984bc72cbfba",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_prekey_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_prekey_test.dart",
       "source_sha256": "d7823d419c443699c2c0dc341195845dc8ff839c730ac904c2d13cad3fe6b379",
-      "candidate_sha256": "d7823d419c443699c2c0dc341195845dc8ff839c730ac904c2d13cad3fe6b379",
-      "adaptation": null
+      "candidate_sha256": "f983685f24c209ee7930c2073925b9f3be91ffa7e005e0f5b63bd540de1bb366",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_raw_bytes_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_raw_bytes_test.dart",
       "source_sha256": "674cb3e26071518fd87349427d312651cfe771764c140fb4dc0c191370bdaaa7",
-      "candidate_sha256": "674cb3e26071518fd87349427d312651cfe771764c140fb4dc0c191370bdaaa7",
-      "adaptation": null
+      "candidate_sha256": "e0a9efacba1487a8440a542041344cd357994d8d3a00db3e93024a671116818f",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_raw_json_decode_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_raw_json_decode_test.dart",
       "source_sha256": "c4f8bb8daebd7748ff2757a8ff5804e864d14fda4fac4d1c7caf909ea7df88b6",
-      "candidate_sha256": "c4f8bb8daebd7748ff2757a8ff5804e864d14fda4fac4d1c7caf909ea7df88b6",
-      "adaptation": null
+      "candidate_sha256": "7f89be9df2fc336946115d6434d433e8ea158debbd35bbee6f96953aa4455b07",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_roundtrip_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_roundtrip_test.dart",
       "source_sha256": "f16c63c4b8f946a435e797bc12bd115afdf91bd4396dd22bdaa1c67c9d1a7c5a",
-      "candidate_sha256": "f16c63c4b8f946a435e797bc12bd115afdf91bd4396dd22bdaa1c67c9d1a7c5a",
-      "adaptation": null
+      "candidate_sha256": "e6c31329d8d52f69d8bc460352c832c7b3c0c2a8590bac7f68894dd817e6d292",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_session_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_session_test.dart",
       "source_sha256": "b5fa2c302bc1f5b1620c94879c943fc3f769897d079e80f74af06632be29b504",
-      "candidate_sha256": "b5fa2c302bc1f5b1620c94879c943fc3f769897d079e80f74af06632be29b504",
-      "adaptation": null
+      "candidate_sha256": "cc589555df8c37445196118f83c494ec93d8afce9d007bfcd73d42f59c6c96dd",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_uncompressed_fallback_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_uncompressed_fallback_test.dart",
       "source_sha256": "e4a0bfa38653988ebe08af2018f45a9e20199476deebfd247be941ec497e8f2a",
-      "candidate_sha256": "e4a0bfa38653988ebe08af2018f45a9e20199476deebfd247be941ec497e8f2a",
-      "adaptation": null
+      "candidate_sha256": "c455f0336a9996d39363584d3a2b4d6fcae534f3e81f14bdfc1abe3241087c6a",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_message_type_test.dart",
@@ -3207,8 +3266,9 @@
       "source_path": "packages/signal_crypto/test/di/signal_crypto_di_test.dart",
       "path": "packages/signal_crypto/test/di/signal_crypto_di_test.dart",
       "source_sha256": "10069383d27b338dc19f980bcc8c8f4a26043ce38b1a27ef0af37a11843fe97c",
-      "candidate_sha256": "10069383d27b338dc19f980bcc8c8f4a26043ce38b1a27ef0af37a11843fe97c",
-      "adaptation": null
+      "candidate_sha256": "7dd5d2b9ceb603f1d2d2b350648f9d2ac92aa64ddac6e19acd25dd91afbc1159",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/facade/crypto_event_stream_test.dart",
@@ -3221,15 +3281,17 @@
       "source_path": "packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart",
       "path": "packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart",
       "source_sha256": "c57537a4546038c61e488180ba39b7e5756d5c2a64947136e739ffd688722a5f",
-      "candidate_sha256": "c57537a4546038c61e488180ba39b7e5756d5c2a64947136e739ffd688722a5f",
-      "adaptation": null
+      "candidate_sha256": "f5883ef8684627376e67d10b9dfc2719767bb0c870b9947e9632346354e2ddd3",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/facade/crypto_key_manager_test.dart",
       "path": "packages/signal_crypto/test/facade/crypto_key_manager_test.dart",
       "source_sha256": "1103634e765322f54d0d07f425a6b73c82a2acc2e75ea4d146b2127f36f42d42",
-      "candidate_sha256": "1103634e765322f54d0d07f425a6b73c82a2acc2e75ea4d146b2127f36f42d42",
-      "adaptation": null
+      "candidate_sha256": "f1b6d9fa5713ee2e5680bcda97e816b7560d1c7c8b3bca0328834a1408516f04",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/facade/encryption_policy_test.dart",
@@ -3284,50 +3346,57 @@
       "source_path": "packages/signal_crypto/test/keys/ec_public_key_decoder_test.dart",
       "path": "packages/signal_crypto/test/keys/ec_public_key_decoder_test.dart",
       "source_sha256": "e8ebc3b0b2f086a3f06e40ef695ec2b6288b76196b4695257f99f5a194080e70",
-      "candidate_sha256": "e8ebc3b0b2f086a3f06e40ef695ec2b6288b76196b4695257f99f5a194080e70",
-      "adaptation": null
+      "candidate_sha256": "e681a75b175b474b893c74323c3db3230b7980a278a4f8d5b5d8f22b5f1ba317",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/keys/identity_signatures_test.dart",
       "path": "packages/signal_crypto/test/keys/identity_signatures_test.dart",
       "source_sha256": "1659eaa9b0ee1ef9ed675a95550efde50c35e9f826b1a04a4a1807cbbfca2b89",
-      "candidate_sha256": "1659eaa9b0ee1ef9ed675a95550efde50c35e9f826b1a04a4a1807cbbfca2b89",
-      "adaptation": null
+      "candidate_sha256": "0b94b4f94479d25ab32b5e9f80f266732cba3e3e02658f9ce48f145daaad5568",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/keys/key_generator_test.dart",
       "path": "packages/signal_crypto/test/keys/key_generator_test.dart",
       "source_sha256": "7ac32c9f19a84ced7cfb9943fb18ac2ed34b3098662e2e6158a13bc82ff04a77",
-      "candidate_sha256": "7ac32c9f19a84ced7cfb9943fb18ac2ed34b3098662e2e6158a13bc82ff04a77",
-      "adaptation": null
+      "candidate_sha256": "31e0d2077ff8e7cf5ff31a831d67ca559bf095879b5948bbb6011a86591ac649",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/keys/pre_key_bundle_builder_remote_data_test.dart",
       "path": "packages/signal_crypto/test/keys/pre_key_bundle_builder_remote_data_test.dart",
       "source_sha256": "7c1345e0424c332653a47891b67ff7c9222c222e8e7904a2d92f1c2dbbcb3e44",
-      "candidate_sha256": "7c1345e0424c332653a47891b67ff7c9222c222e8e7904a2d92f1c2dbbcb3e44",
-      "adaptation": null
+      "candidate_sha256": "f2b8057f24a6014376923df2a1292cd49c2d11c6ea7fe14ba00baabfb1e89164",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/keys/pre_key_bundle_builder_test.dart",
       "path": "packages/signal_crypto/test/keys/pre_key_bundle_builder_test.dart",
       "source_sha256": "d5cd13c7bcdb46c8f84dc111ac3ab44e123a92a2e483aef4f260c99afc7a362f",
-      "candidate_sha256": "d5cd13c7bcdb46c8f84dc111ac3ab44e123a92a2e483aef4f260c99afc7a362f",
-      "adaptation": null
+      "candidate_sha256": "0e1171e8d7f0f0614fc094429f2b90ef294c053b6c8ce3c8ab401049f3573106",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/keys/registration_keys_test.dart",
       "path": "packages/signal_crypto/test/keys/registration_keys_test.dart",
       "source_sha256": "e4f4aa4b29aabfa1b9e785c69c530fb97fc7725f30f5d2dd2c9759842f748350",
-      "candidate_sha256": "e4f4aa4b29aabfa1b9e785c69c530fb97fc7725f30f5d2dd2c9759842f748350",
-      "adaptation": null
+      "candidate_sha256": "d82e777c936407861432c6502488f58943e3732efd33edc73436588ab947c026",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/persistence/common_sqlite_identity_change_store_test.dart",
       "path": "packages/signal_crypto/test/persistence/common_sqlite_identity_change_store_test.dart",
       "source_sha256": "2a796aebf81c6351231c55960efe98a87b38d1ddda9221d43b8335f2cc74c4fe",
-      "candidate_sha256": "2a796aebf81c6351231c55960efe98a87b38d1ddda9221d43b8335f2cc74c4fe",
-      "adaptation": null
+      "candidate_sha256": "f832caa49214a1b5b22d6841630193801eab4abc5e3a919a43d0bc10e94cdf2a",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/persistence/common_sqlite_operation_queue_test.dart",
@@ -3396,8 +3465,9 @@
       "source_path": "packages/signal_crypto/test/persistence/sqlite_identity_change_store_test.dart",
       "path": "packages/signal_crypto/test/persistence/sqlite_identity_change_store_test.dart",
       "source_sha256": "7d62d4d6533f9cc8a939b66c519500b9fa1e1dc08a17213411fba5fdd8e6f2ba",
-      "candidate_sha256": "7d62d4d6533f9cc8a939b66c519500b9fa1e1dc08a17213411fba5fdd8e6f2ba",
-      "adaptation": null
+      "candidate_sha256": "84a2b8eb5f218f7f8cba708e02269e74718c43ca91ee5fdd846d99a22399bbb1",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/persistence/sqlite_reader_pool_drain_test.dart",
@@ -3410,8 +3480,9 @@
       "source_path": "packages/signal_crypto/test/protocol/address_parser_test.dart",
       "path": "packages/signal_crypto/test/protocol/address_parser_test.dart",
       "source_sha256": "7d4205a6cb65a1c372e13d1c538b6e4106101cab4558d389256d630a2510bbd0",
-      "candidate_sha256": "7d4205a6cb65a1c372e13d1c538b6e4106101cab4558d389256d630a2510bbd0",
-      "adaptation": null
+      "candidate_sha256": "da48b18d31450f30b64892e21cc66bb094368ad28924300036055c11a6b53170",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/compression_service_test.dart",
@@ -3424,43 +3495,49 @@
       "source_path": "packages/signal_crypto/test/protocol/decrypt_failure_classifier_test.dart",
       "path": "packages/signal_crypto/test/protocol/decrypt_failure_classifier_test.dart",
       "source_sha256": "a632b6cfd3e4ca7aff05cb38f3dc0acb978c1d9a2970e2d0297e8069ab45453c",
-      "candidate_sha256": "a632b6cfd3e4ca7aff05cb38f3dc0acb978c1d9a2970e2d0297e8069ab45453c",
-      "adaptation": null
+      "candidate_sha256": "9d9700fbd41ce7265c3bcc6665a1dcbf30bd4bac1cbc1a6d9f113822dc9da1f0",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/decryption_service_bundle_desync_test.dart",
       "path": "packages/signal_crypto/test/protocol/decryption_service_bundle_desync_test.dart",
       "source_sha256": "07fda7831e1ff19834cc60d78a297113a2c86c2dfb397752d89fd205c776c991",
-      "candidate_sha256": "07fda7831e1ff19834cc60d78a297113a2c86c2dfb397752d89fd205c776c991",
-      "adaptation": null
+      "candidate_sha256": "c3f189076e6e2a1d7c37da6f122b240c8bb293fe46cffd7cfccab7affe72d371",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/decryption_service_detection_test.dart",
       "path": "packages/signal_crypto/test/protocol/decryption_service_detection_test.dart",
       "source_sha256": "5ab00e3c40a133fee9a31709c1f30a1dd88aebb2d290a6ddac8ea355983446e1",
-      "candidate_sha256": "5ab00e3c40a133fee9a31709c1f30a1dd88aebb2d290a6ddac8ea355983446e1",
-      "adaptation": null
+      "candidate_sha256": "2b3d9da35de7bb7deb1e813991d181b756993f6fcc4c94bbbb88af9f93550021",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/decryption_service_lost_session_test.dart",
       "path": "packages/signal_crypto/test/protocol/decryption_service_lost_session_test.dart",
       "source_sha256": "da136b7cd80ada5e875bf45d72c89ce49931ad568db44d4b11e8acb2c70027d2",
-      "candidate_sha256": "da136b7cd80ada5e875bf45d72c89ce49931ad568db44d4b11e8acb2c70027d2",
-      "adaptation": null
+      "candidate_sha256": "461bc3f125845cd189aa3b75beadcc50c8a0051d541bd03447abdf144bc066bb",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/decryption_service_ratchet_desync_test.dart",
       "path": "packages/signal_crypto/test/protocol/decryption_service_ratchet_desync_test.dart",
       "source_sha256": "d25f9e132ff801812746e8254c3f94b1f88f9838d757e9926511c822f5c7eb4a",
-      "candidate_sha256": "d25f9e132ff801812746e8254c3f94b1f88f9838d757e9926511c822f5c7eb4a",
-      "adaptation": null
+      "candidate_sha256": "b6453cefb630aced8ba610619bbf41da6910aea7f270ddac9a284ba83027a52b",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/decryption_service_test.dart",
       "path": "packages/signal_crypto/test/protocol/decryption_service_test.dart",
       "source_sha256": "9a1a7329994a13252efc4e908e68d1f02188a52e0bb51aa4b82f7280b63a009f",
-      "candidate_sha256": "9a1a7329994a13252efc4e908e68d1f02188a52e0bb51aa4b82f7280b63a009f",
-      "adaptation": null
+      "candidate_sha256": "47c8b4c433030d3b814274b4797600ecddce83e04783b8f761915fe05ee1437e",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/encryption_decryption_roundtrip_test.dart",
@@ -3473,8 +3550,9 @@
       "source_path": "packages/signal_crypto/test/protocol/encryption_service_test.dart",
       "path": "packages/signal_crypto/test/protocol/encryption_service_test.dart",
       "source_sha256": "dee38d443786d51ecf2c0777408aab5571de8ac542cb78c09dddcf2b09e90a34",
-      "candidate_sha256": "dee38d443786d51ecf2c0777408aab5571de8ac542cb78c09dddcf2b09e90a34",
-      "adaptation": null
+      "candidate_sha256": "9a8e00ff0e7c4c736d4037cf2fd9f6e7aaaff0420a9387ee6bdbc719a07619a4",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/group_encryption_decryption_roundtrip_test.dart",
@@ -3501,8 +3579,9 @@
       "source_path": "packages/signal_crypto/test/protocol/post_quantum_session_test.dart",
       "path": "packages/signal_crypto/test/protocol/post_quantum_session_test.dart",
       "source_sha256": "eb654ac7557cc1b7ccb49aa3b21f117242ff9cde2e859b126906c1a177a5446f",
-      "candidate_sha256": "eb654ac7557cc1b7ccb49aa3b21f117242ff9cde2e859b126906c1a177a5446f",
-      "adaptation": null
+      "candidate_sha256": "2d11803474c66a9deaa1a84235405782ec95a8974e1c5d4ff91c1e136b8a9ff1",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/prepared_receive_test.dart",
@@ -3515,22 +3594,25 @@
       "source_path": "packages/signal_crypto/test/protocol/session_operation_serialization_test.dart",
       "path": "packages/signal_crypto/test/protocol/session_operation_serialization_test.dart",
       "source_sha256": "241f9e9f3fcdb80f2075df94a2759feaf43497da21e17acda19d7f2c7e507dfe",
-      "candidate_sha256": "241f9e9f3fcdb80f2075df94a2759feaf43497da21e17acda19d7f2c7e507dfe",
-      "adaptation": null
+      "candidate_sha256": "e0f3be17328ecc8e6680dd3903bc009fdee7c52fb84bd93ea09e586e203d6745",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/session_service_test.dart",
       "path": "packages/signal_crypto/test/protocol/session_service_test.dart",
       "source_sha256": "489d838e451c9819e66cbe96d7332f7a0482e51067d266cda59f6bd0f8d0d767",
-      "candidate_sha256": "489d838e451c9819e66cbe96d7332f7a0482e51067d266cda59f6bd0f8d0d767",
-      "adaptation": null
+      "candidate_sha256": "a7abced14d0247b3b0fed22ecf0efcfef6508438f5d3f6ddbe4137e9308f5f6c",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/signal_test_helper.dart",
       "path": "packages/signal_crypto/test/protocol/signal_test_helper.dart",
       "source_sha256": "d015c21ed87c3e6260847f41ed26a3a3c4c1ab69018d3ee4161db024138eb192",
-      "candidate_sha256": "d015c21ed87c3e6260847f41ed26a3a3c4c1ab69018d3ee4161db024138eb192",
-      "adaptation": null
+      "candidate_sha256": "986c94f92836facd8d89181f74868d4090bbb3aa449ac84d3a9d26180e970820",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/skdm_service_test.dart",
@@ -3543,8 +3625,9 @@
       "source_path": "packages/signal_crypto/test/scaffold_test.dart",
       "path": "packages/signal_crypto/test/scaffold_test.dart",
       "source_sha256": "e68bb928cca524d1b42cb325a50a68d18bef1e02a74008a8252bd833c16d33f2",
-      "candidate_sha256": "e68bb928cca524d1b42cb325a50a68d18bef1e02a74008a8252bd833c16d33f2",
-      "adaptation": null
+      "candidate_sha256": "de4a776bb80fd1f4fa6da84779ea2469f1058b6bb081ec308954cf371aaab969",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/signal_crypto_messaging_group_exports_test.dart",
@@ -3557,15 +3640,17 @@
       "source_path": "packages/signal_crypto/test/store/in_memory_identity_key_store_test.dart",
       "path": "packages/signal_crypto/test/store/in_memory_identity_key_store_test.dart",
       "source_sha256": "cf5c892803f5b64ca2c130f43d0ef713f77beafbbf4d885801e5e58b4a9a23ef",
-      "candidate_sha256": "cf5c892803f5b64ca2c130f43d0ef713f77beafbbf4d885801e5e58b4a9a23ef",
-      "adaptation": null
+      "candidate_sha256": "192dead33bc1f1cd5260bde8ca5aca49812e2413c6c50ed7037e48d82dbd8404",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store/in_memory_pre_key_store_test.dart",
       "path": "packages/signal_crypto/test/store/in_memory_pre_key_store_test.dart",
       "source_sha256": "24fc805d52855b430a93b042058fb149d0a5f1d380ba16a699f5a4786ba7b67a",
-      "candidate_sha256": "24fc805d52855b430a93b042058fb149d0a5f1d380ba16a699f5a4786ba7b67a",
-      "adaptation": null
+      "candidate_sha256": "e4d088359cb35a485d7a67ab8a5719cb6ab417637731ced5d42d6a54021713e8",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store/in_memory_sender_key_store_test.dart",
@@ -3578,22 +3663,25 @@
       "source_path": "packages/signal_crypto/test/store/in_memory_session_store_test.dart",
       "path": "packages/signal_crypto/test/store/in_memory_session_store_test.dart",
       "source_sha256": "ca2355d791324d51e0517264179eb8b2f946bd8063d007338d00e014fa028163",
-      "candidate_sha256": "ca2355d791324d51e0517264179eb8b2f946bd8063d007338d00e014fa028163",
-      "adaptation": null
+      "candidate_sha256": "7ee716155398a702aa25e0adfff9bc75a5dfbf601dcea7f29d4afa8fa1721c5a",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store/in_memory_signed_pre_key_store_test.dart",
       "path": "packages/signal_crypto/test/store/in_memory_signed_pre_key_store_test.dart",
       "source_sha256": "25c27336b3313d0c0be9ed860224db7f9838524c1d65625b13fb803317722c1d",
-      "candidate_sha256": "25c27336b3313d0c0be9ed860224db7f9838524c1d65625b13fb803317722c1d",
-      "adaptation": null
+      "candidate_sha256": "f985c75539a5f2bb487e1d2a67392e2fa99b5663737be563b7e6d86a8eee9f10",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/buffering_protocol_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/buffering_protocol_store_test.dart",
       "source_sha256": "9dfe4d0f35c8e56a19dd91b7e15764d26c42baf61b7cb707b28bff5ecae5daef",
-      "candidate_sha256": "9dfe4d0f35c8e56a19dd91b7e15764d26c42baf61b7cb707b28bff5ecae5daef",
-      "adaptation": null
+      "candidate_sha256": "bb40e9dfe5c7c39ca6016932fbd7adbf5e80b904d97c80db56feb170b1312207",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/buffering_sender_key_store_test.dart",
@@ -3606,29 +3694,33 @@
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_identity_key_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/sqlite_identity_key_store_test.dart",
       "source_sha256": "35a5694dd1144772c90432560565f1710473e98fc232cc34d88e7808ceaa3343",
-      "candidate_sha256": "35a5694dd1144772c90432560565f1710473e98fc232cc34d88e7808ceaa3343",
-      "adaptation": null
+      "candidate_sha256": "d204b747e5eec7758e1aa4fd24b58ea80a8fed2c0c04df93f96cfd9e34dc3f53",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_kyber_and_raw_session_test.dart",
       "path": "packages/signal_crypto/test/store_impl/sqlite_kyber_and_raw_session_test.dart",
       "source_sha256": "b8a4c1e4c77060e5768ed75f873090f3aa389a590af58ac5eb2a3a4f28dc27cd",
-      "candidate_sha256": "b8a4c1e4c77060e5768ed75f873090f3aa389a590af58ac5eb2a3a4f28dc27cd",
-      "adaptation": null
+      "candidate_sha256": "d1d10fcd55399ba5ee1d36d79b57a1a24e1f4b7a5b407b670095e4d1f6d9a05c",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_pre_key_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/sqlite_pre_key_store_test.dart",
       "source_sha256": "121fa8ed90c683702cf4b9c443c0d3ca799032dd69664f5ff101409d9e622fee",
-      "candidate_sha256": "121fa8ed90c683702cf4b9c443c0d3ca799032dd69664f5ff101409d9e622fee",
-      "adaptation": null
+      "candidate_sha256": "62d2e4896295de02989ab9aa8d83d6b8fba2bd4554523fd5136fe569ae42fdf3",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_protocol_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/sqlite_protocol_store_test.dart",
       "source_sha256": "13ac0077ddbc7a41ded75ef75422949e688072940a41d0a27479bb7c6beebb92",
-      "candidate_sha256": "13ac0077ddbc7a41ded75ef75422949e688072940a41d0a27479bb7c6beebb92",
-      "adaptation": null
+      "candidate_sha256": "449bff3e06a7872b278eaec37cfce1902b6f725e197c64674ad98e1a28bed2ba",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_sender_key_store_test.dart",
@@ -3641,15 +3733,17 @@
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_session_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/sqlite_session_store_test.dart",
       "source_sha256": "325a5d5bbe44fcfaea0484652fa5dea3b98212ffece33049e9060a3cb163d944",
-      "candidate_sha256": "325a5d5bbe44fcfaea0484652fa5dea3b98212ffece33049e9060a3cb163d944",
-      "adaptation": null
+      "candidate_sha256": "d59d505c37ba85e29cedcb946795ef46314418e75e9e98e6e689a4cc76ffc50c",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_signed_pre_key_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/sqlite_signed_pre_key_store_test.dart",
       "source_sha256": "d75285acb2b3cfa2b75028ab786e9c18f4b78a25bdc311164518072eec3f9d3a",
-      "candidate_sha256": "d75285acb2b3cfa2b75028ab786e9c18f4b78a25bdc311164518072eec3f9d3a",
-      "adaptation": null
+      "candidate_sha256": "1b54dfcdb9c95f3060c8ef810cf38b639799dec85eb82a7f91966a1a96f85c4d",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_crypto/test/test_helpers.dart",
@@ -3670,9 +3764,9 @@
       "source_path": "packages/signal_secure_messenger/doc/ARCHITECTURE.md",
       "path": "packages/signal_secure_messenger/doc/ARCHITECTURE.md",
       "source_sha256": "dcef88696e31267189deba683387eeb70f05beed49bd137860f0fb49636efc0f",
-      "candidate_sha256": "305c0f0a7e41c01a3fc8bb70100eeec0ab9ce1578727e09159423e68b6fce709",
+      "candidate_sha256": "6f4b1adf05acc80a533d19b31a0b67d753c96a83174e2e4e413a46852e22641c",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/integration_test.sh",
@@ -3939,8 +4033,9 @@
       "source_path": "packages/signal_secure_messenger/test/adapters/crypto_payload_adapter_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/crypto_payload_adapter_test.dart",
       "source_sha256": "39a4f825ca784eb5ca1460a3b58ec38f305592895764fa3f916ecf9b2d4e4e31",
-      "candidate_sha256": "39a4f825ca784eb5ca1460a3b58ec38f305592895764fa3f916ecf9b2d4e4e31",
-      "adaptation": null
+      "candidate_sha256": "77c9e5cb015a94b8b7fe9daf4598f3bd1a219c9b4dcbece7272f3d3a0918f770",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/test/adapters/crypto_prekey_adapter_test.dart",
@@ -3960,8 +4055,9 @@
       "source_path": "packages/signal_secure_messenger/test/adapters/crypto_session_adapter_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/crypto_session_adapter_test.dart",
       "source_sha256": "a60c97cfb1cc622a6e091f050b909a1ea1933dc797b97f3d1b997439178c3b54",
-      "candidate_sha256": "a60c97cfb1cc622a6e091f050b909a1ea1933dc797b97f3d1b997439178c3b54",
-      "adaptation": null
+      "candidate_sha256": "4bba5ab19dfaaefe2beaae31ea341f2b2294efacae2b33af85914e8c0490b7a9",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/test/adapters/file_encryption_service_impl_test.dart",
@@ -3974,9 +4070,9 @@
       "source_path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "source_sha256": "a85425b49c934513a8d08dec5f6314b1414868b049c6d4a900e37b99350759c6",
-      "candidate_sha256": "e1041067fa5d593e462d570483876e27313e5fcc4e309dc2e6c232a36ef61efa",
+      "candidate_sha256": "6a9fb287e806a6f1cfdcce599361ccf26269b917dec652b62e3f6811b56a2788",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/test/di/comm_pipe_config_passthrough_test.dart",
@@ -3989,22 +4085,25 @@
       "source_path": "packages/signal_secure_messenger/test/di/secure_messenger_di_test.dart",
       "path": "packages/signal_secure_messenger/test/di/secure_messenger_di_test.dart",
       "source_sha256": "02375ad588fa748f7de67d6811b2fee43a2dc0394a389b0ba7a39eb155fc05b7",
-      "candidate_sha256": "66c721d8c8391d7789e5934eedf85b40a1eaa4da97c4deed25c075821937929d",
-      "adaptation": "Test cleanup only: await messenger shutdown and close the test-owned Signal database before deleting temporary files; Windows rejects unlinking open SQLite handles. Runtime code and assertions remain unchanged."
+      "candidate_sha256": "3228196197f82a0e54533270913d02f8968fcdbba3c24ef8540df2063d1b7a04",
+      "adaptation": "Test cleanup only: await messenger shutdown and close the test-owned Signal database before deleting temporary files; Windows rejects unlinking open SQLite handles. Runtime code and assertions remain unchanged.",
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/test/factory/lightweight_identity_test.dart",
       "path": "packages/signal_secure_messenger/test/factory/lightweight_identity_test.dart",
       "source_sha256": "02c3008d9c93e7f870d6dc8ee17e44c9f3f981f66e001a93010fc77f5225646a",
-      "candidate_sha256": "02c3008d9c93e7f870d6dc8ee17e44c9f3f981f66e001a93010fc77f5225646a",
-      "adaptation": null
+      "candidate_sha256": "65a1f3bfc22e3389a5968e865b70cb0b44b0b235187fdec6b6c347befecb4a6f",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/test/factory/secure_messenger_factory_test.dart",
       "path": "packages/signal_secure_messenger/test/factory/secure_messenger_factory_test.dart",
       "source_sha256": "d5e4a81ef70d6ff8ccf00ad80e2dfc7fd827e9af432c95e15de7fac6e51a54fd",
-      "candidate_sha256": "d5e4a81ef70d6ff8ccf00ad80e2dfc7fd827e9af432c95e15de7fac6e51a54fd",
-      "adaptation": null
+      "candidate_sha256": "4f30823ba69dd7d9e909ce373fac837e9b68e557aacee52c0985b235a1f4af78",
+      "adaptation": null,
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/test/fakes/transport_fakes.dart",
@@ -4031,9 +4130,9 @@
       "source_path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "source_sha256": "287870c32f5340db494e3d13f23cca6c750a1ab3c42164b0b8e4ca3a3bbad437",
-      "candidate_sha256": "cb2db92c41ad7154cc78887c18e15f1fc92e9a74596e76e486bb2c591794fda6",
+      "candidate_sha256": "3df89fcad8aec26a2e1c6f397b12619494c704133ce0e1ca038db8117722e4fd",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },
     {
       "source_path": "packages/signal_secure_messenger/test/logging/component_log_config_test.dart",

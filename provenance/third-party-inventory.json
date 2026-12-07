@@ -24,25 +24,6 @@
     },
     {
       "ecosystem": "dart",
-      "name": "adaptive_number",
-      "version": "1.0.0",
-      "source": "hosted",
-      "description": {
-        "name": "adaptive_number",
-        "sha256": "3a567544e9b5c9c803006f51140ad544aedc79604fd4f3f2c1380003f97c1d77",
-        "url": "https://pub.dev"
-      },
-      "repository": "https://github.com/lemoony/adaptive_number_dart",
-      "licenses": [
-        {
-          "original_name": "LICENSE",
-          "sha256": "f852766057f208e0eb9d3ba36a193d8d1a67398465a1185a5fe3b7cbd7333217",
-          "path": "third_party/licenses/f852766057f208e0eb9d3ba36a193d8d1a67398465a1185a5fe3b7cbd7333217.txt"
-        }
-      ]
-    },
-    {
-      "ecosystem": "dart",
       "name": "analyzer",
       "version": "8.2.0",
       "source": "hosted",
@@ -347,25 +328,6 @@
           "original_name": "LICENSE",
           "sha256": "3ffe5ec2cf1cf1cec6a8033163175eb5de4881d3a8db2cb927a6fa5d49523919",
           "path": "third_party/licenses/3ffe5ec2cf1cf1cec6a8033163175eb5de4881d3a8db2cb927a6fa5d49523919.txt"
-        }
-      ]
-    },
-    {
-      "ecosystem": "dart",
-      "name": "ed25519_edwards",
-      "version": "0.3.1",
-      "source": "hosted",
-      "description": {
-        "name": "ed25519_edwards",
-        "sha256": "6ce0112d131327ec6d42beede1e5dfd526069b18ad45dcf654f15074ad9276cd",
-        "url": "https://pub.dev"
-      },
-      "repository": "https://github.com/Tougee/ed25519",
-      "licenses": [
-        {
-          "original_name": "LICENSE",
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-          "path": "third_party/licenses/c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4.txt"
         }
       ]
     },
@@ -845,25 +807,6 @@
     },
     {
       "ecosystem": "dart",
-      "name": "libsignal_protocol_dart",
-      "version": "0.7.4",
-      "source": "hosted",
-      "description": {
-        "name": "libsignal_protocol_dart",
-        "sha256": "2b18de43016474ab85d21553a88f59d6f4fea8c2eddf35be7e24ab5f8969a81d",
-        "url": "https://pub.dev"
-      },
-      "repository": "https://github.com/MixinNetwork/libsignal_protocol_dart",
-      "licenses": [
-        {
-          "original_name": "LICENSE",
-          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-          "path": "third_party/licenses/3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986.txt"
-        }
-      ]
-    },
-    {
-      "ecosystem": "dart",
       "name": "lints",
       "version": "6.1.0",
       "source": "hosted",
@@ -1030,25 +973,6 @@
           "original_name": "LICENSE",
           "sha256": "41997ee02074e3796e539b81b4501ed7d8bc1a620d11ef32cf56494e778461a9",
           "path": "third_party/licenses/41997ee02074e3796e539b81b4501ed7d8bc1a620d11ef32cf56494e778461a9.txt"
-        }
-      ]
-    },
-    {
-      "ecosystem": "dart",
-      "name": "optional",
-      "version": "6.1.0+1",
-      "source": "hosted",
-      "description": {
-        "name": "optional",
-        "sha256": "f80327d7a3335a0be68418072668043c7ab291df575c21aa42e0c5633641da39",
-        "url": "https://pub.dev"
-      },
-      "repository": "https://github.com/tonio-ramirez/optional.dart",
-      "licenses": [
-        {
-          "original_name": "LICENSE",
-          "sha256": "f2abb5f11b4cd12ab654d17919436a00fcda6b8f0ed730f96fce39e81e1546a9",
-          "path": "third_party/licenses/f2abb5f11b4cd12ab654d17919436a00fcda6b8f0ed730f96fce39e81e1546a9.txt"
         }
       ]
     },
@@ -1938,25 +1862,6 @@
           "original_name": "LICENSE",
           "sha256": "eb9a6b9672316612439514f10b5d3b24bcd140313c96a73c370bb7b07897a8cd",
           "path": "third_party/licenses/eb9a6b9672316612439514f10b5d3b24bcd140313c96a73c370bb7b07897a8cd.txt"
-        }
-      ]
-    },
-    {
-      "ecosystem": "dart",
-      "name": "x25519",
-      "version": "0.1.1",
-      "source": "hosted",
-      "description": {
-        "name": "x25519",
-        "sha256": "cec3c125f0d934dccba6c4cab48f3fbf866dc78895dcc5a1584d35b0a845005b",
-        "url": "https://pub.dev"
-      },
-      "repository": "https://github.com/Tougee/curve25519",
-      "licenses": [
-        {
-          "original_name": "LICENSE",
-          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-          "path": "third_party/licenses/c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4.txt"
         }
       ]
     },
