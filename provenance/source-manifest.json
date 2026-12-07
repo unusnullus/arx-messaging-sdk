@@ -3057,8 +3057,9 @@
       "source_path": "packages/signal_crypto/pubspec.yaml",
       "path": "packages/signal_crypto/pubspec.yaml",
       "source_sha256": "56a9604ce40b985e1071698c1f58714078f631eae1d7e72994d20813317e8a7b",
-      "candidate_sha256": "56a9604ce40b985e1071698c1f58714078f631eae1d7e72994d20813317e8a7b",
-      "adaptation": null
+      "candidate_sha256": "1945b0647628dfcca5c1d449c8143d029a3250d8056a3193a2ebbf850824075f",
+      "adaptation": null,
+      "sdk_change": "AM-1809: own Signal value types."
     },
     {
       "source_path": "packages/signal_crypto/test/boundary/export_boundary_test.dart",
