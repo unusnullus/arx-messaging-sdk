@@ -53,8 +53,7 @@ DecryptFailureKind classifyDecryptFailure(Object error) {
     return DecryptFailureKind.untrustedIdentity;
   }
   // AM-1809 — 1:1 payloads are classified from their structure before any
-  // crypto runs; bytes that are neither message type are malformed. The raw
-  // protobuf error below still arrives from the Sender Key (group) path.
+  // crypto runs; bytes that are neither message type are malformed.
   if (error is MalformedCiphertextException) {
     return DecryptFailureKind.malformed;
   }

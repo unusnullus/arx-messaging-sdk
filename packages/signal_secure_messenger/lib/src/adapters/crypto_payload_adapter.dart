@@ -15,10 +15,4 @@ class CryptoPayloadAdapter {
   Future<Uint8List> encryptPayload(String peerId, Uint8List plaintext) => _codec.encryptRawBytes(plaintext, recipientId: peerId);
 
   Future<Uint8List> decryptPayload(String senderId, Uint8List ciphertext) => _codec.decryptRawBytes(ciphertext, senderId: senderId);
-
-  /// Group-encodes [payload] ONCE for [groupId] (PRD-154): JSON → gzip →
-  /// group-encrypt → groupId frame → base64. The returned blob is delivered
-  /// unchanged to every member.
-  Future<String> encodeGroupMessage(Map<String, dynamic> payload, {required String groupId, required String selfId}) =>
-      _codec.encodeGroup(payload, groupId: groupId, selfId: selfId);
 }

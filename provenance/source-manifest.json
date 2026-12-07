@@ -2340,8 +2340,9 @@
       "source_path": "packages/signal_crypto/doc/ARCHITECTURE.md",
       "path": "packages/signal_crypto/doc/ARCHITECTURE.md",
       "source_sha256": "3682f92ba7668e597c68ca3883d4cc824dda86c3ba509e07e3ec2e5220c67fe9",
-      "candidate_sha256": "3682f92ba7668e597c68ca3883d4cc824dda86c3ba509e07e3ec2e5220c67fe9",
-      "adaptation": null
+      "candidate_sha256": "60141c471af9f54166b95bad973b351116970b50c3f63dcfc9be8b40413ebbf6",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/doc/BROWSER_STORAGE_COORDINATION.md",
@@ -2361,15 +2362,17 @@
       "source_path": "packages/signal_crypto/doc/NATIVE_PROTOCOL_TRANSACTIONS.md",
       "path": "packages/signal_crypto/doc/NATIVE_PROTOCOL_TRANSACTIONS.md",
       "source_sha256": "65abe25877d73d52d7550425de0d5fa3cd05d1cdc9e8c3d0be57f89ff48c2e9b",
-      "candidate_sha256": "65abe25877d73d52d7550425de0d5fa3cd05d1cdc9e8c3d0be57f89ff48c2e9b",
-      "adaptation": null
+      "candidate_sha256": "77273ab1672e9a697aa6fba1ddbf9d3a4e6a3ecc233670e278ea6b65a069ba3e",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto.dart",
       "path": "packages/signal_crypto/lib/signal_crypto.dart",
       "source_sha256": "def94d3cf26868417483ed6160adc8dea76c781a083e68dd9774df0cd23e1482",
-      "candidate_sha256": "def94d3cf26868417483ed6160adc8dea76c781a083e68dd9774df0cd23e1482",
-      "adaptation": null
+      "candidate_sha256": "b7bcb17cc5a9307b8a0d820cf6ffa26ce391e5b184a197d305028212877af121",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto_codec.dart",
@@ -2389,15 +2392,17 @@
       "source_path": "packages/signal_crypto/lib/signal_crypto_messaging.dart",
       "path": "packages/signal_crypto/lib/signal_crypto_messaging.dart",
       "source_sha256": "5d3e4552887c1abf222b362bd87adfa1b1966d77bdffd8bbdb18dccd65e9c64d",
-      "candidate_sha256": "5d3e4552887c1abf222b362bd87adfa1b1966d77bdffd8bbdb18dccd65e9c64d",
-      "adaptation": null
+      "candidate_sha256": "af6eecea51f0c17eef9f06a4445b5ba159ee12a48d3b1ff2bb2b131d2cc6bd86",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto_stores.dart",
       "path": "packages/signal_crypto/lib/signal_crypto_stores.dart",
       "source_sha256": "98c6e4160c9cd62c031441cbaf4f3fc29e15d68a56a0438c1eb7f5c8d999b714",
-      "candidate_sha256": "98c6e4160c9cd62c031441cbaf4f3fc29e15d68a56a0438c1eb7f5c8d999b714",
-      "adaptation": null
+      "candidate_sha256": "352e1fb40336685649633f4d53637f7dc5b6b3b80771122dfb0c234fa74a2a7f",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/event_decode_rejected.dart",
@@ -2452,8 +2457,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "adaptation": null
+      "candidate_sha256": "2f25e96b9bc39e9832d163022a701a4dc830d06f456f66b86e6f8a8cb65dc9c0",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_message_type.dart",
@@ -2508,8 +2514,9 @@
       "source_path": "packages/signal_crypto/lib/src/facade/exceptions.dart",
       "path": "packages/signal_crypto/lib/src/facade/exceptions.dart",
       "source_sha256": "bfd7bbf27075eb107fb6c2ba96cd08886b9c2179b034c8faddbd514018629602",
-      "candidate_sha256": "bfd7bbf27075eb107fb6c2ba96cd08886b9c2179b034c8faddbd514018629602",
-      "adaptation": null
+      "candidate_sha256": "a54818f0cbaf7d0c2900826a3207828340cc7b7741ceed368510459c09f1b25a",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade/file_crypto_service.dart",
@@ -2725,8 +2732,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/cypher_key_entity.dart",
       "path": "packages/signal_crypto/lib/src/persistence/cypher_key_entity.dart",
       "source_sha256": "69bc3bcfbeabedca016a44ddaf142722f1a4daf5c159d9405fdc3c5f6ac1557c",
-      "candidate_sha256": "69bc3bcfbeabedca016a44ddaf142722f1a4daf5c159d9405fdc3c5f6ac1557c",
-      "adaptation": null
+      "candidate_sha256": "7cfe96c0f7db65c2f9f56a5656b6d71521031619fe6b2f7cdb420820ad39636d",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/identity_change_record.dart",
@@ -2809,8 +2817,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/decrypt_failure_classifier.dart",
       "path": "packages/signal_crypto/lib/src/protocol/decrypt_failure_classifier.dart",
       "source_sha256": "d7e58150b84561845995951620677888714ce93e220d91036e937a4cfb901a64",
-      "candidate_sha256": "d7e58150b84561845995951620677888714ce93e220d91036e937a4cfb901a64",
-      "adaptation": null
+      "candidate_sha256": "05b5f592796d9ea98a4f3d8ab62f977ee6ea867006c5d015557bef26b5631b7b",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/decryption_result.dart",
@@ -2837,15 +2846,15 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/group_decryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/group_decryption_service.dart",
       "source_sha256": "b9ca82cea9c2481dfe20a8b1bb55db74a542c59249c17d2bf3fcb7bd767c9684",
-      "candidate_sha256": "b9ca82cea9c2481dfe20a8b1bb55db74a542c59249c17d2bf3fcb7bd767c9684",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/group_encryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/group_encryption_service.dart",
       "source_sha256": "d9875d41eb576bab211084ce4540f46ab18ea3d80f69200052b87ce2001debbd",
-      "candidate_sha256": "d9875d41eb576bab211084ce4540f46ab18ea3d80f69200052b87ce2001debbd",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/gzip/gzip_platform.dart",
@@ -2893,8 +2902,8 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/skdm_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/skdm_service.dart",
       "source_sha256": "fb85fecd5aff7abf81b136999e609a6815deae6c538869893c1b3c97d477abea",
-      "candidate_sha256": "fb85fecd5aff7abf81b136999e609a6815deae6c538869893c1b3c97d477abea",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_identity_key_store.dart",
@@ -2921,8 +2930,8 @@
       "source_path": "packages/signal_crypto/lib/src/store/signal_sender_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_sender_key_store.dart",
       "source_sha256": "a4a2353f6b2b18cf138a1af92f1842d46b4af49a2b34d2a10845a1311cb27832",
-      "candidate_sha256": "a4a2353f6b2b18cf138a1af92f1842d46b4af49a2b34d2a10845a1311cb27832",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_session_store.dart",
@@ -2949,8 +2958,8 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/buffering_sender_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/buffering_sender_key_store.dart",
       "source_sha256": "f724e8d8425b2c5b70f233e2a92fad520d95a0736b5df3003562b7474d5e029e",
-      "candidate_sha256": "f724e8d8425b2c5b70f233e2a92fad520d95a0736b5df3003562b7474d5e029e",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_identity_key_store.dart",
@@ -2977,8 +2986,8 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_sender_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_sender_key_store.dart",
       "source_sha256": "04a1803f0a2decb1ba2e575ff3e2e3650a8e449d5a8bd8d9d35f2657ce32dcd7",
-      "candidate_sha256": "04a1803f0a2decb1ba2e575ff3e2e3650a8e449d5a8bd8d9d35f2657ce32dcd7",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_session_store.dart",
@@ -3019,8 +3028,8 @@
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_sender_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_testing/in_memory_sender_key_store.dart",
       "source_sha256": "c620b154094cf6a82b6f2d748d1baeedf70d8e97edbb1401bba66b64985f3f68",
-      "candidate_sha256": "c620b154094cf6a82b6f2d748d1baeedf70d8e97edbb1401bba66b64985f3f68",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_testing/in_memory_session_store.dart",
@@ -3040,8 +3049,9 @@
       "source_path": "packages/signal_crypto/lib/testing.dart",
       "path": "packages/signal_crypto/lib/testing.dart",
       "source_sha256": "8744f167c103e5b9994821f941ed1c0a2e8ea28de212bd76426430da130001a4",
-      "candidate_sha256": "8744f167c103e5b9994821f941ed1c0a2e8ea28de212bd76426430da130001a4",
-      "adaptation": null
+      "candidate_sha256": "d284754ed2e3fd0825972a4a06f585b9855d6aa40dc1f54b1abd16a86194a82d",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/pubspec.yaml",
@@ -3054,8 +3064,9 @@
       "source_path": "packages/signal_crypto/test/boundary/export_boundary_test.dart",
       "path": "packages/signal_crypto/test/boundary/export_boundary_test.dart",
       "source_sha256": "c0360dd7afcbda10144710360fe7deafe531734270318b03d0ee6d68098a4270",
-      "candidate_sha256": "c0360dd7afcbda10144710360fe7deafe531734270318b03d0ee6d68098a4270",
-      "adaptation": null
+      "candidate_sha256": "cbcb0e07ae99f68377c928db2a784e813573b6f613f7e8e93d7751af2fcce3c1",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/boundary/web_codec_seams_test.dart",
@@ -3075,8 +3086,9 @@
       "source_path": "packages/signal_crypto/test/codec/helpers/codec_test_env.dart",
       "path": "packages/signal_crypto/test/codec/helpers/codec_test_env.dart",
       "source_sha256": "9e0f020f77014ad82efa9e2efdab88d45e3eeb9c5e0ffd437df4d137d5e456be",
-      "candidate_sha256": "9e0f020f77014ad82efa9e2efdab88d45e3eeb9c5e0ffd437df4d137d5e456be",
-      "adaptation": null
+      "candidate_sha256": "f5451e20bc425e108c33ddb81a19ed048a9283769d74106b16fec735da3e2fce",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
@@ -3124,8 +3136,8 @@
       "source_path": "packages/signal_crypto/test/codec/signal_codec_group_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_group_test.dart",
       "source_sha256": "a32c9c63d0efa4282cd08e2638d6cdfd7179630738f3615d67d644f6a92de6aa",
-      "candidate_sha256": "a32c9c63d0efa4282cd08e2638d6cdfd7179630738f3615d67d644f6a92de6aa",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_plaintext_rejection_test.dart",
@@ -3467,8 +3479,8 @@
       "source_path": "packages/signal_crypto/test/protocol/group_encryption_decryption_roundtrip_test.dart",
       "path": "packages/signal_crypto/test/protocol/group_encryption_decryption_roundtrip_test.dart",
       "source_sha256": "2297a6e8f79cf6df5f35497520d953ddea89234bced94e0523d6cfbee007b54a",
-      "candidate_sha256": "2297a6e8f79cf6df5f35497520d953ddea89234bced94e0523d6cfbee007b54a",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/gzip_platform_test.dart",
@@ -3523,8 +3535,8 @@
       "source_path": "packages/signal_crypto/test/protocol/skdm_service_test.dart",
       "path": "packages/signal_crypto/test/protocol/skdm_service_test.dart",
       "source_sha256": "0c84517cd7246e99e6b0c32aaa6737f9d4e680cf07e2da3f0d1b2c4dadd52d32",
-      "candidate_sha256": "0c84517cd7246e99e6b0c32aaa6737f9d4e680cf07e2da3f0d1b2c4dadd52d32",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/scaffold_test.dart",
@@ -3537,8 +3549,8 @@
       "source_path": "packages/signal_crypto/test/signal_crypto_messaging_group_exports_test.dart",
       "path": "packages/signal_crypto/test/signal_crypto_messaging_group_exports_test.dart",
       "source_sha256": "3ab718a71bc0a3e2d9aa59fbbc1436ecd20bab2a0dddda188ac6d38cea609422",
-      "candidate_sha256": "3ab718a71bc0a3e2d9aa59fbbc1436ecd20bab2a0dddda188ac6d38cea609422",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/store/in_memory_identity_key_store_test.dart",
@@ -3558,8 +3570,8 @@
       "source_path": "packages/signal_crypto/test/store/in_memory_sender_key_store_test.dart",
       "path": "packages/signal_crypto/test/store/in_memory_sender_key_store_test.dart",
       "source_sha256": "1fe73c6d6b5fc30d7aacda500f61179ac7b42c14e1368a92c7286aa6a430cd5d",
-      "candidate_sha256": "1fe73c6d6b5fc30d7aacda500f61179ac7b42c14e1368a92c7286aa6a430cd5d",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/store/in_memory_session_store_test.dart",
@@ -3586,8 +3598,8 @@
       "source_path": "packages/signal_crypto/test/store_impl/buffering_sender_key_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/buffering_sender_key_store_test.dart",
       "source_sha256": "e98afbf3af3ab03e7e8089822aa40be23faa327006b01b1119157b3fb32e3bef",
-      "candidate_sha256": "e98afbf3af3ab03e7e8089822aa40be23faa327006b01b1119157b3fb32e3bef",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_identity_key_store_test.dart",
@@ -3621,8 +3633,8 @@
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_sender_key_store_test.dart",
       "path": "packages/signal_crypto/test/store_impl/sqlite_sender_key_store_test.dart",
       "source_sha256": "44d3e258092ec8ed1769bf53fd1f7e4b169f6d15b2eaf2d6ff1c2b0b8b6d9d4a",
-      "candidate_sha256": "44d3e258092ec8ed1769bf53fd1f7e4b169f6d15b2eaf2d6ff1c2b0b8b6d9d4a",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_crypto/test/store_impl/sqlite_session_store_test.dart",
@@ -3642,8 +3654,9 @@
       "source_path": "packages/signal_crypto/test/test_helpers.dart",
       "path": "packages/signal_crypto/test/test_helpers.dart",
       "source_sha256": "eeaa60cc7ecc1730078cc8326ae78c1921f8280f1f20ebac99b9ada2e32b842c",
-      "candidate_sha256": "eeaa60cc7ecc1730078cc8326ae78c1921f8280f1f20ebac99b9ada2e32b842c",
-      "adaptation": null
+      "candidate_sha256": "449d48ba41f87ad1eece7f68f80fcdf34ebb94e7d960039f82f41f6e813b9dcb",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/analysis_options.yaml",
@@ -3656,8 +3669,9 @@
       "source_path": "packages/signal_secure_messenger/doc/ARCHITECTURE.md",
       "path": "packages/signal_secure_messenger/doc/ARCHITECTURE.md",
       "source_sha256": "dcef88696e31267189deba683387eeb70f05beed49bd137860f0fb49636efc0f",
-      "candidate_sha256": "dcef88696e31267189deba683387eeb70f05beed49bd137860f0fb49636efc0f",
-      "adaptation": null
+      "candidate_sha256": "305c0f0a7e41c01a3fc8bb70100eeec0ab9ce1578727e09159423e68b6fce709",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/integration_test.sh",
@@ -3705,8 +3719,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/crypto_payload_adapter.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/crypto_payload_adapter.dart",
       "source_sha256": "b69108e87095fa486543ea0080521e3a4754ee508451bfa2b7bd91b676e25264",
-      "candidate_sha256": "b69108e87095fa486543ea0080521e3a4754ee508451bfa2b7bd91b676e25264",
-      "adaptation": null
+      "candidate_sha256": "b331635e869f2064ef8089a1fe847db4ca2e45bbc9fe5ee0d45d94179d009582",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/crypto_prekey_adapter.dart",
@@ -3740,16 +3755,17 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "source_sha256": "098c4c014dc09ab1d688a733a38170df85fe4e7e55d10e724555f0dce2b6e6b6",
-      "candidate_sha256": "098c4c014dc09ab1d688a733a38170df85fe4e7e55d10e724555f0dce2b6e6b6",
-      "adaptation": null
+      "candidate_sha256": "47812376f5613b8dc01a16e156b6ca91485706908fbce8bd5414bfc7cac6cf23",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "source_sha256": "74b4fa6b80952f2f038a30ac1115d066f1a34e33b43b4384fdeea2376622eb8a",
-      "candidate_sha256": "3cb45a6fb6c06bf98355d5854cafd2c8ac6a47a3504d2d6cf819542e34172567",
+      "candidate_sha256": "26c8c7f38157a11d631cb4fc9f7c9f45a26b0350fca85eae970835e55291b809",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/file_key_blob.dart",
@@ -3769,8 +3785,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/lightweight_secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/lightweight_secure_messenger_impl.dart",
       "source_sha256": "f30422d8631fed1cbf5f1cc0b6b0c74ccd4349d655962e4d1d6d20061a1740ce",
-      "candidate_sha256": "f30422d8631fed1cbf5f1cc0b6b0c74ccd4349d655962e4d1d6d20061a1740ce",
-      "adaptation": null
+      "candidate_sha256": "2b0e23d94a30528bb95dbd1a5e1d997fef8d0966796f5417aeaa94c04b37e66b",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/logging/component_log_config.dart",
@@ -3818,24 +3835,26 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "source_sha256": "ae0f723b61c3e6d5d5f3d0d2e0cb550ea385d9a6e0520a33f9622bcfd90311bd",
-      "candidate_sha256": "ae0f723b61c3e6d5d5f3d0d2e0cb550ea385d9a6e0520a33f9622bcfd90311bd",
+      "candidate_sha256": "2238800f4974262c35c9332991d664ded27e13ee209c70a5ac7c13afba47105f",
       "adaptation": null,
-      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7"
+      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "source_sha256": "f9e48d5a8e877665cc4726f2503b8ae09d8ad70546520eaeaa1b14e23a294dda",
-      "candidate_sha256": "e476c7751f32559009214016686229cf23adcb595617c691acd1af9a5db0f0a6",
+      "candidate_sha256": "9150e6ad7c27282df811af4755bc7dd0dc541b354c13991526492d746c98b880",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "source_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "candidate_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "adaptation": null
+      "candidate_sha256": "1e867006310555897ea41d7066ff2612a1ec68616274dd2a073c8ae0ca289354",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/file_encryption_result.dart",
@@ -3954,8 +3973,9 @@
       "source_path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "source_sha256": "a85425b49c934513a8d08dec5f6314b1414868b049c6d4a900e37b99350759c6",
-      "candidate_sha256": "a85425b49c934513a8d08dec5f6314b1414868b049c6d4a900e37b99350759c6",
-      "adaptation": null
+      "candidate_sha256": "e1041067fa5d593e462d570483876e27313e5fcc4e309dc2e6c232a36ef61efa",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/di/comm_pipe_config_passthrough_test.dart",
@@ -4010,8 +4030,9 @@
       "source_path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "source_sha256": "287870c32f5340db494e3d13f23cca6c750a1ab3c42164b0b8e4ca3a3bbad437",
-      "candidate_sha256": "287870c32f5340db494e3d13f23cca6c750a1ab3c42164b0b8e4ca3a3bbad437",
-      "adaptation": null
+      "candidate_sha256": "cb2db92c41ad7154cc78887c18e15f1fc92e9a74596e76e486bb2c591794fda6",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/logging/component_log_config_test.dart",
@@ -4045,8 +4066,9 @@
       "source_path": "packages/signal_secure_messenger/test/messenger_passthrough/secure_messenger_passthrough_test.dart",
       "path": "packages/signal_secure_messenger/test/messenger_passthrough/secure_messenger_passthrough_test.dart",
       "source_sha256": "0008fc342b410c348b067d52ae9d64bb38d844e484851051b30f6f74c407f6c0",
-      "candidate_sha256": "0008fc342b410c348b067d52ae9d64bb38d844e484851051b30f6f74c407f6c0",
-      "adaptation": null
+      "candidate_sha256": "cd66ad981113b7dec1d65b93a87087f79348b4d2edad729880da5c6275dd4ee6",
+      "adaptation": null,
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/scaffold_test.dart",

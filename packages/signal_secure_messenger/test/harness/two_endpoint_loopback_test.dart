@@ -8,7 +8,7 @@ import 'package:comm_pipe/comm_pipe.dart';
 import 'package:fixnum/fixnum.dart';
 // ignore: depend_on_referenced_packages
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide InMemorySenderKeyStore, SignalProtocolStore;
-import 'package:signal_crypto/signal_crypto.dart' show SkdmService, kSignalDeviceId;
+import 'package:signal_crypto/signal_crypto_messaging.dart' show GroupMessageFrame;
 import 'package:signal_crypto/testing.dart';
 import 'package:signal_secure_messenger/signal_secure_messenger.dart';
 import 'package:test/test.dart';
@@ -143,7 +143,6 @@ class Endpoint {
     required this.inbound,
     required this.eventStore,
     required this.quarantined,
-    required this.senderKeyStore,
     required this.committedEventIds,
   });
   final String addr;
@@ -162,26 +161,6 @@ class Endpoint {
   /// PRD-241 IT-0 — decrypt-quarantines surfaced by the pipe (captured via the
   /// `onQuarantined` config hook), so a group hole can be asserted end-to-end.
   final List<QuarantinedInboundEvent> quarantined;
-
-  /// The same Sender-Key store the messenger's codec uses — exposed so a test can
-  /// build this device's own group key (the app's `GroupSenderKeyService` does this
-  /// before a group send; the bare messenger has no equivalent hook).
-  final InMemorySenderKeyStore senderKeyStore;
-
-  /// Builds this device's Sender Key for [groupId] so it can `sendGroupMessage`,
-  /// mirroring `SignalCodec.buildGroupDistributionMessage` (same `SenderKeyName`
-  /// as `SignalAddressParser`: address + `kSignalDeviceId`). Returns the SKDM
-  /// bytes so a peer can [processGroupKey] them.
-  Future<Uint8List> buildGroupKey(String groupId) => SkdmService(
-    senderKeyStore: senderKeyStore,
-  ).createDistributionMessage(SenderKeyName(groupId, SignalProtocolAddress(addr, kSignalDeviceId)));
-
-  /// Processes a peer's SKDM ([skdm], built by their [buildGroupKey]) into this
-  /// device's store, so this device can now decrypt that [senderAddr]'s group
-  /// messages — what the D1 nack loop drives on the receiver after a re-exchange.
-  Future<void> processGroupKey(String groupId, String senderAddr, Uint8List skdm) => SkdmService(
-    senderKeyStore: senderKeyStore,
-  ).processDistributionMessage(SenderKeyName(groupId, SignalProtocolAddress(senderAddr, kSignalDeviceId)), skdm);
 }
 
 const int _spkId = 22;
@@ -237,10 +216,6 @@ Future<Endpoint> buildEndpoint({
   // PRD-241 IT-0 — capture decrypt-quarantines so a group hole is observable.
   final List<QuarantinedInboundEvent> quarantined = <QuarantinedInboundEvent>[];
 
-  // PRD-154 — a real in-memory Sender-Key store so this endpoint can encode /
-  // decode GROUP messages (the factory wires the group services when present).
-  final InMemorySenderKeyStore senderKeyStore = InMemorySenderKeyStore();
-
   // PRD-261 IT-1 — the test's atomic committed marker, wired as wasContentCommitted.
   final Set<String> committedEventIds = <String>{};
 
@@ -250,7 +225,6 @@ Future<Endpoint> buildEndpoint({
     outboundTransport: LoopbackOutbound(bus, addr),
     eventStore: eventStore,
     protocolStore: protocolStore,
-    senderKeyStore: senderKeyStore,
     fetchPreKeys: (String peer) async => directory[peer] ?? (throw StateError('no prekey bundle for $peer')),
     uploadPreKeys: (PreKeyBatchPayload _) async {},
     config: SecureMessengerConfig(
@@ -266,7 +240,6 @@ Future<Endpoint> buildEndpoint({
     inbound: inbound,
     eventStore: eventStore,
     quarantined: quarantined,
-    senderKeyStore: senderKeyStore,
     committedEventIds: committedEventIds,
   );
 }
@@ -354,80 +327,46 @@ void main() {
     });
 
     test(
-      'a group message B cannot decrypt is QUARANTINED with its groupId — never delivered, never retried to death (PRD-241 IT-0/IT-3)',
+      'a retired Sender-Key group frame is QUARANTINED with its groupId — never delivered, never retried to death (AM-1809)',
       () async {
         const String groupId = 'group-xyz';
 
-        // Alice builds her own Sender Key (the app's GroupSenderKeyService does this
-        // before a group send; the bare messenger has no hook), then group-encrypts
-        // (real Sender-Key crypto) and fans out to Bob. Bob has never processed
-        // Alice's SKDM → his decodeGroup cannot decrypt it. This is the exact prod
-        // loss shape: a group ciphertext with no usable key on the receiver.
-        await alice.buildGroupKey(groupId);
-        await alice.messenger.sendGroupMessage(
-          type: TestEventTypes.directMessage,
-          payload: <String, dynamic>{'text': 'secret group msg', 'message_id': 'g1'},
-          groupId: groupId,
-          selfId: 'alice',
-          recipients: <String>['bob'],
+        // Sender Keys are gone: nothing can produce such a frame any more, so the
+        // test plays an older client by feeding a framed blob (cleartext groupId in
+        // front of opaque ciphertext) straight into Bob's inbound transport, once
+        // with the `sk` encryption_type and once with only the 0xE2 frame byte.
+        final String inner = base64Encode(GroupMessageFrame(groupId: groupId, ciphertext: Uint8List.fromList(<int>[9, 8, 7, 6])).toBytes());
+        // directMessage is a b64encode type: the wire data is base64(utf8(inner)).
+        final String blob = base64Encode(utf8.encode(inner));
+        bob.inbound.feed(
+          RawInboundEvent(
+            id: 'sk-1',
+            name: TestEventTypes.directMessage.wireValue,
+            data: blob,
+            senderAddr: 'alice',
+            timestamp: 1,
+            encryptionType: 'sk',
+          ),
         );
-        await alice.messenger.flush();
+        bob.inbound.feed(
+          RawInboundEvent(id: 'sk-2', name: TestEventTypes.directMessage.wireValue, data: blob, senderAddr: 'alice', timestamp: 2),
+        );
 
-        // The IT-0/IT-3 chain (real signal_crypto → SignalEventCodec → CommPipe) must
-        // route it to quarantine carrying the cleartext groupId — not deliver garbage
-        // and not silently retry it forever (the pre-fix behaviour that lost it).
-        await _waitUntil(() => bob.quarantined.isNotEmpty);
+        await _waitUntil(() => bob.quarantined.length >= 2);
         // Give any (wrong) delivery or retry-then-deliver a chance to surface.
         await Future<void>.delayed(const Duration(milliseconds: 250));
 
         expect(bob.received, isEmpty, reason: 'an undecryptable group message must never be dispatched as if decoded');
-        expect(bob.quarantined, hasLength(1), reason: 'exactly one quarantine — not retried to death, not dropped');
-        expect(
-          bob.quarantined.single.groupId,
-          groupId,
-          reason: 'the cleartext groupId must reach the app so it can place a group placeholder + send a group_key_nack',
-        );
+        expect(bob.quarantined, hasLength(2), reason: 'exactly one quarantine per frame — not retried to death, not dropped');
+        for (final QuarantinedInboundEvent event in bob.quarantined) {
+          expect(
+            event.groupId,
+            groupId,
+            reason: 'the cleartext groupId must reach the app so it can place a group placeholder and record a content nack',
+          );
+        }
       },
     );
-
-    test('a re-distributed SKDM restores group decryption after a quarantine (PRD-241 §4.0 — key resync, real crypto)', () async {
-      const String groupId = 'group-resync';
-
-      // BREAK — Alice builds her key and sends a group message, but Bob has not
-      // processed her SKDM yet → the first message quarantines (no usable key).
-      final Uint8List aliceSkdm = await alice.buildGroupKey(groupId);
-      await alice.messenger.sendGroupMessage(
-        type: TestEventTypes.directMessage,
-        payload: <String, dynamic>{'text': 'before-resync', 'message_id': 'g1'},
-        groupId: groupId,
-        selfId: 'alice',
-        recipients: <String>['bob'],
-      );
-      await alice.messenger.flush();
-      await _waitUntil(() => bob.quarantined.isNotEmpty);
-      expect(bob.received, isEmpty, reason: 'no key yet → the first group message is a hole');
-
-      // RESYNC — Alice re-distributes her SKDM and Bob processes it (real crypto);
-      // this is exactly what the D1 nack loop drives on the receiver after a nack.
-      await bob.processGroupKey(groupId, 'alice', aliceSkdm);
-
-      // HEALED — Alice's NEXT group message now decrypts on Bob and is delivered.
-      await alice.messenger.sendGroupMessage(
-        type: TestEventTypes.directMessage,
-        payload: <String, dynamic>{'text': 'after-resync', 'message_id': 'g2'},
-        groupId: groupId,
-        selfId: 'alice',
-        recipients: <String>['bob'],
-      );
-      await alice.messenger.flush();
-      await _waitUntil(() => bob.received.isNotEmpty);
-
-      expect(bob.received, hasLength(1), reason: 'after the SKDM re-exchange, group decryption is restored');
-      expect(bob.received.single.payload['text'], 'after-resync');
-      // The re-exchanged key is at a new iteration, so the message lost BEFORE the
-      // resync stays behind-chain (recovered only by Layer-B, not by the key resync).
-      expect(bob.received.single.payload['message_id'], 'g2');
-    });
 
     test('a server redelivery of every frame is deduped to a single delivery', () async {
       bus.duplicateAll = true; // the bus feeds each frame to the recipient twice
@@ -447,129 +386,6 @@ void main() {
 
       expect(bob.received, hasLength(n), reason: 'a redelivered frame was delivered twice — dedup broken');
       expect(bob.received.map((Envelope e) => e.payload['text']).toSet(), equals(<String>{for (int i = 0; i < n; i++) 'd$i'}));
-    });
-
-    // PRD-261 IT-0/IT-1 — end-to-end with the REAL ratchet: a requeued group
-    // message re-decodes to a genuine libsignal DuplicateMessageException, and
-    // the eventId-keyed committed discriminator decides hole vs benign replay.
-    test('IT-1 (real crypto): a requeued NEVER-committed group message → DuplicateMessageException → promoted to a group hole', () async {
-      const String groupId = 'group-requeue-hole';
-      // Commit-ledger endpoints: a durable row is kept `processing` until
-      // confirmed, so a restart's requeueInFlight re-decodes it.
-      final Endpoint carol = await buildEndpoint(
-        addr: 'carol',
-        bus: bus,
-        directory: directory,
-        tmp: tmp,
-        awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
-      );
-      final Endpoint dave = await buildEndpoint(
-        addr: 'dave',
-        bus: bus,
-        directory: directory,
-        tmp: tmp,
-        awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
-      );
-      await carol.messenger.start();
-      await dave.messenger.start();
-      final StreamSubscription<Envelope> daveSub = dave.messenger.on(EventChannel.message).listen(dave.received.add);
-
-      // Dave holds Carol's Sender Key; her first group message decrypts and is
-      // delivered (the ratchet advances) — but Dave never confirms the durable
-      // commit (a crash in the dispatch→commit window, D4).
-      final Uint8List carolSkdm = await carol.buildGroupKey(groupId);
-      await dave.processGroupKey(groupId, 'carol', carolSkdm);
-      await carol.messenger.sendGroupMessage(
-        type: TestEventTypes.directMessage,
-        payload: <String, dynamic>{'text': 'g1', 'message_id': 'g1'},
-        groupId: groupId,
-        selfId: 'carol',
-        recipients: <String>['dave'],
-      );
-      await carol.messenger.flush();
-      await _waitUntil(() => dave.received.isNotEmpty);
-      expect(dave.received.single.payload['text'], 'g1', reason: 'the first delivery decodes fine and advances the ratchet');
-      expect(dave.quarantined, isEmpty, reason: 'a healthy first delivery is not a hole');
-
-      // Crash + restart: requeueInFlight re-queues the still-`processing` row
-      // and processQueue re-decodes the SAME ciphertext against the SAME
-      // (already-advanced) ratchet → a real DuplicateMessageException.
-      dave.messenger.stop();
-      await dave.messenger.start();
-
-      // The atomic committed marker is empty (Dave never committed the content) →
-      // wasContentCommitted is false → IT-1 promotes the duplicate to a visible
-      // group hole rather than the pre-fix silent drop.
-      await _waitUntil(() => dave.quarantined.isNotEmpty);
-      expect(dave.quarantined, hasLength(1), reason: 'a never-committed requeue-duplicate is a hole, surfaced as a placeholder');
-      expect(dave.quarantined.single.groupId, groupId, reason: 'the cleartext group id routes the placeholder + group_key_nack');
-
-      await daveSub.cancel();
-      carol.messenger.dispose();
-      dave.messenger.dispose();
-      carol.inbound.dispose();
-      dave.inbound.dispose();
-    });
-
-    test('IT-1 (real crypto, RIGHT WINDOW): a committed message re-decoded before the comm_pipe ledger write stays benign', () async {
-      const String groupId = 'group-requeue-committed';
-      final Endpoint erin = await buildEndpoint(
-        addr: 'erin',
-        bus: bus,
-        directory: directory,
-        tmp: tmp,
-        awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
-      );
-      final Endpoint frank = await buildEndpoint(
-        addr: 'frank',
-        bus: bus,
-        directory: directory,
-        tmp: tmp,
-        awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
-      );
-      await erin.messenger.start();
-      await frank.messenger.start();
-      final StreamSubscription<Envelope> frankSub = frank.messenger.on(EventChannel.message).listen(frank.received.add);
-
-      final Uint8List erinSkdm = await erin.buildGroupKey(groupId);
-      await frank.processGroupKey(groupId, 'erin', erinSkdm);
-      await erin.messenger.sendGroupMessage(
-        type: TestEventTypes.directMessage,
-        payload: <String, dynamic>{'text': 'h1', 'message_id': 'h1'},
-        groupId: groupId,
-        selfId: 'erin',
-        recipients: <String>['frank'],
-      );
-      await erin.messenger.flush();
-      await _waitUntil(() => frank.received.isNotEmpty);
-      final String committedEventId = frank.received.single.id;
-
-      // THE RIGHT WINDOW: content committed ATOMICALLY (the marker keyed by the
-      // wire eventId is set) but the comm_pipe dedup ledger was NOT yet written
-      // (recordProcessed never ran — the crash between content-commit and
-      // confirmCommitted). requeueInFlight still re-decodes → a real
-      // DuplicateMessageException, but the ATOMIC marker says committed, so IT-1
-      // must leave it benign (NO nack, NO deleteGroupSenderKey on the healthy
-      // chain). Note: the comm_pipe ledger is deliberately left UNWRITTEN, which
-      // is exactly the window the old wasRecordedProcessed check got wrong.
-      frank.committedEventIds.add(committedEventId);
-
-      frank.messenger.stop();
-      await frank.messenger.start();
-
-      // Give the re-decode a chance to (wrongly) quarantine the healthy chain.
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      expect(
-        frank.quarantined,
-        isEmpty,
-        reason: 'a committed replay must NOT nack — the discriminator keeps G1 from deleting a healthy chain (the G2 revert cause)',
-      );
-
-      await frankSub.cancel();
-      erin.messenger.dispose();
-      frank.messenger.dispose();
-      erin.inbound.dispose();
-      frank.inbound.dispose();
     });
   });
 }

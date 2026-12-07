@@ -12,26 +12,15 @@ class SignalEventCodec implements EventCodec {
 
   SignalEventCodec({required signal_crypto.SignalCodec codec}) : _codec = codec;
 
-  /// Payload key under which [SecureMessenger.sendGroupMessage] stashes the
-  /// already-framed group ciphertext, so the per-recipient encode loop is a
-  /// pure pass-through (the group cipher runs ONCE, not once per recipient).
-  static const String groupBlobPayloadKey = '__group_blob';
-
-  /// AM-1310 — the wire `encryption_type` value marking a Sender-Key (group)
-  /// message. Stamped on the send side by [SecureMessenger.sendGroupMessage];
-  /// the inbound route keys on it (see [decode]) so a declared group message is
-  /// never misrouted to the 1:1 decoder on a corrupted frame byte.
+  /// AM-1310 — the wire `encryption_type` value that marked a Sender-Key
+  /// (group) message. Sender Keys are retired (AM-1809): nothing stamps it on
+  /// send any more, but an inbound frame declared with it is still recognised so
+  /// it is quarantined as an undecryptable group frame, never misrouted to the
+  /// 1:1 decoder.
   static const String senderKeyEncryptionType = 'sk';
 
   @override
   Future<String> encode(Map<String, dynamic> payload, {required String recipientId, required EventType type}) {
-    // PRD-154 — a Sender-Key send is encoded ONCE by sendGroupMessage and
-    // stashed under [groupBlobPayloadKey]; the per-recipient encode is then a
-    // pure pass-through (same blob to every member), independent of event type.
-    final Object? blob = payload[groupBlobPayloadKey];
-    if (blob is String) {
-      return Future<String>.value(blob);
-    }
     return _codec.encode(payload, recipientId: recipientId, eventTypeWireValue: type.wireValue);
   }
 
@@ -43,29 +32,16 @@ class SignalEventCodec implements EventCodec {
     String? encryptionType,
   }) async {
     try {
-      // AM-1310 — route group vs pairwise on the AUTHORITATIVE `encryption_type`
-      // the sender stamped, falling back to the self-describing 0xE2 frame only
-      // when it is absent (old sender / control event / a pre-migration row):
-      //   • 'sk'             ⇒ GROUP, even if the frame byte is missing/corrupt —
-      //     so a declared Sender-Key message is decoded as one or fails VISIBLY
-      //     as a group hole (the IT-3 path below), never silently misrouted to
-      //     the 1:1 decoder (the `invalid tag (zero)` loss shape);
-      //   • any other value  ⇒ pairwise (falls through to the 1:1 decoder);
-      //   • null (unstamped) ⇒ the legacy 0xE2-frame probe.
-      // PRD-154 — the groupId still travels in the cleartext frame decodeGroup
-      // reads; `encryption_type` only decides the route. `await` inside the try
-      // so a group DecryptionFailure is classified too (PRD-235 IT-2a).
-      final bool routeAsGroup =
+      // AM-1310 / AM-1809 — a frame declared `encryption_type == 'sk'` (or, when
+      // the field is absent, one carrying the self-describing 0xE2 group frame)
+      // is a retired Sender-Key message. It can never be decrypted, so it takes
+      // the quarantine path (never the retry-forever one) carrying its cleartext
+      // groupId, which lets the host record a group content nack.
+      final bool isSenderKey =
           encryptionType == senderKeyEncryptionType || (encryptionType == null && _codec.isSenderKeyMessage(encodedPayload));
-      if (routeAsGroup) {
-        // PRD-241 §4.0 IT-3 — anything routed here IS a group message, so ANY
-        // failure decoding it is a group failure — a frame too truncated to read
-        // the groupId, OR a declared-`sk` blob whose frame is missing entirely.
-        // Force group classification → quarantine (never the retry-forever path a
-        // null groupId would fall into via classifyDecryptFailure), so no group
-        // message can be silently retried to death or misrouted to 1:1.
+      if (isSenderKey) {
         try {
-          return await _codec.decodeGroup(encodedPayload, senderId: senderId);
+          _codec.rejectSenderKeyMessage(encodedPayload, senderId: senderId);
         } on signal_crypto.DecryptionFailure catch (failure) {
           throw CodecDecryptFailure(retryClass: groupFailureRetryClass(failure.kind), reason: failure.reason, groupId: failure.groupId);
         }
@@ -82,7 +58,7 @@ class SignalEventCodec implements EventCodec {
   }
 
   /// PRD-241 §4.0 IT-0 — retry classification that is group-aware. A GROUP
-  /// (Sender-Key) decode failure never self-heals by retrying the SAME bytes: the
+  /// decode failure never self-heals by retrying the SAME bytes: the
   /// sender key is missing or the chain has desynced, so every retry re-runs
   /// against the identical local key state and fails identically (the fleet toggle
   /// proved this — sender-keys-off delivered). Route such a failure straight to

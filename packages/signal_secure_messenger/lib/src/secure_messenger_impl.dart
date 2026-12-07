@@ -12,7 +12,6 @@ import 'adapters/crypto_prekey_adapter.dart';
 import 'adapters/crypto_registration_adapter.dart';
 import 'adapters/crypto_session_adapter.dart';
 import 'adapters/file_encryption_service_impl.dart';
-import 'adapters/signal_event_codec.dart';
 import 'secure_messenger.dart';
 import 'types/file_encryption_result.dart';
 import 'types/secure_channel_event.dart';
@@ -135,31 +134,6 @@ class SecureMessengerImpl
 
   @override
   bool cancelRecipient(String eventId, String recipientAddr) => _commPipe.cancelRecipient(eventId, recipientAddr);
-
-  @override
-  Future<Map<String, SendTicket>> sendGroupMessage({
-    required EventType type,
-    required Map<String, dynamic> payload,
-    required String groupId,
-    required String selfId,
-    required List<String> recipients,
-    Map<String, dynamic> metadata = const <String, dynamic>{},
-    SendOptions options = SendOptions.defaults,
-  }) async {
-    // Encrypt ONCE (group cipher + groupId frame); the blob is then fanned out
-    // unchanged to every recipient — the codec's per-recipient encode is a
-    // pass-through of this pre-encoded blob.
-    final String blob = await _payload.encodeGroupMessage(payload, groupId: groupId, selfId: selfId);
-    return _commPipe.send(
-      type: type,
-      payload: <String, dynamic>{SignalEventCodec.groupBlobPayloadKey: blob},
-      recipients: recipients,
-      // PRD-154 — tag the wire event as Sender-Key encrypted. Receivers route by
-      // the blob frame, but the marker is carried for the server / observability.
-      metadata: <String, dynamic>{...metadata, 'encryptionType': 'sk'},
-      options: options,
-    );
-  }
 
   @override
   Stream<Envelope> on(EventChannel channel, {Set<EventType>? types}) => _commPipe.on(channel, types: types);

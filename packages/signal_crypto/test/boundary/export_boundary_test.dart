@@ -1,5 +1,5 @@
 import 'package:signal_crypto/signal_crypto.dart'
-    hide SignalProtocolStore, SignalIdentityKeyStore, SignalPreKeyStore, SignalSenderKeyStore, SignalSessionStore, SignalSignedPreKeyStore;
+    hide SignalProtocolStore, SignalIdentityKeyStore, SignalPreKeyStore, SignalSessionStore, SignalSignedPreKeyStore;
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
 import 'package:signal_crypto/signal_crypto_stores.dart';
 import 'package:signal_crypto/signal_crypto_codec.dart';
@@ -32,11 +32,10 @@ void main() {
       expect(EncryptedFileResult, isA<Type>());
     });
 
-    test('signal_crypto_stores.dart barrel resolves all 6 store interfaces', () {
+    test('signal_crypto_stores.dart barrel resolves all 5 store interfaces', () {
       expect(SignalProtocolStore, isA<Type>());
       expect(SignalIdentityKeyStore, isA<Type>());
       expect(SignalPreKeyStore, isA<Type>());
-      expect(SignalSenderKeyStore, isA<Type>());
       expect(SignalSessionStore, isA<Type>());
       expect(SignalSignedPreKeyStore, isA<Type>());
     });

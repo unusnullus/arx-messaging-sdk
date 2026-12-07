@@ -13,22 +13,22 @@ class DecryptionFailure implements Exception {
   /// durability layer can branch on the kind instead of parsing [reason].
   final DecryptFailureKind kind;
 
-  /// PRD-241 §4.0 IT-0 — the cleartext group id when this is a GROUP (Sender-Key)
-  /// decode failure, else null. `decodeGroup` reads the group id from the cleartext
+  /// PRD-241 §4.0 IT-0 — the cleartext group id when this is a retired GROUP
+  /// (Sender-Key) frame, else null. `rejectSenderKeyMessage` reads the group id from the cleartext
   /// frame before decryption, so a failure can carry it; the inbound/app layer then
   /// places a group-scoped placeholder and sends a `group_key_nack` to that sender.
   final String? groupId;
 
   const DecryptionFailure({required this.peerId, required this.reason, this.kind = DecryptFailureKind.other, this.groupId});
 
-  /// Returns a copy tagged with [groupId]. Used by `decodeGroup` to annotate a
+  /// Returns a copy tagged with [groupId]. Used to annotate a
   /// failure raised by the crypto layer (which does not know the group) with the
   /// group id it parsed from the frame.
   DecryptionFailure withGroupId(String groupId) => DecryptionFailure(peerId: peerId, reason: reason, kind: kind, groupId: groupId);
 
   // NB: [groupId] is intentionally NOT in toString — the export boundary pins this
   // shape as a stable contract, and the group id is consumed programmatically (and
-  // logged separately by decodeGroup), not parsed out of this string.
+  // logged separately by the codec), not parsed out of this string.
   @override
   String toString() => 'DecryptionFailure(peer: $peerId, reason: $reason, kind: ${kind.name})';
 }

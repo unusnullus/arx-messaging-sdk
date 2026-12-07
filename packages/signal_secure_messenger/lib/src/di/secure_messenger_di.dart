@@ -123,11 +123,6 @@ abstract final class SecureMessengerDI {
 
     // ── Protocol store ──────────────────────────────────────────
     final SignalProtocolStore resolvedProtocolStore;
-    // PRD-154 — group Sender Key store, sharing the same CypherKey database as
-    // the pairwise stores. Only available on the db-path branch (a custom
-    // [protocolStore] has no dao); when absent the codec is built without group
-    // services and its group methods throw a clear StateError.
-    SignalSenderKeyStore? senderKeyStore;
     Future<void> Function()? wipeProtocolStore;
     if (protocolStore != null) {
       resolvedProtocolStore = protocolStore;
@@ -145,7 +140,6 @@ abstract final class SecureMessengerDI {
         signedPreKeyOnLog: keyManagerLog,
         sessionOnLog: sessionLog,
       );
-      senderKeyStore = SqliteSenderKeyStore(dao: keyDb.dao, onLog: keyManagerLog);
       wipeProtocolStore = keyDb.dao.deleteAll;
     }
 
@@ -174,18 +168,6 @@ abstract final class SecureMessengerDI {
 
     final ApiPreKeyProvider preKeyProvider = ApiPreKeyProvider(fetchRemotePreKeys: fetchPreKeys);
 
-    // PRD-154 — wire the group Sender Key services into the codec when a
-    // sender-key store is available (db-path branch). Pairwise paths above are
-    // unaffected.
-    GroupEncryptionService? groupEncryptionService;
-    GroupDecryptionService? groupDecryptionService;
-    SkdmService? skdmService;
-    if (senderKeyStore != null) {
-      groupEncryptionService = GroupEncryptionService(senderKeyStore: senderKeyStore, onLog: encryptionLog);
-      groupDecryptionService = GroupDecryptionService(senderKeyStore: senderKeyStore, onLog: decryptionLog);
-      skdmService = SkdmService(senderKeyStore: senderKeyStore, onLog: keyManagerLog);
-    }
-
     final SignalCodec signalCodec = SignalCodec(
       encryptionService: SignalEncryptionService(protocolStore: resolvedProtocolStore, onLog: encryptionLog),
       decryptionService: SignalDecryptionService(protocolStore: resolvedProtocolStore, eventSink: eventStream, onLog: decryptionLog),
@@ -194,9 +176,6 @@ abstract final class SecureMessengerDI {
       encryptionPolicy: effectivePolicy,
       eventSink: eventStream,
       sessionService: SignalSessionService(protocolStore: resolvedProtocolStore, onLog: sessionLog),
-      groupEncryptionService: groupEncryptionService,
-      groupDecryptionService: groupDecryptionService,
-      skdmService: skdmService,
       bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog, initiatePqxdh: config.postQuantumEnabled),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,

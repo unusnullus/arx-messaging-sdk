@@ -6,6 +6,9 @@ enum CypherKeyType {
   session('SESSION'),
   preKey('PRE_KEY'),
   signedPreKey('SIGNED_PRE_KEY'),
+  /// Retired (AM-1809): Sender Keys were removed. Existing rows stay in the
+  /// table (no migration); nothing reads or writes them any more. The value is
+  /// kept so those rows still parse.
   senderKey('SENDER_KEY'),
 
   /// AM-1809 — one-time Kyber prekey (libsignal `KyberPreKeyRecord`), id = the

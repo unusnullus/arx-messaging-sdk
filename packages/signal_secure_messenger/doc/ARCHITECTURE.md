@@ -893,7 +893,7 @@ Uses `package:sqlite3` (synchronous FFI binding).
 
 Managed by `SignalKeyDatabase` from the `signal_crypto` package. Stores all
 Signal Protocol key material — identity keys, sessions, pre-keys, signed
-pre-keys, and group Sender Keys — in a single table with a type discriminator.
+pre-keys (and retired, unread group Sender Key rows) — in a single table with a type discriminator.
 
 **Schema:** Single `CREATE TABLE IF NOT EXISTS` — no versioned migrations.
 
@@ -928,7 +928,7 @@ The `type` column determines what the `id` and `key` columns represent. Every
 | `SESSION` | `address.getName()` (the peer's registration ID) | Serialized `SessionRecord` | `SqliteSessionStore` |
 | `PRE_KEY` | `preKeyId.toString()` | Serialized `PreKeyRecord` | `SqlitePreKeyStore` |
 | `SIGNED_PRE_KEY` | `signedPreKeyId.toString()` | Serialized `SignedPreKeyRecord` | `SqliteSignedPreKeyStore` |
-| `SENDER_KEY` | `senderKeyName.serialize()` — literally `'<groupId>::<senderRegistrationId>::<deviceId>'` (double-colon separated) | Serialized `SenderKeyRecord` | `SqliteSenderKeyStore` |
+| `SENDER_KEY` | Retired (AM-1809): legacy rows are left in place, never read or written | Serialized `SenderKeyRecord` | none |
 
 #### Address-to-ID Mapping
 
@@ -969,10 +969,6 @@ graph TB
         SPKS["SqliteSignedPreKeyStore<br/>(SIGNED_PRE_KEY rows)"]
     end
 
-    subgraph group ["Group Sender Keys (separate — NOT part of SignalProtocolStore)"]
-        SKS["SqliteSenderKeyStore<br/>(SENDER_KEY rows)"]
-    end
-
     subgraph dao ["Data Access"]
         DAO["CypherKeyDao"]
     end
@@ -990,12 +986,11 @@ graph TB
     SS --> DAO
     PKS --> DAO
     SPKS --> DAO
-    SKS --> DAO
 
     DAO --> CK
 ```
 
-All five store implementations delegate to a shared `CypherKeyDao` instance.
+All four store implementations delegate to a shared `CypherKeyDao` instance.
 The DAO provides generic CRUD on the `CypherKey` table — `INSERT OR REPLACE`,
 select by `(id, type)`, select by `type`, delete by `(id, type)`, a
 `COUNT(*)` of unconsumed one-time pre-keys, and
@@ -1003,11 +998,10 @@ select by `(id, type)`, select by `type`, delete by `(id, type)`, a
 `id` is `TEXT`, so an uncast `MAX` would order pre-key IDs lexicographically
 (`'9' > '10'`) and hand back the wrong next ID.
 
-`SqliteSenderKeyStore` shares the table and the DAO but is **not** reachable
-through `SignalProtocolStore` — it is passed to the factory as its own
-`senderKeyStore` argument (see §16.4). It is optional: omit it and the factory
-builds no `GroupEncryptionService` / `GroupDecryptionService` / `SkdmService`,
-so the group Sender-Key path (PRD-154) is simply unavailable.
+Group Sender Keys were removed (AM-1809): groups are sent pairwise, one 1:1 copy per
+device. Legacy `SENDER_KEY` rows stay in the table untouched. An inbound
+Sender-Key frame from an older client is quarantined as an undecryptable group
+message (`QuarantinedInboundEvent.groupId` set).
 
 #### Store Interface Hierarchy
 
@@ -1018,7 +1012,6 @@ so the group Sender-Key path (PRD-154) is simply unavailable.
 | `SignalPreKeyStore` | `PreKeyStore` (libsignal) | `loadPreKey`, `storePreKey`, `containsPreKey`, `removePreKey` |
 | `SignalSignedPreKeyStore` | `SignedPreKeyStore` (libsignal) | `loadSignedPreKey`, `loadSignedPreKeys`, `storeSignedPreKey`, `containsSignedPreKey`, `removeSignedPreKey` |
 | `SignalProtocolStore` | All four above | `setLocalIdentityKeyPair` (additional) |
-| `SignalSenderKeyStore` | `SenderKeyStore` (libsignal) — **standalone**, outside `SignalProtocolStore` | `storeSenderKey`, `loadSenderKey`, `containsSenderKey`, `deleteSenderKey` |
 
 #### Opening
 
@@ -1037,9 +1030,6 @@ final SqliteProtocolStore protocolStore = SqliteProtocolStore(
   dao: db.dao,
   localRegistrationId: localRegistrationId,
 );
-
-// Optional — required only for the group Sender-Key path (PRD-154).
-final SqliteSenderKeyStore senderKeyStore = SqliteSenderKeyStore(dao: db.dao);
 ```
 
 Uses `package:sqlite_async` (async wrapper over `sqlite3`).
@@ -1064,7 +1054,6 @@ sequenceDiagram
     participant ESQL as EventStoreSqlite
     participant SKDB as SignalKeyDatabase
     participant SPS as SqliteProtocolStore
-    participant SKS as SqliteSenderKeyStore
     participant SMF as SecureMessengerFactory
 
     App->>ESQL: EventStoreSqlite.open(dbPath, clock)
@@ -1074,10 +1063,8 @@ sequenceDiagram
     SKDB-->>App: signalDb
     App->>SPS: SqliteProtocolStore(dao: signalDb.dao, localRegistrationId: int)
     SPS-->>App: protocolStore
-    App->>SKS: SqliteSenderKeyStore(dao: signalDb.dao)
-    SKS-->>App: senderKeyStore
 
-    App->>SMF: create(eventStore: …, protocolStore: …, senderKeyStore: … optional, …)
+    App->>SMF: create(eventStore: …, protocolStore: …, …)
     SMF-->>App: SecureMessenger
 ```
 
@@ -1090,14 +1077,13 @@ The factory wires these stores internally:
 | `protocolStore` | `SignalDecryptionService` | Decrypt with recipient's identity + session |
 | `protocolStore` | `SignalSessionService` | Session health checks |
 | `protocolStore` | `SignalCryptoKeyManager` | Key generation, commit, pre-key management |
-| `senderKeyStore` | `GroupEncryptionService`, `GroupDecryptionService`, `SkdmService` | Group Sender Keys (PRD-154). Optional — when null, those three services are not built |
 
 ### 16.5 Database File Summary
 
 | Database | Package | SQLite Library | Tables | Schema Versioning | Typical Path |
 |----------|---------|---------------|--------|-------------------|-------------|
 | CommPipe Event DB | `comm_pipe` | `package:sqlite3` (sync FFI) | `cp_outbound_events`, `cp_inbound_events`, `cp_processed_events` | `PRAGMA user_version` (v1–v4) | `comm_pipe_events.db` |
-| Signal Key DB | `signal_crypto` | `package:sqlite_async` (async) | `CypherKey` (identity / session / pre-key / signed pre-key / sender key rows) | `CREATE IF NOT EXISTS` (single step) | `signal_keys.db` |
+| Signal Key DB | `signal_crypto` | `package:sqlite_async` (async) | `CypherKey` (identity / session / pre-key / signed pre-key rows; legacy sender key rows are left untouched) | `CREATE IF NOT EXISTS` (single step) | `signal_keys.db` |
 
 Both filenames gain an account suffix once multi-account is in play
 (`comm_pipe_events_<id>.db`, `signal_keys_<id>.db`) — see `AccountPaths`.

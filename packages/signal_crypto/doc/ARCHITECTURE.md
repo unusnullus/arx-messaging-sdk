@@ -115,7 +115,7 @@ SQL statements and parameters are removed to avoid exposing peer addresses.
 
 Acceptance replaces the pinned key and deletes that device's session and
 decision in one SQLite write transaction. Rollback preserves all three. Other
-devices, local keys, prekeys, and group sender keys are unchanged. Account/key
+devices, local keys and prekeys are unchanged; retired `SENDER_KEY` rows are left in place. Account/key
 wipes remove decisions through the existing `CypherKeyDao.deleteAll` boundary.
 
 **Local operation coordination (AM-3210):** encrypt/decrypt, session build,
@@ -189,8 +189,8 @@ verified identity or enforce pending/rejected decisions across every path.
 An untrusted-identity exception retains that classification even when a session
 exists, so it cannot be promoted into a ratchet-repair failure. Foreground
 rotation remains the default until durable blocking, user approval and retry
-are integrated. Cross-context read snapshots, writer coordination, group
-sender-key identity binding and account lifecycle races remain separate work.
+are integrated. Cross-context read snapshots, writer coordination and account
+lifecycle races remain separate work.
 The Swift change requires a native store release.
 
 ### Peer lifecycle resets preserve trust (AM-3218)

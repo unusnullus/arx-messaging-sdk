@@ -20,7 +20,6 @@ export 'src/codec/event_decode_rejected.dart';
 // Store interfaces
 export 'src/store/signal_identity_key_store.dart';
 export 'src/store/signal_pre_key_store.dart';
-export 'src/store/signal_sender_key_store.dart';
 export 'src/store/signal_session_store.dart';
 export 'src/store/signal_signed_pre_key_store.dart';
 export 'src/store/signal_protocol_store.dart';
@@ -35,11 +34,8 @@ export 'src/protocol/decrypt_failure_classifier.dart';
 export 'src/protocol/decryption_result.dart';
 export 'src/protocol/decryption_service.dart';
 export 'src/protocol/encryption_service.dart';
-export 'src/protocol/group_decryption_service.dart';
 export 'src/protocol/rust_signal_engine.dart';
-export 'src/protocol/group_encryption_service.dart';
 export 'src/protocol/session_service.dart';
-export 'src/protocol/skdm_service.dart';
 
 // Key management
 export 'src/keys/ec_public_key_decoder.dart';
@@ -71,7 +67,6 @@ export 'package:signal_crypto/src/persistence/legacy_signal_import_exception.dar
 // SQLite store implementations
 export 'src/store_impl/sqlite_identity_key_store.dart';
 export 'src/store_impl/sqlite_pre_key_store.dart';
-export 'src/store_impl/sqlite_sender_key_store.dart';
 export 'src/store_impl/sqlite_signed_pre_key_store.dart';
 export 'src/store_impl/sqlite_session_store.dart';
 export 'src/store_impl/sqlite_protocol_store.dart';
