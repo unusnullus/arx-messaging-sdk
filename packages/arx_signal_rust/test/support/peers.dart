@@ -1,22 +1,15 @@
-// AM-1809 Phase 0 spike 5 — one device interface over both engines, so every
-// interop scenario runs for every pairing:
+// AM-1809 Phase 0 spike 5 — one device interface for the interop scenarios.
 //
-// - [DartPeer]: libsignal_protocol_dart 0.7.4, today's production client.
-// - [RustPeer]: arx_signal_rust (libsignal v0.74.1). Native through FRB on the
-//   Dart VM, WASM through the wasm-bindgen layer in a browser — the same test
-//   file covers both, depending on the platform it runs on.
-//
-// Sender Keys stay on libsignal_protocol_dart in Phase 1 for every engine
-// (Groups decision in the plan), so each peer also carries a Dart
-// sender-key store; only the SKDM's 1:1 transport differs by engine.
+// [RustPeer]: arx_signal_rust (libsignal v0.74.1). Native through FRB on the
+// Dart VM, WASM through the wasm-bindgen layer in a browser — the same test
+// file covers both, depending on the platform it runs on. (The Dart 0.7.4
+// peer these scenarios once also ran against is gone with the old library;
+// its output lives on as frozen vectors, see test/fixtures/.)
 
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:arx_signal_rust/arx_signal_rust.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' as dart;
-
-enum Engine { dart, rust }
 
 /// A 1:1 message on the wire.
 class Envelope {
@@ -38,12 +31,7 @@ abstract class Peer {
   Peer(this.address);
 
   final SignalAddress address;
-  Engine get engine;
-
-  /// Sender keys: Dart 0.7.4 on every engine through Phase 1.
-  final senderKeys = dart.InMemorySenderKeyStore();
-
-  String get label => '${engine.name}:${address.name}.${address.deviceId}';
+  String get label => 'rust:${address.name}.${address.deviceId}';
 
   /// A fresh bundle, as the backend would serve it (one one-time prekey used
   /// per fetch).
@@ -61,89 +49,6 @@ abstract class Peer {
   Future<String> receiveText(SignalAddress from, Envelope m) async => utf8.decode(await receive(from, m));
 
   Future<Envelope> sendText(SignalAddress to, String text) => send(to, utf8.encode(text));
-}
-
-// ------------------------------------------------------------ Dart 0.7.4
-
-class DartPeer extends Peer {
-  DartPeer(String name, {int deviceId = 1})
-    : identity = dart.generateIdentityKeyPair(),
-      registrationId = dart.generateRegistrationId(false),
-      super(SignalAddress(name: name, deviceId: deviceId)) {
-    store = dart.InMemorySignalProtocolStore(identity, registrationId);
-  }
-
-  final dart.IdentityKeyPair identity;
-  final int registrationId;
-  late final dart.InMemorySignalProtocolStore store;
-  int _nextPreKeyId = 1;
-  dart.SignedPreKeyRecord? _signed;
-
-  @override
-  Engine get engine => Engine.dart;
-
-  static dart.SignalProtocolAddress _a(SignalAddress a) => dart.SignalProtocolAddress(a.name, a.deviceId);
-
-  @override
-  Future<PreKeyBundleInput> nextBundle() async {
-    final preKey = dart.generatePreKeys(_nextPreKeyId++, 1).single;
-    await store.storePreKey(preKey.id, preKey);
-    if (_signed == null) {
-      _signed = dart.generateSignedPreKey(identity, 1);
-      await store.storeSignedPreKey(1, _signed!);
-    }
-    return PreKeyBundleInput(
-      registrationId: registrationId,
-      deviceId: address.deviceId,
-      preKeyId: preKey.id,
-      preKeyPublic: preKey.getKeyPair().publicKey.serialize(),
-      signedPreKeyId: _signed!.id,
-      signedPreKeyPublic: _signed!.getKeyPair().publicKey.serialize(),
-      signedPreKeySignature: _signed!.signature,
-      identityKey: identity.getPublicKey().serialize(),
-    );
-  }
-
-  @override
-  Future<void> startSession(SignalAddress remote, PreKeyBundleInput b) =>
-      // Dart 0.7.4 sees only the classical part of a Rust bundle.
-      dart.SessionBuilder.fromSignalStore(store, _a(remote)).processPreKeyBundle(
-        dart.PreKeyBundle(
-          b.registrationId,
-          b.deviceId,
-          b.preKeyId,
-          b.preKeyPublic == null ? null : dart.Curve.decodePoint(b.preKeyPublic!, 0),
-          b.signedPreKeyId,
-          dart.Curve.decodePoint(b.signedPreKeyPublic, 0),
-          // A copy: Dart 0.7.4 verify clears bit 7 of byte 63 in place.
-          Uint8List.fromList(b.signedPreKeySignature),
-          dart.IdentityKey.fromBytes(b.identityKey, 0),
-        ),
-      );
-
-  dart.SessionCipher _cipher(SignalAddress peer) => dart.SessionCipher.fromStore(store, _a(peer));
-
-  @override
-  Future<Envelope> send(SignalAddress to, List<int> plaintext) async {
-    final m = await _cipher(to).encrypt(Uint8List.fromList(plaintext));
-    return Envelope(
-      m.getType() == dart.CiphertextMessage.prekeyType ? SignalMessageKind.preKey : SignalMessageKind.whisper,
-      m.serialize(),
-      3,
-    );
-  }
-
-  @override
-  Future<Uint8List> receive(SignalAddress from, Envelope m) {
-    final cipher = _cipher(from);
-    return switch (m.kind) {
-      SignalMessageKind.preKey => cipher.decrypt(dart.PreKeySignalMessage(m.ciphertext)),
-      SignalMessageKind.whisper => cipher.decryptFromSignal(dart.SignalMessage.fromSerialized(m.ciphertext)),
-    };
-  }
-
-  @override
-  Future<int> sessionVersion(SignalAddress peer) async => (await store.loadSession(_a(peer))).sessionState.getSessionVersion();
 }
 
 // ------------------------------------------------------------ Rust v0.74.1
@@ -172,9 +77,6 @@ class RustPeer extends Peer {
   /// Whether bundles carry a Kyber key (false = a Rust device whose bundle the
   /// backend served without one, e.g. before Phase 1 backend ships).
   bool kyber = true;
-
-  @override
-  Engine get engine => Engine.rust;
 
   static Future<RustPeer> create(String name, {int deviceId = 1}) async {
     final identity = generateIdentityKeyPair();
@@ -327,11 +229,6 @@ class RustPeer extends Peer {
   }
 }
 
-Future<Peer> makePeer(Engine engine, String name, {int deviceId = 1}) => switch (engine) {
-  Engine.dart => Future.value(DartPeer(name, deviceId: deviceId)),
-  Engine.rust => RustPeer.create(name, deviceId: deviceId),
-};
-
-/// Version both ends must agree on: 4 only when both are Rust and the
-/// responder's bundle carried a Kyber key.
-int expectedVersion(Peer initiator, Peer responder) => initiator is RustPeer && responder is RustPeer && responder.kyber ? 4 : 3;
+/// Version both ends must agree on: 4 when the responder's bundle carried a
+/// Kyber key, else 3.
+int expectedVersion(RustPeer initiator, RustPeer responder) => responder.kyber ? 4 : 3;

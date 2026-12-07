@@ -1,22 +1,16 @@
-// AM-1809 Phase 0 spike 4 — XEdDSA identity signatures, both directions.
+// AM-1809 Phase 0 spike 4 — XEdDSA identity signatures.
 //
 // Group ledger, group roles and Nexo confirmations store identity-key
-// signatures long term; switching those signers to the bridge must not
-// invalidate anything already stored, and Rust signatures must verify on Dart
-// 0.7.4 clients during the mixed-fleet period.
+// signatures long term; the bridge must verify everything the Dart 0.7.4
+// client already stored (frozen vectors, test/fixtures/xeddsa_vectors.json)
+// and what Rust signs must verify again and match the key's own public part.
 
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arx_signal_rust/arx_signal_rust.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' as dart;
 import 'package:test/test.dart';
-
-/// Dart's verifySig clears signature[63]'s top bit (and the key's) in place,
-/// so always hand it copies.
-bool dartVerify(Uint8List publicKey, Uint8List message, Uint8List signature) =>
-    dart.Curve.verifySignature(dart.Curve.decodePoint(Uint8List.fromList(publicKey), 0), message, Uint8List.fromList(signature));
 
 void main() {
   setUpAll(initArxSignalRust);
@@ -41,33 +35,21 @@ void main() {
     }
   });
 
-  test('Rust signatures with a Dart identity verify in Dart', () async {
-    // 16 keys: about half have the Edwards sign bit set, which is the case a
-    // mismatch would break.
+  test('Rust signatures verify, through the key pair and through the raw private key', () async {
+    // 16 keys: about half have the Edwards sign bit set, the case a mismatch
+    // between signer and verifier would break.
     for (var k = 0; k < 16; k++) {
-      final identity = dart.generateIdentityKeyPair();
-      final public = identity.getPublicKey().serialize();
+      final id = generateIdentityKeyPair();
+      // IdentityKeyPairStructure: 0x0a 0x21 <33-byte public> 0x12 0x20 <32-byte private>.
+      final privateKey = id.keyPair.sublist(id.keyPair.length - 32);
+      expect(publicKeyOf(privateKey: privateKey), id.publicKey);
       for (final m in messages) {
-        final viaPair = identitySign(identityKeyPair: identity.serialize(), message: m);
-        expect(dartVerify(public, m, viaPair), isTrue);
+        final viaPair = identitySign(identityKeyPair: id.keyPair, message: m);
+        expect(identityVerify(publicKey: id.publicKey, message: m, signature: viaPair), isTrue);
+        expect(viaPair, hasLength(64));
 
-        final viaRaw = privateKeySign(privateKey: identity.getPrivateKey().serialize(), message: m);
-        expect(dartVerify(public, m, viaRaw), isTrue);
-      }
-    }
-  });
-
-  test('Rust identity keys sign for Dart and Dart signs for Rust', () async {
-    for (var k = 0; k < 16; k++) {
-      final rust = generateIdentityKeyPair();
-      final dartPair = dart.IdentityKeyPair.fromSerialized(rust.keyPair);
-      expect(dartPair.getPublicKey().serialize(), rust.publicKey);
-      for (final m in messages) {
-        final rustSig = identitySign(identityKeyPair: rust.keyPair, message: m);
-        expect(dartVerify(rust.publicKey, m, rustSig), isTrue);
-
-        final dartSig = dart.Curve.calculateSignature(dartPair.getPrivateKey(), m);
-        expect(identityVerify(publicKey: rust.publicKey, message: m, signature: dartSig), isTrue);
+        final viaRaw = privateKeySign(privateKey: privateKey, message: m);
+        expect(identityVerify(publicKey: id.publicKey, message: m, signature: viaRaw), isTrue);
       }
     }
   });
@@ -80,6 +62,5 @@ void main() {
     expect(identityVerify(publicKey: rust.publicKey, message: other, signature: sig), isFalse);
     final bad = Uint8List.fromList(sig)..[10] ^= 1;
     expect(identityVerify(publicKey: rust.publicKey, message: m, signature: bad), isFalse);
-    expect(dartVerify(rust.publicKey, other, sig), isFalse);
   });
 }

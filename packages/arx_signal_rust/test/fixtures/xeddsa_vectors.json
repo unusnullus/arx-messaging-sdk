@@ -1,5 +1,5 @@
 {
-  "source": "libsignal_protocol_dart 0.7.4 Curve.calculateSignature",
+  "source": "the Dart libsignal client 0.7.4 Curve.calculateSignature",
   "vectors": [
     {
       "shape": "identity",

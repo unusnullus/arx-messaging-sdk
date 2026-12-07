@@ -47,7 +47,7 @@ class RustDevice {
   }
 
   /// In-place migration: a device whose CypherKey rows were written by
-  /// libsignal_protocol_dart 0.7.4, loaded as they are. [sessions] and
+  /// the Dart libsignal client 0.7.4, loaded as they are. [sessions] and
   /// [identities] are keyed by address; no Kyber keys exist yet.
   static RustDevice fromRecords({
     required SignalAddress address,

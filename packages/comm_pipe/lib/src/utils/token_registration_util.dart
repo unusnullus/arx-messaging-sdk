@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:arx_signal_rust/arx_signal_rust.dart' as rust;
 import 'package:crypto/crypto.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
 import 'package:uuid/uuid.dart';
 import 'package:web3dart/web3dart.dart';
 
@@ -245,17 +245,22 @@ class WalletRegistrationUtil {
     String? deviceName,
     TokenRegistrationLog? logger,
   }) {
-    final IdentityKeyPair identityKeyPair = generateIdentityKeyPair();
-    final SignedPreKeyRecord signedPreKeyRecord = generateSignedPreKey(identityKeyPair, signedPreKeyId);
-    final List<PreKeyRecord> preKeys = generatePreKeys(0, initialPrekeysAmount);
+    // AM-1809: the keys come from Rust libsignal; the library must be loaded
+    // (`register` does it; a direct caller runs `initArxSignalRust()` first).
+    if (!rust.isArxSignalRustLoaded) {
+      throw StateError('arx_signal_rust is not loaded: await initArxSignalRust() before buildRegisterRequest');
+    }
+    final rust.GeneratedIdentity identityKeyPair = rust.generateIdentityKeyPair();
+    final rust.GeneratedKey signedPreKeyRecord = rust.generateSignedPreKey(identityKeyPair: identityKeyPair.keyPair, id: signedPreKeyId);
+    final List<rust.GeneratedKey> preKeys = rust.generatePreKeys(startId: 0, count: initialPrekeysAmount);
 
     logger?.call('generated signal keys', <String, dynamic>{'signedPreKeyId': signedPreKeyRecord.id, 'prekeysCount': preKeys.length});
 
     // PRD-201: backend rejects register/restore without installation_token (422).
     // Hash a fresh device id the same way the main app does before sending.
     final String token = installationToken ?? newInstallationToken();
-    final Uint8List identityKey = identityKeyPair.getPublicKey().serialize();
-    final Uint8List signedPrekey = signedPreKeyRecord.getKeyPair().publicKey.serialize();
+    final Uint8List identityKey = identityKeyPair.publicKey;
+    final Uint8List signedPrekey = signedPreKeyRecord.publicKey;
     final String? signature = challenge == null
         ? null
         : challenge.bindsDevice
@@ -284,7 +289,7 @@ class WalletRegistrationUtil {
       if (deviceName != null) 'device_name': deviceName,
       'firebase_registration_token': firebaseToken,
       'prekeys': preKeys
-          .map((PreKeyRecord preKey) => <String, dynamic>{'id': preKey.id, 'key': base64Encode(preKey.getKeyPair().publicKey.serialize())})
+          .map((rust.GeneratedKey preKey) => <String, dynamic>{'id': preKey.id, 'key': base64Encode(preKey.publicKey)})
           .toList(),
     };
   }
@@ -357,6 +362,7 @@ class WalletRegistrationUtil {
           )
         : null;
 
+    if (!rust.isArxSignalRustLoaded) await rust.initArxSignalRust();
     final Map<String, dynamic> requestBody = buildRegisterRequest(
       wallet: wallet,
       firebaseToken: firebaseToken,

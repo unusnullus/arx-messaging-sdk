@@ -1,5 +1,5 @@
 {
-  "source": "libsignal_protocol_dart 0.7.4",
+  "source": "the Dart libsignal client 0.7.4",
   "note": "records = CypherKey.key blobs; in_flight not yet decrypted by the recipient",
   "devices": {
     "alice": {
