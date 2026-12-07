@@ -9,7 +9,10 @@ import 'signal_exceptions.dart';
 
 ECKeyPair _keyPairOf(Uint8List publicKey, Uint8List privateKey) {
   try {
-    return ECKeyPair(Curve.decodePoint(publicKey, 0), Curve.decodePrivatePoint(privateKey));
+    return ECKeyPair(
+      Curve.decodePoint(publicKey, 0),
+      Curve.decodePrivatePoint(privateKey),
+    );
   } on InvalidKeyException catch (e) {
     throw AssertionError(e);
   }
@@ -20,14 +23,30 @@ ECKeyPair _keyPairOf(Uint8List publicKey, Uint8List privateKey) {
 ///
 /// A record built from stored bytes serializes back to exactly those bytes.
 class PreKeyRecord {
-  PreKeyRecord(int id, ECKeyPair keyPair) : this._(id, keyPair.publicKey.serialize(), keyPair.privateKey.serialize(), null);
+  PreKeyRecord(int id, ECKeyPair keyPair)
+    : this._(
+        id,
+        keyPair.publicKey.serialize(),
+        keyPair.privateKey.serialize(),
+        null,
+      );
 
   factory PreKeyRecord.fromBuffer(Uint8List serialized) {
-    final ProtoFields f = ProtoFields.parse(serialized, bytesFields: const <int>{2, 3}, varintFields: const <int>{1});
-    return PreKeyRecord._(f.varint(1), f.bytes(2), f.bytes(3), Uint8List.fromList(serialized));
+    final ProtoFields f = ProtoFields.parse(
+      serialized,
+      bytesFields: const <int>{2, 3},
+      varintFields: const <int>{1},
+    );
+    return PreKeyRecord._(
+      f.varint(1),
+      f.bytes(2),
+      f.bytes(3),
+      Uint8List.fromList(serialized),
+    );
   }
 
-  factory PreKeyRecord.fromSerialized(Uint8List serialized) => PreKeyRecord.fromBuffer(serialized);
+  factory PreKeyRecord.fromSerialized(Uint8List serialized) =>
+      PreKeyRecord.fromBuffer(serialized);
 
   PreKeyRecord._(this._id, this._publicKey, this._privateKey, this._raw);
 
@@ -55,8 +74,19 @@ class PreKeyRecord {
 /// (`id` = 1 uint32, `publicKey` = 2, `privateKey` = 3, `signature` = 4,
 /// `timestamp` = 5 fixed64).
 class SignedPreKeyRecord {
-  SignedPreKeyRecord(int id, Int64 timestamp, ECKeyPair keyPair, Uint8List signature)
-    : this._(id, timestamp, keyPair.publicKey.serialize(), keyPair.privateKey.serialize(), Uint8List.fromList(signature), null);
+  SignedPreKeyRecord(
+    int id,
+    Int64 timestamp,
+    ECKeyPair keyPair,
+    Uint8List signature,
+  ) : this._(
+        id,
+        timestamp,
+        keyPair.publicKey.serialize(),
+        keyPair.privateKey.serialize(),
+        Uint8List.fromList(signature),
+        null,
+      );
 
   factory SignedPreKeyRecord.fromSerialized(Uint8List serialized) {
     final ProtoFields f = ProtoFields.parse(
@@ -75,7 +105,14 @@ class SignedPreKeyRecord {
     );
   }
 
-  SignedPreKeyRecord._(this._id, this._timestamp, this._publicKey, this._privateKey, this._signature, this._raw);
+  SignedPreKeyRecord._(
+    this._id,
+    this._timestamp,
+    this._publicKey,
+    this._privateKey,
+    this._signature,
+    this._raw,
+  );
 
   final int _id;
   final Int64 _timestamp;

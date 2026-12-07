@@ -38,6 +38,8 @@ Provided, with the names and constructors the old classes had:
 | `Curve` | `generateKeyPair`, `generateKeyPairFromPrivate`, `decodePoint`, `decodePointList`, `decodePrivatePoint`, `calculateSignature`, `verifySignature`; these run in Rust and throw `StateError` until the library is loaded |
 | `PreKeyRecord`, `SignedPreKeyRecord` | same protobuf bytes (`PreKeyRecordStructure`, `SignedPreKeyRecordStructure`) |
 | `SessionRecord` | opaque bytes, see section 4 |
+| `SessionRecord.sessionState`, `previousSessionStates` | read-only `SessionState` view: `getLocalIdentityKey()`, `getRemoteIdentityKey()`, `hasSenderChain()`, `getSenderRatchetKey()`, `getSenderChainKey().index` |
+| `NumericFingerprintGenerator`, `Fingerprint` | same safety number and scannable bytes as 0.7.4 (`createFor` only) |
 | `PreKeyBundle`, `Direction` | moved (were exported by the old library) |
 | `DuplicateMessageException`, `InvalidKeyException`, `InvalidKeyIdException`, `InvalidMacException`, `InvalidMessageException`, `LegacyMessageException`, `NoSessionException`, `UntrustedIdentityException` | same names, constructors and `toString` text. `InvalidMessageException` no longer needs the `package:libsignal_protocol_dart/src/invalid_message_exception.dart` import |
 

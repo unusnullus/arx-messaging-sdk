@@ -35,7 +35,9 @@ class DjbECPublicKey extends ECPublicKey {
   Uint8List get publicKey => _publicKey;
 
   @override
-  int compareTo(ECPublicKey another) => _decodeBigInt(publicKey).compareTo(_decodeBigInt((another as DjbECPublicKey).publicKey));
+  int compareTo(ECPublicKey another) => _decodeBigInt(
+    publicKey,
+  ).compareTo(_decodeBigInt((another as DjbECPublicKey).publicKey));
 
   @override
   bool operator ==(Object other) {

@@ -12,6 +12,7 @@ library;
 export 'src/types/curve.dart';
 export 'src/types/direction.dart';
 export 'src/types/ec_keys.dart';
+export 'src/types/fingerprint.dart';
 export 'src/types/identity_key.dart';
 export 'src/types/key_records.dart';
 export 'src/types/pre_key_bundle.dart';
