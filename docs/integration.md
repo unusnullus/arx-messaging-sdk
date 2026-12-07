@@ -35,7 +35,9 @@ the existing interfaces. A failed or quarantined decode is not successful delive
 Do not turn failures into empty payloads or acknowledge uncommitted content.
 Do not log plaintext, credentials or key material in production diagnostics.
 
-Groups continue using the existing Sender Keys implementation. Files use the
+Groups are sent pairwise: one 1:1-encrypted copy per recipient device. Sender Keys
+were removed (AM-1809); a Sender-Key frame from an older client is quarantined
+as an undecryptable group message carrying its group id. Files use the
 existing cipher; calls use messaging for classified signaling while media/system
 UI remain outside these five packages. Native iOS extensions and browser storage
 adapters require the separate host integration described in [the SDK source scope](publication.md).

@@ -16,12 +16,14 @@ dependencies:
   # fail-closed wrapper is proven against this one. Bump both together.
   archive: 4.0.7
   # AM-1809 — 1:1 Signal protocol and key generation on Rust libsignal v0.74.1.
-  # Groups (Sender Keys) stay on libsignal_protocol_dart until Phase 2.
   arx_signal_rust:
     path: ../arx_signal_rust
+  # AM-1809 — SHA-512 for NumericFingerprintGenerator: pure Dart, so the codec's
+  # web closure stays free of dart:ffi (cryptography/dart.dart pulls argon2's).
+  crypto: ^3.0.3
   cryptography: ^2.7.0
+  fixnum: ^1.1.0
   get_it: ^8.0.0
-  libsignal_protocol_dart: ^0.7.2
   pipe_log:
     path: ../pipe_log
   # PRD-235 IT-0 — classifyDecryptFailure inspects the raw
@@ -33,6 +35,5 @@ dependencies:
   sqlite_async: ^0.13.1
 
 dev_dependencies:
-  fixnum: ^1.1.0
   test: ^1.24.0
   lints: any

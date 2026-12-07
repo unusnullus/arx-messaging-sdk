@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' as signal;
+import 'package:signal_crypto/signal_types.dart' as signal;
 
 import '../constants.dart';
 import '../facade/crypto_key_manager.dart';

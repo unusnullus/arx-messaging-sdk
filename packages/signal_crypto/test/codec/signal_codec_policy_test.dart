@@ -5,8 +5,10 @@ import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('SignalCodec EncryptionPolicy', () {
     test('event types in plaintextEventTypes skip encryption', () async {
       final CodecTestEnv env = CodecTestEnv();

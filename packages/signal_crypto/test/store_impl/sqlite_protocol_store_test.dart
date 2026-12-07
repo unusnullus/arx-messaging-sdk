@@ -1,14 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide
-        InMemoryIdentityKeyStore,
-        InMemoryPreKeyStore,
-        InMemorySessionStore,
-        InMemorySignedPreKeyStore,
-        InMemorySignalProtocolStore,
-        SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
+import 'package:signal_crypto/testing.dart';
 import 'package:signal_crypto/src/persistence/cypher_key_entity.dart';
 import 'package:signal_crypto/src/persistence/signal_key_database.dart';
 import 'package:signal_crypto/src/store_impl/sqlite_identity_key_store.dart';
@@ -30,6 +24,7 @@ import '../test_helpers.dart';
 ///    same DAO as the aggregate — i.e. there is exactly one persistence
 ///    layer behind the four facades.
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late SignalKeyDatabase db;
   late SqliteProtocolStore store;
   const int localRegId = 4242;

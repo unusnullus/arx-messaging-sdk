@@ -1,8 +1,6 @@
 // ignore_for_file: implementation_imports
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
-// `InvalidMessageException` is not re-exported by the libsignal barrel.
-import 'package:libsignal_protocol_dart/src/invalid_message_exception.dart';
+import 'package:signal_crypto/signal_types.dart';
 import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
 
 import '../facade/decrypt_failure_kind.dart';
@@ -53,8 +51,7 @@ DecryptFailureKind classifyDecryptFailure(Object error) {
     return DecryptFailureKind.untrustedIdentity;
   }
   // AM-1809 — 1:1 payloads are classified from their structure before any
-  // crypto runs; bytes that are neither message type are malformed. The raw
-  // protobuf error below still arrives from the Sender Key (group) path.
+  // crypto runs; bytes that are neither message type are malformed.
   if (error is MalformedCiphertextException) {
     return DecryptFailureKind.malformed;
   }

@@ -6,7 +6,6 @@ import 'package:comm_pipe/comm_pipe.dart';
 // ignore: depend_on_referenced_packages
 import 'package:fixnum/fixnum.dart';
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_codec.dart';
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
@@ -159,7 +158,8 @@ class _RoutingSpyCodec implements SignalCodec {
   bool isSenderKeyMessage(String encodedPayload) => looksLikeFrame;
 
   @override
-  Future<Map<String, dynamic>> decodeGroup(String encodedPayload, {required String senderId}) async => <String, dynamic>{'via': 'group'};
+  Never rejectSenderKeyMessage(String encodedPayload, {required String senderId}) =>
+      throw DecryptionFailure(peerId: senderId, reason: 'sender keys retired', kind: DecryptFailureKind.noSession, groupId: 'g-spy');
 
   @override
   Future<Map<String, dynamic>> decode(String encodedPayload, {required String senderId, required String eventTypeWireValue}) async =>
@@ -170,6 +170,7 @@ class _RoutingSpyCodec implements SignalCodec {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   test('the adapter imports the signal_crypto messaging barrel once (Copilot 4117746429: no duplicate import)', () {
     final List<String> imports = File(
       'lib/src/adapters/signal_event_codec.dart',
@@ -272,19 +273,25 @@ void main() {
   group('SignalEventCodec.decode routing (AM-1310 — encryption_type over the frame byte)', () {
     Future<String> route({required bool looksLikeFrame, required String? encryptionType}) async {
       final SignalEventCodec codec = SignalEventCodec(codec: _RoutingSpyCodec(looksLikeFrame: looksLikeFrame));
-      final Map<String, dynamic> out = await codec.decode(
-        'opaque-payload',
-        senderId: _kAlicePeerId,
-        type: TestEventTypes.directMessage,
-        encryptionType: encryptionType,
-      );
-      return out['via'] as String;
+      try {
+        final Map<String, dynamic> out = await codec.decode(
+          'opaque-payload',
+          senderId: _kAlicePeerId,
+          type: TestEventTypes.directMessage,
+          encryptionType: encryptionType,
+        );
+        return out['via'] as String;
+      } on CodecDecryptFailure catch (failure) {
+        // A retired Sender-Key frame: quarantined (never retried), group id kept.
+        expect(failure.retryClass, InboundRetryClass.quarantine);
+        expect(failure.groupId, 'g-spy');
+        return 'group';
+      }
     }
 
-    test('encryption_type=sk routes to the GROUP decoder even when the frame byte is ABSENT', () async {
-      // The core fix: a declared Sender-Key message is decoded as a group message
-      // (or fails visibly as a group hole) even if its 0xE2 frame was stripped —
-      // never silently misrouted to the 1:1 decoder.
+    test('encryption_type=sk is quarantined as a group frame even when the frame byte is ABSENT', () async {
+      // A declared Sender-Key message fails visibly as a quarantined group hole
+      // even if its 0xE2 frame was stripped — never misrouted to the 1:1 decoder.
       expect(await route(looksLikeFrame: false, encryptionType: 'sk'), 'group');
     });
 

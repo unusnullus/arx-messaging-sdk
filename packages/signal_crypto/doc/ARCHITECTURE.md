@@ -38,7 +38,7 @@ transport-agnostic and has **no Flutter dependency**.
 └────────────────────────────────────────────────┘
                          │
 ┌────────────────────────▼───────────────────────┐
-│         libsignal_protocol_dart                │
+│  arx_signal_rust (libsignal v0.74.1, Rust)     │
 │  (Signal Protocol primitives — sole dep)       │
 └────────────────────────────────────────────────┘
 ```
@@ -71,11 +71,13 @@ lib/
 ## Design Principles
 
 1. **Pure Dart** — no Flutter dependency, testable without a device.
-2. **Single production dependency** — `libsignal_protocol_dart`.
+2. **Single protocol dependency** — `arx_signal_rust` (libsignal v0.74.1 through
+   flutter_rust_bridge). The value types (`SignalProtocolAddress`, `IdentityKey`,
+   `PreKeyRecord`, ...) are this package's own, in `package:signal_crypto/signal_types.dart`.
 3. **Interface-first** — abstract stores allow SQLite-backed app
    implementations and in-memory test doubles.
-4. **Future-proof** — the interface layer allows migration away from
-   `libsignal_protocol_dart` without changing consumers.
+4. **Future-proof** — the interface layer allows changing the engine without
+   changing consumers.
 5. **Placeholder directories** — `protocol/`, `keys/`, `file_crypto/`
    are populated by subsequent PRDs (20, 22, 24).
 
@@ -115,7 +117,7 @@ SQL statements and parameters are removed to avoid exposing peer addresses.
 
 Acceptance replaces the pinned key and deletes that device's session and
 decision in one SQLite write transaction. Rollback preserves all three. Other
-devices, local keys, prekeys, and group sender keys are unchanged. Account/key
+devices, local keys and prekeys are unchanged; retired `SENDER_KEY` rows are left in place. Account/key
 wipes remove decisions through the existing `CypherKeyDao.deleteAll` boundary.
 
 **Local operation coordination (AM-3210):** encrypt/decrypt, session build,
@@ -189,8 +191,8 @@ verified identity or enforce pending/rejected decisions across every path.
 An untrusted-identity exception retains that classification even when a session
 exists, so it cannot be promoted into a ratchet-repair failure. Foreground
 rotation remains the default until durable blocking, user approval and retry
-are integrated. Cross-context read snapshots, writer coordination, group
-sender-key identity binding and account lifecycle races remain separate work.
+are integrated. Cross-context read snapshots, writer coordination and account
+lifecycle races remain separate work.
 The Swift change requires a native store release.
 
 ### Peer lifecycle resets preserve trust (AM-3218)

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
+import 'package:signal_crypto/signal_types.dart';
 import 'package:signal_crypto/src/facade/models/identity_change.dart';
 
 /// Shared on-disk decision format and validation for native and browser stores.

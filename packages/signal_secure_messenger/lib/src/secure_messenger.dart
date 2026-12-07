@@ -41,26 +41,6 @@ abstract interface class SecureMessenger {
     SendOptions options = SendOptions.defaults,
   });
 
-  /// Send a group message (PRD-154 Group Sender Keys).
-  ///
-  /// Encrypts [payload] EXACTLY ONCE with this device's group Sender Key for
-  /// [groupId], then delivers the identical ciphertext to every recipient via
-  /// the batch endpoint (no per-recipient re-encryption). [type] is the host's
-  /// `group_message` event type; [selfId] is this device's own address id.
-  ///
-  /// The device's Sender Key must already be distributed to members — the
-  /// caller is responsible for that (e.g. via the host group key service)
-  /// before the first group send; otherwise the underlying cipher throws.
-  Future<Map<String, SendTicket>> sendGroupMessage({
-    required EventType type,
-    required Map<String, dynamic> payload,
-    required String groupId,
-    required String selfId,
-    required List<String> recipients,
-    Map<String, dynamic> metadata = const <String, dynamic>{},
-    SendOptions options = SendOptions.defaults,
-  });
-
   /// Subscribe to inbound events on a channel. Returns plaintext.
   Stream<Envelope> on(EventChannel channel, {Set<EventType>? types});
 

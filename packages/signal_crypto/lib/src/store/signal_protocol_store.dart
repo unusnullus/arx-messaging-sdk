@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
+import 'package:signal_crypto/signal_types.dart';
 
 import 'signal_identity_key_store.dart';
 import 'signal_pre_key_store.dart';
@@ -17,7 +17,7 @@ abstract class SignalProtocolStore implements SignalIdentityKeyStore, SignalPreK
   //
   // The Rust engine (libsignal v0.74.1) reads and writes serialized records.
   // Session records it writes carry Kyber and SPQR state that
-  // libsignal_protocol_dart does not model, so a store that keeps the bytes
+  // the Dart libsignal client does not model, so a store that keeps the bytes
   // must hand them back unchanged: the stores in this package override these
   // with byte-exact implementations. The defaults go through the typed API
   // (protobuf keeps unknown fields) so a store written against the typed

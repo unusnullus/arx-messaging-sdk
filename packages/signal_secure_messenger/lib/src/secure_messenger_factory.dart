@@ -47,7 +47,6 @@ class SecureMessengerFactory {
     required Future<void> Function(PreKeyBatchPayload batch) uploadPreKeys,
     FetchInboundTransport? fetchInboundTransport,
     EncryptionPolicy? encryptionPolicy,
-    SignalSenderKeyStore? senderKeyStore,
     NativeFileCipher? nativeFileCipher,
     SecureMessengerConfig config = const SecureMessengerConfig(),
   }) async {
@@ -89,18 +88,6 @@ class SecureMessengerFactory {
     // ── Signal codec (encode/decode pipeline) ──────────────────
     final ApiPreKeyProvider preKeyProvider = ApiPreKeyProvider(fetchRemotePreKeys: fetchPreKeys);
 
-    // PRD-154 — wire the group Sender Key services into the codec when a
-    // sender-key store is supplied; pairwise (1:1) paths are unaffected either
-    // way. Mirrors [SecureMessengerDI.register]'s db-path branch so a
-    // factory-built messenger can also encode/decode group messages.
-    final GroupEncryptionService? groupEncryptionService = senderKeyStore == null
-        ? null
-        : GroupEncryptionService(senderKeyStore: senderKeyStore, onLog: encryptionLog);
-    final GroupDecryptionService? groupDecryptionService = senderKeyStore == null
-        ? null
-        : GroupDecryptionService(senderKeyStore: senderKeyStore, onLog: decryptionLog);
-    final SkdmService? skdmService = senderKeyStore == null ? null : SkdmService(senderKeyStore: senderKeyStore, onLog: keyManagerLog);
-
     final SignalCodec signalCodec = SignalCodec(
       encryptionService: SignalEncryptionService(protocolStore: protocolStore, onLog: encryptionLog),
       decryptionService: SignalDecryptionService(protocolStore: protocolStore, eventSink: eventStream, onLog: decryptionLog),
@@ -109,9 +96,6 @@ class SecureMessengerFactory {
       encryptionPolicy: effectivePolicy,
       eventSink: eventStream,
       sessionService: SignalSessionService(protocolStore: protocolStore, onLog: sessionLog),
-      groupEncryptionService: groupEncryptionService,
-      groupDecryptionService: groupDecryptionService,
-      skdmService: skdmService,
       bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog, initiatePqxdh: config.postQuantumEnabled),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,
@@ -186,7 +170,6 @@ class SecureMessengerFactory {
     required EventTypeRegistry appEventTypeRegistry,
     required SingleEventFetcher singleEventFetcher,
     required SignalProtocolStore protocolStore,
-    SignalSenderKeyStore? senderKeyStore,
     required Future<RemotePreKeyData> Function(String peerId) fetchPreKeys,
     EncryptionPolicy? encryptionPolicy,
     Duration fetchTimeout = const Duration(seconds: 10),
@@ -214,7 +197,6 @@ class SecureMessengerFactory {
       registry: mergedRegistry,
       singleEventFetcher: singleEventFetcher,
       protocolStore: protocolStore,
-      senderKeyStore: senderKeyStore,
       fetchPreKeys: fetchPreKeys,
       encryptionPolicy: effectivePolicy,
       fetchTimeout: fetchTimeout,

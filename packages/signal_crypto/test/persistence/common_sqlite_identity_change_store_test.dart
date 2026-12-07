@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, IdentityKeyPair, generateIdentityKeyPair;
+import 'package:signal_crypto/testing.dart';
 import 'package:signal_crypto/signal_crypto.dart';
-import 'package:signal_crypto/src/protocol/session_crypto_mutex.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late Database db;
   late CommonSqliteIdentityChangeStore store;
   late IdentityKeyPair local;

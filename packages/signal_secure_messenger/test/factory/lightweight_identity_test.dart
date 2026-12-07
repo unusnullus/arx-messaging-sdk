@@ -3,13 +3,14 @@ import 'dart:typed_data';
 
 import 'package:comm_pipe/comm_pipe.dart' show SingleEventFetcher;
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
-import 'package:signal_crypto/signal_crypto.dart' show CompressionService;
+import 'package:signal_crypto/signal_types.dart';
+import 'package:signal_crypto/signal_crypto.dart' show CompressionService, SignalEncryptionService, SignalSessionService;
 import 'package:signal_crypto/testing.dart';
 import 'package:signal_secure_messenger/signal_secure_messenger.dart';
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   for (final bool changedIdentity in <bool>[false, true]) {
     test('lightweight preview preserves stored state (changed identity: $changedIdentity)', () async {
       const SignalProtocolAddress alice = SignalProtocolAddress('alice', 1);
@@ -24,7 +25,8 @@ void main() {
       await receiver.storePreKey(42, oneTime);
       final IdentityKey pinned = changedIdentity ? generateIdentityKeyPair().getPublicKey() : aliceIdentity.getPublicKey();
       await receiver.saveIdentity(alice, pinned);
-      await SessionBuilder(sender, sender, sender, sender, bob).processPreKeyBundle(
+      await SignalSessionService(protocolStore: sender).buildSession(
+        bob,
         PreKeyBundle(
           200,
           1,
@@ -37,14 +39,14 @@ void main() {
         ),
       );
       final Uint8List compressed = CompressionService().compress(Uint8List.fromList(utf8.encode('{"text":"preview secret"}')));
-      final CiphertextMessage encrypted = await SessionCipher(sender, sender, sender, sender, bob).encrypt(compressed);
+      final Uint8List encrypted = await SignalEncryptionService(protocolStore: sender).encryptBytes(compressed, bob);
       const EventType eventType = EventType('direct_message', EventChannel.message, encrypt: true, b64encode: true);
       final RawInboundEvent raw = RawInboundEvent(
         id: 'event-1',
         name: eventType.wireValue,
         senderAddr: 'alice',
         timestamp: 123,
-        data: base64Encode(utf8.encode(base64Encode(encrypted.serialize()))),
+        data: base64Encode(utf8.encode(base64Encode(encrypted))),
       );
       final LightweightSecureMessenger messenger = await SecureMessengerFactory.createLightweight(
         appEventTypeRegistry: EventTypeRegistry(<EventType>[eventType]),

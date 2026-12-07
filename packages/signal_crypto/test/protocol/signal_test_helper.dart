@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/testing.dart';
 
@@ -21,6 +20,7 @@ class SignalSessionPair {
 /// After this call, Alice can encrypt for Bob and Bob can decrypt from Alice.
 /// Bob's first reply will establish the reverse session automatically.
 Future<SignalSessionPair> createSessionPair() async {
+  await RustSignalEngine.ensureInitialized();
   const SignalProtocolAddress aliceAddress = SignalProtocolAddress('alice', kSignalDeviceId);
   const SignalProtocolAddress bobAddress = SignalProtocolAddress('bob', kSignalDeviceId);
 
@@ -61,7 +61,7 @@ Future<SignalSessionPair> createSessionPair() async {
     SignedPreKeyRecord(bobSignedPreKeyId, Int64(DateTime.now().millisecondsSinceEpoch), bobSignedPreKeyPair, bobSignedPreKeySignature),
   );
 
-  // Built by the production engine. A session libsignal_protocol_dart starts
+  // Built by the production engine. A session the Dart libsignal client starts
   // records no creation time, and Rust libsignal will not encrypt on such a
   // session until the peer has answered (see SignalSessionInfo.canEncrypt).
   await const RustSignalEngine().processPreKeyBundle(aliceStore, bobAddress, bobPreKeyBundle);

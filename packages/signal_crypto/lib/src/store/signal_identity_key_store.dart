@@ -1,23 +1,18 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
+import 'package:signal_crypto/signal_types.dart';
 
-/// Abstract identity key store that wraps [IdentityKeyStore] from libsignal.
+/// Abstract identity key store.
 ///
 /// Provides the local identity key pair, registration ID, and remote
 /// identity persistence / trust verification.
-abstract class SignalIdentityKeyStore extends IdentityKeyStore {
-  @override
+abstract class SignalIdentityKeyStore {
   Future<IdentityKeyPair> getIdentityKeyPair();
 
-  @override
   Future<int> getLocalRegistrationId();
 
-  @override
   Future<bool> saveIdentity(SignalProtocolAddress address, IdentityKey? identityKey);
 
-  @override
   Future<bool> isTrustedIdentity(SignalProtocolAddress address, IdentityKey? identityKey, Direction direction);
 
-  @override
   Future<IdentityKey?> getIdentity(SignalProtocolAddress address);
 
   /// Removes the stored identity key for [address] (if any).

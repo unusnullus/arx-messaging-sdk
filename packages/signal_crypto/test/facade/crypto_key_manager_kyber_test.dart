@@ -6,7 +6,9 @@ import 'package:signal_crypto/signal_crypto_messaging.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
-Future<({InMemoryProtocolStore store, SignalCryptoKeyManager keys})> _manager(bool Function() kyber) async {
+typedef _ManagerPair = ({InMemoryProtocolStore store, SignalCryptoKeyManager keys});
+
+Future<_ManagerPair> _manager(bool Function() kyber) async {
   final InMemoryProtocolStore store = InMemoryProtocolStore(
     identityKeyPair: await SignalKeyGenerator().generateIdentityKeyPair(),
     localAddressId: 1,
@@ -15,8 +17,9 @@ Future<({InMemoryProtocolStore store, SignalCryptoKeyManager keys})> _manager(bo
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   test('switched off: no Kyber key is generated, uploaded or stored', () async {
-    final m = await _manager(() => false);
+    final _ManagerPair m = await _manager(() => false);
     final RegistrationKeyPayload registration = await m.keys.generateRegistrationKeys();
     expect(registration.kyberLastResortPreKey, isNull);
     await m.keys.commitRegistrationKeys(registration, 'self');
@@ -31,7 +34,7 @@ void main() {
   });
 
   test('registration keys carry a Kyber last-resort key in the wire format the backend checks', () async {
-    final m = await _manager(() => true);
+    final _ManagerPair m = await _manager(() => true);
     final RegistrationKeyPayload registration = await m.keys.generateRegistrationKeys();
     final KyberPreKeyEntry lastResort = registration.kyberLastResortPreKey!;
 
@@ -48,7 +51,7 @@ void main() {
   });
 
   test('a Kyber-capable device refills both inventories with the same count and fresh ids', () async {
-    final m = await _manager(() => true);
+    final _ManagerPair m = await _manager(() => true);
     await m.keys.commitRegistrationKeys(await m.keys.generateRegistrationKeys(), 'self');
 
     // Two generates before either commit: ids must not overlap (AM-1261 shape).
@@ -70,7 +73,7 @@ void main() {
 
   test('a device without a last-resort key uploads no one-time Kyber keys, even when switched on', () async {
     bool enabled = false;
-    final m = await _manager(() => enabled);
+    final _ManagerPair m = await _manager(() => enabled);
     await m.keys.commitRegistrationKeys(await m.keys.generateRegistrationKeys(), 'self');
     enabled = true;
     expect(
@@ -82,7 +85,7 @@ void main() {
 
   test('rotation: new keys are staged before the upload, and count only once committed', () async {
     bool enabled = false;
-    final m = await _manager(() => enabled);
+    final _ManagerPair m = await _manager(() => enabled);
     final RegistrationKeyPayload registration = await m.keys.generateRegistrationKeys();
     await m.keys.commitRegistrationKeys(registration, 'self');
     final int registeredAt = (await m.keys.currentSignedPreKeyTimestampMs())!;
@@ -126,7 +129,7 @@ void main() {
   });
 
   test('rotation left pending: every key the server may hold survives until a rotation is accepted', () async {
-    final m = await _manager(() => true);
+    final _ManagerPair m = await _manager(() => true);
     final RegistrationKeyPayload registration = await m.keys.generateRegistrationKeys();
     await m.keys.commitRegistrationKeys(registration, 'self');
     final int registeredLastResort = registration.kyberLastResortPreKey!.id;

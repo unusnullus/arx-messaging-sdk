@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide InMemorySenderKeyStore, SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_codec.dart';
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
@@ -123,10 +122,6 @@ class CodecTestEnv {
   late final SignalSessionService aliceSessionService;
   late final SignalSessionService bobSessionService;
 
-  // Group messaging (Sender Keys) — one sender-key store per participant.
-  late final InMemorySenderKeyStore aliceSenderKeyStore;
-  late final InMemorySenderKeyStore bobSenderKeyStore;
-
   late FakePreKeyProvider aliceProvider;
   late FakePreKeyProvider bobProvider;
 
@@ -179,9 +174,6 @@ class CodecTestEnv {
     aliceProvider = bobKeys.buildProvider();
     bobProvider = aliceKeys.buildProvider();
 
-    aliceSenderKeyStore = InMemorySenderKeyStore();
-    bobSenderKeyStore = InMemorySenderKeyStore();
-
     final EncryptionPolicy effectivePolicy = policy ?? kTestPolicy;
 
     aliceCodec = SignalCodec(
@@ -192,9 +184,6 @@ class CodecTestEnv {
       encryptionPolicy: effectivePolicy,
       eventSink: aliceEventStream,
       sessionService: aliceSessionService,
-      groupEncryptionService: GroupEncryptionService(senderKeyStore: aliceSenderKeyStore),
-      groupDecryptionService: GroupDecryptionService(senderKeyStore: aliceSenderKeyStore),
-      skdmService: SkdmService(senderKeyStore: aliceSenderKeyStore),
     );
 
     bobCodec = SignalCodec(
@@ -205,9 +194,6 @@ class CodecTestEnv {
       encryptionPolicy: effectivePolicy,
       eventSink: bobEventStream,
       sessionService: bobSessionService,
-      groupEncryptionService: GroupEncryptionService(senderKeyStore: bobSenderKeyStore),
-      groupDecryptionService: GroupDecryptionService(senderKeyStore: bobSenderKeyStore),
-      skdmService: SkdmService(senderKeyStore: bobSenderKeyStore),
       acceptUncompressedPayloads: bobAcceptUncompressedPayloads,
     );
   }
@@ -221,19 +207,5 @@ class CodecTestEnv {
   Future<Map<String, dynamic>> roundTrip(Map<String, dynamic> payload, {String eventType = kEncryptedWireValue}) async {
     final String encoded = await aliceCodec.encode(payload, recipientId: kBobPeerId, eventTypeWireValue: eventType);
     return bobCodec.decode(encoded, senderId: kAlicePeerId, eventTypeWireValue: eventType);
-  }
-
-  /// Distributes Alice's group Sender Key to Bob: Alice builds her SKDM and Bob
-  /// processes it. Must run once before [groupRoundTrip] can decrypt.
-  Future<void> distributeAliceGroupKey({String groupId = kTestGroupId}) async {
-    final Uint8List skdm = await aliceCodec.buildGroupDistributionMessage(groupId: groupId, selfId: kAlicePeerId);
-    await bobCodec.processGroupDistributionMessage(skdm, groupId: groupId, senderId: kAlicePeerId);
-  }
-
-  /// Group-encodes [payload] on Alice's side, then group-decodes it on Bob's.
-  /// Assumes [distributeAliceGroupKey] has already shared Alice's Sender Key.
-  Future<Map<String, dynamic>> groupRoundTrip(Map<String, dynamic> payload, {String groupId = kTestGroupId}) async {
-    final String encoded = await aliceCodec.encodeGroup(payload, groupId: groupId, selfId: kAlicePeerId);
-    return bobCodec.decodeGroup(encoded, senderId: kAlicePeerId);
   }
 }

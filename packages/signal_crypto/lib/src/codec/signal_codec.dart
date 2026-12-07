@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 
 import '../facade/crypto_event_stream.dart';
 import '../facade/encryption_policy.dart';
@@ -18,10 +18,7 @@ import '../protocol/decrypt_failure_classifier.dart';
 import '../protocol/decryption_result.dart';
 import '../protocol/decryption_service.dart';
 import '../protocol/encryption_service.dart';
-import '../protocol/group_decryption_service.dart';
-import '../protocol/group_encryption_service.dart';
 import '../protocol/session_service.dart';
-import '../protocol/skdm_service.dart';
 import 'internal_session_manager.dart';
 import 'payload_decode/compressed_json_decode.dart';
 import 'payload_decode/uncompressed_json_fallback.dart';
@@ -38,11 +35,6 @@ class SignalCodec {
   final EncryptionPolicy _encryptionPolicy;
   final SignalAddressParser _addressParser;
   final InternalSessionManager _sessionManager;
-  // Group messaging (Sender Keys, PRD-154). Null when the codec is built
-  // without group support — the group methods then throw a clear StateError.
-  final GroupEncryptionService? _groupEncryptionService;
-  final GroupDecryptionService? _groupDecryptionService;
-  final SkdmService? _skdmService;
   final LogFn? _onLog;
 
   /// AM-1809 — temporary: when `true`, a pairwise payload that does not start
@@ -59,9 +51,6 @@ class SignalCodec {
     required EncryptionPolicy encryptionPolicy,
     required CryptoEventSink eventSink,
     required SignalSessionService sessionService,
-    GroupEncryptionService? groupEncryptionService,
-    GroupDecryptionService? groupDecryptionService,
-    SkdmService? skdmService,
     PreKeyBundleBuilder? bundleBuilder,
     SignalAddressParser? addressParser,
     LogFn? onLog,
@@ -71,9 +60,6 @@ class SignalCodec {
        _compressionService = compressionService,
        _encryptionPolicy = encryptionPolicy,
        _addressParser = addressParser ?? SignalAddressParser(),
-       _groupEncryptionService = groupEncryptionService,
-       _groupDecryptionService = groupDecryptionService,
-       _skdmService = skdmService,
        _onLog = onLog,
        _acceptUncompressedPayloads = acceptUncompressedPayloads,
        _sessionManager = InternalSessionManager(
@@ -278,123 +264,20 @@ class SignalCodec {
     return result.bytes;
   }
 
-  // ── Group messaging (Sender Keys, PRD-154) ──────────────────────────────
+  // ── Sender Keys (retired, AM-1809) ──────────────────────────────────────
   //
-  // Group methods require the codec to have been built with the group services.
-  // When absent they throw a [StateError] so a mis-wired call site fails loudly
-  // instead of silently degrading. Direct (1:1) paths above are unaffected.
+  // Groups are sent pairwise (one 1:1-encrypted copy per device). A frame that
+  // was Sender-Key encrypted by an older client can no longer be decrypted: it
+  // takes the undecryptable path below so the host still quarantines it and can
+  // record a content nack for the group.
 
-  /// Encodes [payload] as a group message, encrypting it ONCE with this
-  /// device's Sender Key for [groupId]. The resulting blob is delivered
-  /// unchanged to every member device.
+  /// Whether [encodedPayload] is a retired Sender-Key group message — i.e. a
+  /// base64 blob whose decoded bytes carry the [GroupMessageFrame] marker.
   ///
-  /// Pipeline: JSON → gzip → group-encrypt → frame(groupId) → base64.
-  /// The group id is embedded as a cleartext frame ([GroupMessageFrame]) so the
-  /// recipient can pick the Sender Key before decrypting. [selfId] is this
-  /// device's own address id (the sender). Requires this device's Sender Key to
-  /// exist — build it first via [buildGroupDistributionMessage]; otherwise the
-  /// underlying cipher throws [NoSessionException].
-  Future<String> encodeGroup(Map<String, dynamic> payload, {required String groupId, required String selfId}) async {
-    final GroupEncryptionService service =
-        _groupEncryptionService ?? (throw StateError('encodeGroup: SignalCodec was built without a GroupEncryptionService'));
-    final SenderKeyName senderKeyName = SenderKeyName(groupId, _addressParser.parse(selfId));
-    _onLog?.call(LogLevel.debug, 'encodeGroup: start groupId=$groupId selfId=$selfId fieldCount=${payload.length}');
-
-    try {
-      final String jsonString = jsonEncode(payload);
-      final Uint8List jsonBytes = Uint8List.fromList(utf8.encode(jsonString));
-      final Uint8List compressed = _compressionService.compress(jsonBytes);
-      final Uint8List ciphertext = await service.encryptBytes(compressed, senderKeyName);
-      final Uint8List framed = GroupMessageFrame(groupId: groupId, ciphertext: ciphertext).toBytes();
-      final String encoded = base64Encode(framed);
-      _onLog?.call(
-        LogLevel.debug,
-        'encodeGroup: done groupId=$groupId selfId=$selfId '
-        'jsonBytes=${jsonBytes.length} compressedBytes=${compressed.length} cipherBytes=${ciphertext.length} base64Length=${encoded.length}',
-      );
-      return encoded;
-    } catch (e, st) {
-      _onLog?.call(LogLevel.warn, 'encodeGroup: failed groupId=$groupId selfId=$selfId error=$e');
-      Error.throwWithStackTrace(e, st);
-    }
-  }
-
-  /// Decodes a group [encodedPayload] sent by [senderId].
-  ///
-  /// Pipeline: base64 → unframe(groupId) → group-decrypt → gunzip → JSON.
-  /// The group id is read from the cleartext frame, so it is NOT a parameter.
-  /// Requires the sender's SKDM to have been processed first via
-  /// [processGroupDistributionMessage]. On decode/decrypt failure throws
-  /// [DecryptionFailure]; never mutates stored keys.
-  Future<Map<String, dynamic>> decodeGroup(String encodedPayload, {required String senderId}) async {
-    final GroupDecryptionService service =
-        _groupDecryptionService ?? (throw StateError('decodeGroup: SignalCodec was built without a GroupDecryptionService'));
-    _onLog?.call(LogLevel.debug, 'decodeGroup: start senderId=$senderId encodedLength=${encodedPayload.length}');
-
-    // PRD-241 §4.0 IT-0 — captured from the cleartext frame so a decode failure can
-    // be annotated with its group id (for the group placeholder + group_key_nack).
-    String groupId = '';
-    try {
-      Uint8List decompressInput;
-      try {
-        final GroupMessageFrame frame = GroupMessageFrame.fromBytes(base64Decode(encodedPayload));
-        groupId = frame.groupId;
-        final SenderKeyName senderKeyName = SenderKeyName(groupId, _addressParser.parse(senderId));
-        decompressInput = await service.decryptBytes(frame.ciphertext, senderKeyName);
-      } catch (e) {
-        if (e is DecryptionFailure) rethrow;
-        throw DecryptionFailure(
-          peerId: senderId,
-          reason: e.toString(),
-          kind: classifyDecryptFailure(e),
-          groupId: groupId.isEmpty ? null : groupId,
-        );
-      }
-
-      // Mirrors [decode]: large payloads decompress + parse off the calling
-      // isolate; small ones stay inline (spawn cost would dominate).
-      final Map<String, dynamic> result = decodeOffThread(decompressInput.length)
-          ? await decodeCompressedJsonOffThread(decompressInput)
-          : decodeCompressedJson(decompressInput);
-      _onLog?.call(
-        LogLevel.debug,
-        'decodeGroup: done groupId=$groupId senderId=$senderId '
-        'compressedBytes=${decompressInput.length} fieldCount=${result.length}',
-      );
-      return result;
-    } on DecryptionFailure catch (e) {
-      _onLog?.call(LogLevel.warn, 'decodeGroup: decryption failure senderId=$senderId groupId=$groupId reason=${e.reason}');
-      // Annotate with the group id if the failure (e.g. raised by decryptBytes,
-      // which does not know the group) does not already carry it.
-      throw e.groupId == null && groupId.isNotEmpty ? e.withGroupId(groupId) : e;
-    } catch (e) {
-      // PRD-241 §4.0 IT-3 — a failure in the POST-decrypt stage (decompress / JSON
-      // parse) of a KNOWN group message must NOT escape untyped: an untyped error
-      // reaches the pipe's generic error path and is retried forever, silently.
-      // This is the CONFIRMED chain-desync mode — the group SenderKeyMessage
-      // authenticates the ciphertext with the shared signing key (so the signature
-      // passes) but the AES-CBC message key comes from the ratchet chain, so a
-      // desynced receiver decrypts to garbage that clears PKCS7 padding and then
-      // fails gzip/JSON here. By this point the frame has parsed, so `groupId` is
-      // set: surface a TYPED group DecryptionFailure so the durability layer
-      // quarantines it (+ group placeholder + group_key_nack) instead of looping.
-      _onLog?.call(LogLevel.warn, 'decodeGroup: post-decrypt failure senderId=$senderId groupId=$groupId error=$e');
-      throw DecryptionFailure(
-        peerId: senderId,
-        reason: e.toString(),
-        kind: classifyDecryptFailure(e),
-        groupId: groupId.isEmpty ? null : groupId,
-      );
-    }
-  }
-
-  /// Whether [encodedPayload] is a Sender-Key group message (PRD-154) — i.e.
-  /// a base64 blob whose decoded bytes carry the [GroupMessageFrame] marker.
-  ///
-  /// Lets a transport adapter route an inbound payload to [decodeGroup] vs the
-  /// pairwise [decode] WITHOUT depending on the wire event type or a
-  /// side-channel field: the signal lives in the (self-describing) blob itself.
-  /// Returns false for plaintext JSON and any non-base64 / unmarked payload.
+  /// Lets a transport adapter route an inbound payload to [rejectSenderKeyMessage]
+  /// instead of the pairwise [decode] WITHOUT depending on the wire event type:
+  /// the signal lives in the (self-describing) blob itself. Returns false for
+  /// plaintext JSON and any non-base64 / unmarked payload.
   bool isSenderKeyMessage(String encodedPayload) {
     final String trimmed = encodedPayload.trimLeft();
     if (trimmed.isEmpty || trimmed.startsWith('{') || trimmed.startsWith('[')) {
@@ -407,54 +290,26 @@ class SignalCodec {
     }
   }
 
-  /// Builds (or returns the existing) SKDM for this device's Sender Key in
-  /// [groupId]. The returned bytes must be pairwise-encrypted and delivered to
-  /// each group member so they can decrypt this device's group messages.
-  Future<Uint8List> buildGroupDistributionMessage({required String groupId, required String selfId}) {
-    final SkdmService service =
-        _skdmService ?? (throw StateError('buildGroupDistributionMessage: SignalCodec was built without an SkdmService'));
-    return service.createDistributionMessage(SenderKeyName(groupId, _addressParser.parse(selfId)));
-  }
-
-  /// Processes a received [skdmBytes] from [senderId] within [groupId], storing
-  /// their Sender Key so their future group messages decode.
-  ///
-  /// PRD-261 IT-2 — [replaceUnusableState] forwards the usability-aware repair:
-  /// when the caller has proven the stored chain for this `(group, sender)` is
-  /// unusable (a decode failure + a fresh nack), it drops the stale state before
-  /// re-adopting so the fresh SKDM is not shadowed. Defaults to false (the IT-9
-  /// backlog-preserving skip); the channel broadcast path uses the default.
-  Future<void> processGroupDistributionMessage(
-    Uint8List skdmBytes, {
-    required String groupId,
-    required String senderId,
-    bool replaceUnusableState = false,
-  }) {
-    final SkdmService service =
-        _skdmService ?? (throw StateError('processGroupDistributionMessage: SignalCodec was built without an SkdmService'));
-    return service.processDistributionMessage(
-      SenderKeyName(groupId, _addressParser.parse(senderId)),
-      skdmBytes,
-      replaceUnusableState: replaceUnusableState,
+  /// Always throws a [DecryptionFailure] for a Sender-Key group message from
+  /// [senderId]: the cipher is no longer supported, so the bytes can never be
+  /// decrypted. The failure is typed [DecryptFailureKind.noSession] (quarantine,
+  /// never retried) and carries the cleartext group id read from the frame when
+  /// it is readable, so the host still records a group content nack.
+  Never rejectSenderKeyMessage(String encodedPayload, {required String senderId}) {
+    String? groupId;
+    try {
+      final String id = GroupMessageFrame.fromBytes(base64Decode(encodedPayload)).groupId;
+      groupId = id.isEmpty ? null : id;
+    } catch (_) {
+      groupId = null;
+    }
+    _onLog?.call(LogLevel.warn, 'decode: Sender-Key message is no longer supported senderId=$senderId groupId=${groupId ?? ''}');
+    throw DecryptionFailure(
+      peerId: senderId,
+      reason: 'Sender-Key group messages are no longer supported',
+      kind: DecryptFailureKind.noSession,
+      groupId: groupId,
     );
-  }
-
-  /// PRD-235 IT-9 #4 — deletes the Sender Key stored for [memberId] in [groupId]
-  /// (a device address). Passing this device's OWN address rotates our key
-  /// (next send regenerates a fresh one); passing a removed member's address
-  /// drops the key we held for them.
-  Future<void> deleteGroupSenderKey({required String groupId, required String memberId}) {
-    final SkdmService service = _skdmService ?? (throw StateError('deleteGroupSenderKey: SignalCodec was built without an SkdmService'));
-    return service.deleteSenderKey(SenderKeyName(groupId, _addressParser.parse(memberId)));
-  }
-
-  /// Whether this device has already built its own Sender Key for [groupId]
-  /// (i.e. has distributed, or is ready to distribute, to the group). Lets the
-  /// orchestration layer make distribution idempotent without generating a key
-  /// as a side effect.
-  Future<bool> hasGroupSenderKey({required String groupId, required String selfId}) {
-    final SkdmService service = _skdmService ?? (throw StateError('hasGroupSenderKey: SignalCodec was built without an SkdmService'));
-    return service.hasSenderKey(SenderKeyName(groupId, _addressParser.parse(selfId)));
   }
 
   /// Resets the session for a peer whose identity keys have changed.

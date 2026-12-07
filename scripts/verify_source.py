@@ -17,6 +17,11 @@ if hashlib.sha256(origin_bytes).hexdigest() != 'f67016b661323669b0e08c9a7f1f559d
 failures = []
 for entry in manifest['files']:
     path = ROOT / entry['path']
+    if 'sdk_removed' in entry:
+        # The SDK deleted this imported file. The origin identity above still covers it.
+        if path.exists() or not str(entry['sdk_removed']).strip():
+            failures.append('Invalid SDK removal record: ' + entry['path'])
+        continue
     if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != entry['candidate_sha256']:
         failures.append(entry['path'])
     changed = entry['candidate_sha256'] != entry['source_sha256']

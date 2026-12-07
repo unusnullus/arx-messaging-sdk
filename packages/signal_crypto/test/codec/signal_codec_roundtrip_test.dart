@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 /// Builds a deterministic, high-entropy string that gzip cannot meaningfully
 /// shrink, so the encoded payload's compressed size clears the PRD-141 Phase D2
@@ -20,6 +21,7 @@ String _incompressibleBlob(int byteCount) {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late CodecTestEnv env;
 
   setUp(() async {

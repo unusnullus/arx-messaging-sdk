@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 /// PRD-SC-01 §A2 — coverage for `SignalCodec.encryptRawBytes` /
 /// `decryptRawBytes`, the entry points used in production by
@@ -12,6 +13,7 @@ import 'helpers/codec_test_env.dart';
 /// no compression, no base64. We pin the round-trip and the
 /// session-auto-establishment behaviour.
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late CodecTestEnv env;
 
   setUp(() async {
@@ -52,7 +54,7 @@ void main() {
     test('decryptRawBytes without a session propagates a libsignal exception', () async {
       // Use an arbitrary buffer the size of a CiphertextMessage; libsignal will
       // fail to parse / decrypt it. We assert *that* it throws — not the exact
-      // exception subtype, which lives in libsignal_protocol_dart internals.
+      // exception subtype, which lives in the Dart libsignal client internals.
       final Uint8List garbage = _randomBytes(128);
 
       await expectLater(env.bobCodec.decryptRawBytes(garbage, senderId: kAlicePeerId), throwsA(anything));

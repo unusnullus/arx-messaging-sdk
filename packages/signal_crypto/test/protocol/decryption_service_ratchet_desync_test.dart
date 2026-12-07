@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/src/facade_impl/signal_crypto_event_stream.dart';
 import 'package:test/test.dart';
 
 import 'signal_test_helper.dart';
+import '../support/signal_test_peer.dart';
 
 /// PRD-235D IT-0 — a genuine SignalMessage that MAC-fails against a session that
 /// IS present (ratchet desync) must classify as `ratchetDesync` → quarantine +

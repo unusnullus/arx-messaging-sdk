@@ -1,4 +1,4 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide InMemorySessionStore, InMemorySignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 
 import '../store/signal_session_store.dart';
 

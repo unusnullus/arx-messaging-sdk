@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:comm_pipe/comm_pipe.dart' show CodecRegistry, CommPipe, Dispatcher, InboundPipe, OutboundPipe, StatusTracker;
 import 'package:get_it/get_it.dart';
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart' show CryptoEventStream, SignalKeyDatabase;
 import 'package:signal_crypto/signal_crypto_codec.dart' show SignalCodec;
 import 'package:signal_crypto/signal_crypto_lifecycle.dart' show CryptoKeyManager, FileCryptoService;
@@ -17,6 +16,7 @@ import '../fixtures/test_event_types.dart';
 // ── Tests ────────────────────────────────────────────────────────────
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late GetIt locator;
 
   setUp(() {

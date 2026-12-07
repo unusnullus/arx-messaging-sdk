@@ -1,14 +1,15 @@
 // AM-1809 — identity-key signatures on the Rust engine agree with
-// libsignal_protocol_dart 0.7.4 in both directions, through the facade the app
+// the Dart libsignal client 0.7.4 in both directions, through the facade the app
 // uses, and bad input is false rather than a throw.
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
+import 'package:signal_crypto/testing.dart';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   final Uint8List message = Uint8List.fromList(utf8.encode('group log entry 42'));
   late IdentityKeyPair identity;
   late Uint8List publicKey;

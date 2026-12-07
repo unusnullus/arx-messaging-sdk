@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide InMemoryPreKeyStore, InMemorySignalProtocolStore, SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 import 'package:pipe_log/pipe_log.dart';
 import 'package:sqlite3/common.dart';
 
@@ -48,6 +47,7 @@ class SqlitePreKeyStore extends SignalPreKeyStore {
   }
 
   /// Returns the highest stored pre-key ID, or `null` if none exist.
+  @override
   Future<int?> getLastPreKeyId() async {
     final Row row = await _dao.selectLastPreKeyId();
     final Object? value = row['id'];

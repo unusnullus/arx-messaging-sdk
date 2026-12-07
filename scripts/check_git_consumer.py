@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix='sdk-git-consumer-') as tmp:
         'dev_dependencies': {support: git_dependency(support), 'test': '^1.24.0'},
         'dependency_overrides': yaml.safe_load((ROOT / 'pubspec.yaml').read_text())['dependency_overrides'],
     }
-    pubspec['dependencies'].update({'libsignal_protocol_dart': '^0.7.2', 'sqlite3': '^2.9.3'})
+    pubspec['dependencies'].update({'sqlite3': '^2.9.3'})
     (target / 'pubspec.yaml').write_text(yaml.safe_dump(pubspec, sort_keys=False))
     shutil.copyfile(ROOT / 'pubspec.lock', target / 'pubspec.lock')
     (target / 'bin').mkdir()

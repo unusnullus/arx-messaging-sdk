@@ -1,15 +1,16 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 // ignore: implementation_imports
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
 import 'signal_test_helper.dart';
+import '../support/signal_test_peer.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('SignalDecryptionService', () {
     test('decrypt PreKeySignalMessage returns correct plaintext', () async {
       final SignalSessionPair pair = await createSessionPair();

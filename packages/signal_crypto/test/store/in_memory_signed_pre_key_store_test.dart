@@ -1,4 +1,4 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide InMemorySignedPreKeyStore, InMemorySignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
@@ -8,6 +8,7 @@ SignedPreKeyRecord _generateSignedPreKey(int id) {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late InMemorySignedPreKeyStore store;
 
   setUp(() {

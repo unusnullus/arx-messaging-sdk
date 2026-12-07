@@ -1,11 +1,10 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
-// ignore: implementation_imports
-import 'package:libsignal_protocol_dart/src/invalid_message_exception.dart';
+import 'package:signal_crypto/testing.dart';
 import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('classifyDecryptFailure (PRD-235 IT-0)', () {
     test('DuplicateMessageException → duplicate (benign replay, never destructive)', () {
       expect(classifyDecryptFailure(DuplicateMessageException('replay')), DecryptFailureKind.duplicate);

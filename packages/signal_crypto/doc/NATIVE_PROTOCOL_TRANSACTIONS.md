@@ -50,7 +50,6 @@ failure from requesting destructive session healing.
 | Key registration / replenishment (`SignalCryptoKeyManager`) | Each DAO statement obeys SQLite's writer lock and cannot interleave inside a cipher transaction. Whole registration, batch allocation/upload/commit, collision handling, and cross-isolate replenishment ownership are separate lifecycle work. |
 | Account wipe (`dao.deleteAll`) | One SQL statement, serialized with transactions. Stop admission before teardown; this is not an account-generation fence against future operations. |
 | Legacy key migration (AM-3220) | Separate bootstrap transaction, before live services start. Its lock order is app database then Signal database. |
-| Group sender-key operations | Share the file's statement-level writer lock; whole group operations and identity-to-group-key binding are outside this pairwise slice. |
 | Dart notification previews / Swift NSE | Read-only overlays or read-only stores; they do not persist ratchets, consume prekeys, or approve identities. |
 | Browser / in-memory stores | Existing behavior; no native capability. Browser cross-context transactions remain separate work. |
 | Raw exported stores / cipher and builder factories | No whole-operation guarantee unless explicitly wrapped. Repository production native pairwise callers use the services above; browser diagnostics and tests use raw factories. |

@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_codec.dart';
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
@@ -76,6 +75,7 @@ class _UnusedPreKeyProvider implements PreKeyProvider {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late _RecordingSignalCodec codec;
   late CryptoPayloadAdapter adapter;
 

@@ -6,6 +6,9 @@ enum CypherKeyType {
   session('SESSION'),
   preKey('PRE_KEY'),
   signedPreKey('SIGNED_PRE_KEY'),
+  /// Retired (AM-1809): Sender Keys were removed. Existing rows stay in the
+  /// table (no migration); nothing reads or writes them any more. The value is
+  /// kept so those rows still parse.
   senderKey('SENDER_KEY'),
 
   /// AM-1809 — one-time Kyber prekey (libsignal `KyberPreKeyRecord`), id = the
@@ -18,7 +21,7 @@ enum CypherKeyType {
 
   /// AM-1809 — one row (id [kSignalEngineMarkerId]) written the first time the
   /// Rust engine stores a record: from then on the database may hold records
-  /// libsignal_protocol_dart 0.7.4 cannot read (Kyber keys, SPQR state).
+  /// the Dart libsignal client 0.7.4 cannot read (Kyber keys, SPQR state).
   engineMarker('ENGINE'),
 
   /// AM-1809 — one row (id [kSignalKeyRotationMarkerId]) while a signed-prekey

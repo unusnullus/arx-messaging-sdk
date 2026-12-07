@@ -15,7 +15,6 @@ import 'package:signal_secure_messenger/src/adapters/crypto_prekey_adapter.dart'
 import 'package:signal_secure_messenger/src/adapters/crypto_registration_adapter.dart';
 import 'package:signal_secure_messenger/src/adapters/crypto_session_adapter.dart';
 import 'package:signal_secure_messenger/src/adapters/file_encryption_service_impl.dart';
-import 'package:signal_secure_messenger/src/adapters/signal_event_codec.dart';
 import 'package:signal_secure_messenger/src/secure_messenger_impl.dart';
 
 import '../fixtures/test_event_types.dart';
@@ -189,11 +188,8 @@ class _StubKeyManager implements CryptoKeyManager {
 class _RecordingPayloadAdapter implements CryptoPayloadAdapter {
   final List<({String peerId, Uint8List plaintext})> encryptCalls = <({String peerId, Uint8List plaintext})>[];
   final List<({String senderId, Uint8List ciphertext})> decryptCalls = <({String senderId, Uint8List ciphertext})>[];
-  final List<({Map<String, dynamic> payload, String groupId, String selfId})> encodeGroupCalls =
-      <({Map<String, dynamic> payload, String groupId, String selfId})>[];
   Uint8List encryptReturn = Uint8List.fromList(<int>[1, 2, 3]);
   Uint8List decryptReturn = Uint8List.fromList(<int>[4, 5, 6]);
-  String encodeGroupReturn = 'group-blob-stub';
 
   @override
   Future<Uint8List> encryptPayload(String peerId, Uint8List plaintext) async {
@@ -205,12 +201,6 @@ class _RecordingPayloadAdapter implements CryptoPayloadAdapter {
   Future<Uint8List> decryptPayload(String senderId, Uint8List ciphertext) async {
     decryptCalls.add((senderId: senderId, ciphertext: ciphertext));
     return decryptReturn;
-  }
-
-  @override
-  Future<String> encodeGroupMessage(Map<String, dynamic> payload, {required String groupId, required String selfId}) async {
-    encodeGroupCalls.add((payload: payload, groupId: groupId, selfId: selfId));
-    return encodeGroupReturn;
   }
 }
 
@@ -330,33 +320,6 @@ void main() {
       expect(pipe.sendCalls.first.metadata, equals(<String, dynamic>{'chatId': 'c1'}));
       expect(pipe.sendCalls.first.eventId, equals('fixed-id'));
       expect(pipe.sendCalls.first.options.priority, equals(Priority.high));
-    });
-
-    test('sendGroupMessage encodes ONCE and forwards the same blob to every recipient', () async {
-      payload.encodeGroupReturn = 'framed-blob';
-      const EventType groupMessageType = EventType('group_message', EventChannel.message, encrypt: false);
-
-      await messenger.sendGroupMessage(
-        type: groupMessageType,
-        payload: const <String, dynamic>{'text': 'hi'},
-        groupId: 'g1',
-        selfId: 'self-reg',
-        recipients: const <String>['reg-a', 'reg-b', 'reg-c'],
-        metadata: const <String, dynamic>{'chatId': 'g1'},
-      );
-
-      // The group cipher runs exactly once — the whole point of Sender Keys.
-      expect(payload.encodeGroupCalls, hasLength(1));
-      expect(payload.encodeGroupCalls.first.groupId, equals('g1'));
-      expect(payload.encodeGroupCalls.first.selfId, equals('self-reg'));
-
-      // A single send carries the SAME pre-framed blob to all recipients.
-      expect(pipe.sendCalls, hasLength(1));
-      expect(pipe.sendCalls.first.type, equals(groupMessageType));
-      expect(pipe.sendCalls.first.recipients, equals(<String>['reg-a', 'reg-b', 'reg-c']));
-      expect(pipe.sendCalls.first.payload[SignalEventCodec.groupBlobPayloadKey], equals('framed-blob'));
-      // PRD-154 — sendGroupMessage tags the wire event as Sender-Key encrypted.
-      expect(pipe.sendCalls.first.metadata, equals(<String, dynamic>{'chatId': 'g1', 'encryptionType': 'sk'}));
     });
 
     test('flush forwards once per call', () async {

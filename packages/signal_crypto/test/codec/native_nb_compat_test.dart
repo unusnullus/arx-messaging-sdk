@@ -4,8 +4,10 @@ import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   test('unchanged Native decoder opens SDK NB carrier from initial bot endpoint PreKey without fetching sender keys', () async {
     final CodecTestEnv env = CodecTestEnv();
     await env.setUp(bobPreKeyProviderOverride: FailingPreKeyProvider());

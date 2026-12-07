@@ -4,11 +4,9 @@
 /// native-only library:
 /// - the production [SignalCodec] and its services (encryption, decryption,
 ///   sessions, compression, prekey bundles);
-/// - the group cipher (Sender Keys, PRD-154): [GroupEncryptionService],
-///   [GroupDecryptionService], [SkdmService] and the cleartext
-///   [GroupMessageFrame], which ARX Web's inbound group path needs (PRD-279J
-///   M0.6, AM-2807). They were already in this barrel's closure through
-///   [SignalCodec]; exporting them adds no library to it;
+/// - the cleartext [GroupMessageFrame] and [SignalCodec.rejectSenderKeyMessage]:
+///   Sender Keys are retired (AM-1809), so a Sender-Key frame from an older
+///   client is surfaced as an undecryptable group message, never decrypted;
 /// - key generation and [SignalCryptoKeyManager];
 /// - durable identity decisions through [CommonSqliteIdentityChangeStore],
 ///   with a host-supplied persistence barrier (AM-3212);
@@ -34,6 +32,7 @@ export 'package:signal_crypto/src/persistence/common_sqlite_identity_change_stor
     show CommonSqliteIdentityChangeStore, IdentityChangePersistenceException;
 export 'package:signal_crypto/src/persistence/common_sqlite_operation_queue.dart' show CommonSqliteOperationQueue;
 
+export 'signal_types.dart';
 export 'src/codec/event_decode_rejected.dart';
 export 'src/codec/group_message_frame.dart';
 export 'src/codec/signal_codec.dart';
@@ -59,14 +58,10 @@ export 'src/protocol/compression_service.dart';
 export 'package:signal_crypto/src/protocol/decryption_result.dart';
 export 'src/protocol/decryption_service.dart';
 export 'src/protocol/encryption_service.dart';
-export 'src/protocol/group_decryption_service.dart';
-export 'src/protocol/group_encryption_service.dart';
 export 'src/protocol/rust_signal_engine.dart';
 export 'src/protocol/session_service.dart';
-export 'src/protocol/skdm_service.dart';
 export 'src/store/signal_identity_key_store.dart';
 export 'src/store/signal_pre_key_store.dart';
 export 'src/store/signal_protocol_store.dart';
-export 'src/store/signal_sender_key_store.dart';
 export 'src/store/signal_session_store.dart';
 export 'src/store/signal_signed_pre_key_store.dart';

@@ -13,7 +13,6 @@ class LightweightSecureMessengerImpl implements LightweightSecureMessenger {
   final EventTypeRegistry _registry;
   final SingleEventFetcher _singleEventFetcher;
   final SignalProtocolStore _protocolStore;
-  final SignalSenderKeyStore? _senderKeyStore;
   final Future<RemotePreKeyData> Function(String peerId) _fetchPreKeys;
   final EncryptionPolicy _encryptionPolicy;
   final Duration _fetchTimeout;
@@ -27,7 +26,6 @@ class LightweightSecureMessengerImpl implements LightweightSecureMessenger {
     required EventTypeRegistry registry,
     required SingleEventFetcher singleEventFetcher,
     required SignalProtocolStore protocolStore,
-    SignalSenderKeyStore? senderKeyStore,
     required Future<RemotePreKeyData> Function(String peerId) fetchPreKeys,
     required EncryptionPolicy encryptionPolicy,
     required Duration fetchTimeout,
@@ -37,7 +35,6 @@ class LightweightSecureMessengerImpl implements LightweightSecureMessenger {
   }) : _registry = registry,
        _singleEventFetcher = singleEventFetcher,
        _protocolStore = protocolStore,
-       _senderKeyStore = senderKeyStore,
        _fetchPreKeys = fetchPreKeys,
        _encryptionPolicy = encryptionPolicy,
        _fetchTimeout = fetchTimeout,
@@ -62,11 +59,7 @@ class LightweightSecureMessengerImpl implements LightweightSecureMessenger {
     }
 
     final BufferingProtocolStore overlay = BufferingProtocolStore(_protocolStore);
-    // Group decode advances the sender-key chain (GroupCipher consumes the
-    // message key); buffer it so the preview never persists state the main app
-    // still needs to decrypt the same message.
-    final SignalSenderKeyStore? senderKeyOverlay = _senderKeyStore == null ? null : BufferingSenderKeyStore(_senderKeyStore);
-    final SignalCodec signalCodec = _buildSignalCodec(overlay, senderKeyOverlay);
+    final SignalCodec signalCodec = _buildSignalCodec(overlay);
     final SignalEventCodec signalEventCodec = SignalEventCodec(codec: signalCodec);
     final EventCodec eventCodec = type.b64encode ? Base64WrapperCodec(inner: signalEventCodec) : signalEventCodec;
 
@@ -84,22 +77,13 @@ class LightweightSecureMessengerImpl implements LightweightSecureMessenger {
     }
   }
 
-  SignalCodec _buildSignalCodec(SignalProtocolStore protocolStore, SignalSenderKeyStore? senderKeyStore) {
+  SignalCodec _buildSignalCodec(SignalProtocolStore protocolStore) {
     final LogFn? codecLog = _logConfig.codec?.resolve();
     final LogFn? encryptionLog = _logConfig.encryption?.resolve();
     final LogFn? decryptionLog = _logConfig.decryption?.resolve();
     final LogFn? sessionLog = _logConfig.session?.resolve();
     final SignalCryptoEventStreamImpl eventStream = SignalCryptoEventStreamImpl(onLog: sessionLog);
     final ApiPreKeyProvider preKeyProvider = ApiPreKeyProvider(fetchRemotePreKeys: _fetchPreKeys);
-
-    // PRD-154 — wire the group decode path when a sender-key store is available
-    // so Sender-Key group messages render real notification previews instead of
-    // the generic placeholder. The preview only decodes, so no SkdmService is
-    // needed; absence of a store leaves the codec pairwise-only (decodeGroup
-    // then throws → caught → null → placeholder, exactly as before).
-    final GroupDecryptionService? groupDecryptionService = senderKeyStore == null
-        ? null
-        : GroupDecryptionService(senderKeyStore: senderKeyStore, onLog: decryptionLog);
 
     return SignalCodec(
       encryptionService: SignalEncryptionService(protocolStore: protocolStore, onLog: encryptionLog),
@@ -115,7 +99,6 @@ class LightweightSecureMessengerImpl implements LightweightSecureMessenger {
       eventSink: eventStream,
       sessionService: SignalSessionService(protocolStore: protocolStore, onLog: sessionLog),
       bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog),
-      groupDecryptionService: groupDecryptionService,
       onLog: codecLog,
     );
   }

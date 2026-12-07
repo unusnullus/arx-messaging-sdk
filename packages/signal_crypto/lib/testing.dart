@@ -5,9 +5,9 @@ library;
 
 export 'src/store_testing/in_memory_identity_key_store.dart';
 export 'src/store_testing/in_memory_pre_key_store.dart';
-export 'src/store_testing/in_memory_sender_key_store.dart';
 export 'src/store_testing/in_memory_signed_pre_key_store.dart';
 export 'src/store_testing/in_memory_session_store.dart';
+export 'src/store_testing/sync_key_helpers.dart';
 export 'src/store_testing/in_memory_protocol_store.dart';
 
 // Test-only scheduling hook for deterministic peer-lock ordering checks.

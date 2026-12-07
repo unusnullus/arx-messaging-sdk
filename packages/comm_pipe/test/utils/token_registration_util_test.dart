@@ -4,11 +4,14 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'package:arx_signal_rust/arx_signal_rust.dart' show initArxSignalRust;
 import 'package:comm_pipe/comm_pipe.dart';
 import 'package:test/test.dart';
 import 'package:web3dart/web3dart.dart';
 
 void main() {
+  setUpAll(initArxSignalRust);
+
   group('WalletRegistrationUtil', () {
     const WalletRegistrationUtil util = WalletRegistrationUtil();
 
@@ -42,6 +45,17 @@ void main() {
       expect(request['signed_prekey_signature'], isA<String>());
       expect(request['prekeys'], isA<List<dynamic>>());
       expect((request['prekeys'] as List<dynamic>).length, 100);
+      // AM-1809: Rust libsignal keys keep the wire shape: 33-byte public keys
+      // with the 0x05 type byte, a 64-byte XEdDSA signature, ids from 0.
+      for (final String key in <String>[request['identity_key'] as String, request['signed_prekey'] as String]) {
+        final Uint8List bytes = base64Decode(key);
+        expect(bytes.length, 33);
+        expect(bytes.first, 5);
+      }
+      expect(base64Decode(request['signed_prekey_signature'] as String).length, 64);
+      final List<dynamic> prekeys = request['prekeys'] as List<dynamic>;
+      expect((prekeys.first as Map<String, dynamic>)['id'], 0);
+      expect(base64Decode((prekeys.first as Map<String, dynamic>)['key'] as String).length, 33);
     });
 
     test('buildRegisterRequest without a challenge keeps the legacy private_key and mints a token', () {

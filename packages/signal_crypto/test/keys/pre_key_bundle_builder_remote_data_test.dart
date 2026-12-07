@@ -2,13 +2,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
+import '../support/signal_test_peer.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late PreKeyBundleBuilder bundleBuilder;
   late IdentityKeyPair remoteIdentity;
   late ECKeyPair remoteSignedPreKeyPair;
