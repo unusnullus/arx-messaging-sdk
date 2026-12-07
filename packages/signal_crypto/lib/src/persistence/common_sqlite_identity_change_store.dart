@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
+import 'package:signal_crypto/signal_types.dart';
 import 'package:signal_crypto/src/facade/models/identity_change.dart';
 import 'package:signal_crypto/src/persistence/common_sqlite_operation_queue.dart';
 import 'package:signal_crypto/src/persistence/cypher_key_entity.dart';

@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:arx_signal_rust/arx_signal_rust.dart' as rust;
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show Curve;
 
 import '../protocol/rust_signal_engine.dart';
 
@@ -39,20 +38,17 @@ abstract final class SignalIdentitySignatures {
     }
   }
 
-  /// [verify] for callers that are synchronous. It runs in Rust once the
-  /// library is loaded (the app starts loading it when the messenger is
-  /// created; see [RustSignalEngine.ensureInitialized]). Before that it runs
-  /// on libsignal_protocol_dart, which decides the same way; that fallback
-  /// goes when the Dart library does (Phase 2).
+  /// [verify] for callers that are synchronous. It runs in Rust, so the
+  /// library must be loaded first (the app starts loading it when the messenger
+  /// is created; see [RustSignalEngine.ensureInitialized]): before that it
+  /// throws a [StateError] rather than answer for a signature it could not
+  /// check. Once loaded, a malformed key or signature is false, never a throw.
   static bool verifySync({required Uint8List publicKey, required Uint8List message, required Uint8List signature}) {
+    if (!rust.isArxSignalRustLoaded) {
+      throw StateError('The Rust Signal library is not loaded: await RustSignalEngine.ensureInitialized() first');
+    }
     try {
-      if (rust.isArxSignalRustLoaded) {
-        return rust.identityVerify(publicKey: publicKey, message: message, signature: signature);
-      }
-      // libsignal_protocol_dart 0.7.4 clears the top bit of signature[63] in
-      // the buffer it is given, so it gets a copy: the caller's bytes may be
-      // verified again, or stored.
-      return Curve.verifySignature(Curve.decodePoint(publicKey, 0), message, Uint8List.fromList(signature));
+      return rust.identityVerify(publicKey: publicKey, message: message, signature: signature);
     } catch (_) {
       return false;
     }

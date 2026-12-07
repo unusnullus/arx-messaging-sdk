@@ -1,9 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:arx_signal_rust/arx_signal_rust.dart' as rust;
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
-// ignore: implementation_imports
-import 'package:libsignal_protocol_dart/src/invalid_message_exception.dart';
+import 'package:signal_crypto/signal_types.dart';
 
 import '../facade/exceptions.dart';
 import '../keys/signal_pre_key_bundle.dart';
@@ -59,7 +57,7 @@ class SignalSessionInfo {
 
   /// False when libsignal refuses to encrypt on this session: its first
   /// message was never answered and it is older than libsignal's 30-day limit
-  /// for unacknowledged sessions. A session libsignal_protocol_dart 0.7.4
+  /// for unacknowledged sessions. A session the Dart libsignal client 0.7.4
   /// started and the peer never answered records no creation time, so it
   /// always counts as too old. Such a session is replaced from a fresh bundle;
   /// it stays in the record as a previous state and still decrypts.
@@ -79,7 +77,7 @@ class SignalSessionInfo {
 /// run inside its transaction (see `runProtocolTransaction`), exactly as they
 /// did around `SessionCipher` / `SessionBuilder`.
 ///
-/// Failures surface as the libsignal_protocol_dart exception types the rest of
+/// Failures surface as the Dart libsignal client exception types the rest of
 /// the stack already handles ([NoSessionException],
 /// [UntrustedIdentityException], [DuplicateMessageException],
 /// [InvalidKeyIdException], [InvalidMessageException], [InvalidKeyException]),
@@ -114,7 +112,7 @@ class RustSignalEngine {
   /// Starts a session with [address] from [bundle]: PQXDH when the bundle has
   /// a Kyber prekey, X3DH otherwise. The SPQR ratchet is always requested and
   /// falls back, per session, to the classical double ratchet with a peer
-  /// that does not answer it (libsignal_protocol_dart 0.7.4).
+  /// that does not answer it (the Dart libsignal client 0.7.4).
   Future<void> processPreKeyBundle(SignalProtocolStore store, SignalProtocolAddress address, PreKeyBundle bundle) async {
     await ensureInitialized();
     final SignalKyberPreKey? kyber = bundle is SignalPreKeyBundle ? bundle.kyberPreKey : null;

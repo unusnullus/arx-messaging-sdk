@@ -2,6 +2,7 @@ import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 /// Wire values that must reject JSON-shaped payloads (policy requires encryption).
 const List<String> kEncryptedWireValuesUnderTestPolicy = <String>[
@@ -27,6 +28,7 @@ const List<String> kEncryptedWireValuesUnderTestPolicy = <String>[
 ];
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late CodecTestEnv env;
 
   setUp(() async {

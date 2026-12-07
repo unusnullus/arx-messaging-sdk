@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/testing.dart';
 import 'package:signal_secure_messenger/signal_secure_messenger.dart';
 import 'package:test/test.dart';
@@ -14,6 +13,7 @@ InMemoryProtocolStore _newStore() {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('SecureMessengerFactory.create', () {
     late SecureMessenger messenger;
 

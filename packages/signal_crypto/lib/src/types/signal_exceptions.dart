@@ -1,7 +1,7 @@
 import 'identity_key.dart';
 
 /// Exceptions the stores, the codec and the engine throw or classify. They keep
-/// the names, constructors and `toString` text of the `libsignal_protocol_dart`
+/// the names, constructors and `toString` text of the Dart libsignal client
 /// 0.7.4 classes they replace (AM-1809), so a `catch` clause only changes its
 /// import.
 

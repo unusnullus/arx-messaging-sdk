@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 
 /// AM-1809 — byte compatibility of the repo's own Signal value types.
 ///
-/// Existing devices hold SQLite rows written by `libsignal_protocol_dart` 0.7.4
+/// Existing devices hold SQLite rows written by the Dart libsignal client 0.7.4
 /// and by Rust libsignal. These vectors were produced by 0.7.4 before it was
 /// removed; the types must parse every one and write the identical bytes back.
 Uint8List hex(String s) => Uint8List.fromList(<int>[for (int i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)]);
@@ -110,7 +110,7 @@ void main() {
   group('XEdDSA', () {
     final Uint8List message = Uint8List.fromList('AM-1809 golden message'.codeUnits);
 
-    test('a signature written by libsignal_protocol_dart 0.7.4 verifies', () {
+    test('a signature written by the Dart libsignal client 0.7.4 verifies', () {
       expect(Curve.verifySignature(Curve.decodePoint(aPub, 0), message, hex(xeddsaSignatureHex)), isTrue);
     });
 

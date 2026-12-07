@@ -5,7 +5,7 @@ import 'package:protobuf/protobuf.dart' show CodedBufferReader;
 /// The three protobuf layouts the key stores persist (`IdentityKeyPairStructure`,
 /// `PreKeyRecordStructure`, `SignedPreKeyRecordStructure`, from libsignal's
 /// `LocalStorageProtocol.proto`), read and written without generated classes.
-/// The bytes are the ones `libsignal_protocol_dart` 0.7.4 and libsignal (Rust)
+/// The bytes are the ones the Dart libsignal client 0.7.4 and libsignal (Rust)
 /// write: fields in number order, a field written only when set, varint ids,
 /// length-delimited keys, little-endian fixed64 timestamps.
 ///

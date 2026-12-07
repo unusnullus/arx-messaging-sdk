@@ -1,18 +1,17 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 // The libsignal barrel does not export this one, and it is the type that
 // discriminates a post-X3DH MAC failure from a bare lookup miss — so the test
 // reaches for it the same way `decryption_service.dart` does, suppression
 // included.
-// ignore: implementation_imports
-import 'package:libsignal_protocol_dart/src/invalid_message_exception.dart';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/src/facade_impl/signal_crypto_event_stream.dart';
 import 'package:test/test.dart';
 
 import 'signal_test_helper.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
+import '../support/signal_test_peer.dart';
 
 /// AM-1730 — the FRESH-PEER half of the desync reclassification, and the half
 /// that regressed.
@@ -33,6 +32,7 @@ import 'signal_test_helper.dart';
 /// which is the point: the test is the only thing standing between a future
 /// re-poisoning and a silent loss of every first contact.
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   /// The id `signal_test_helper.dart` puts in Bob's bundle. Replacing the
   /// PRIVATE half under that id, after Alice has already processed the bundle
   /// carrying the PUBLIC half, is the pool de-sync.

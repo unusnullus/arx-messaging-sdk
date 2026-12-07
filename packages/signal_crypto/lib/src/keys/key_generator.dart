@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:arx_signal_rust/arx_signal_rust.dart' as rust;
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' as signal;
+import 'package:signal_crypto/signal_types.dart' as signal;
 
 import '../constants.dart';
 import '../protocol/rust_signal_engine.dart';
@@ -19,7 +19,7 @@ class GeneratedKyberPreKey {
 }
 
 /// Generates Signal key material on Rust libsignal (AM-1809). The records are
-/// the same serialization libsignal_protocol_dart 0.7.4 wrote, so they are
+/// the same serialization the Dart libsignal client 0.7.4 wrote, so they are
 /// returned as its record types, which the stores take through Phase 1.
 class SignalKeyGenerator {
   Future<signal.IdentityKeyPair> generateIdentityKeyPair() async {

@@ -32,6 +32,7 @@ export 'package:signal_crypto/src/persistence/common_sqlite_identity_change_stor
     show CommonSqliteIdentityChangeStore, IdentityChangePersistenceException;
 export 'package:signal_crypto/src/persistence/common_sqlite_operation_queue.dart' show CommonSqliteOperationQueue;
 
+export 'signal_types.dart';
 export 'src/codec/event_decode_rejected.dart';
 export 'src/codec/group_message_frame.dart';
 export 'src/codec/signal_codec.dart';

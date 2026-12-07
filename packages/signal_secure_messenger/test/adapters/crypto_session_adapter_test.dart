@@ -1,5 +1,4 @@
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_codec.dart';
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
@@ -55,6 +54,7 @@ class _UnusedPreKeyProvider implements PreKeyProvider {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('CryptoSessionAdapter', () {
     test('onPeerRestored delegates to codec.resetPeerSession with the same peerId', () async {
       final _RecordingSignalCodec codec = _RecordingSignalCodec.build();

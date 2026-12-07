@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
 import 'package:signal_crypto/src/codec/internal_session_manager.dart';
@@ -77,6 +76,7 @@ class _FailingPreKeyProvider implements PreKeyProvider {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   const int signedPreKeyId = 22;
   const int oneTimePreKeyId = 31337;
   const String bobPeerId = 'bob';
@@ -314,7 +314,7 @@ void main() {
       final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
       expect(await sessionService.hasSession(bobAddr), isTrue);
 
-      final Uint8List originalBaseKey = Uint8List.fromList((await aliceStore.loadSession(bobAddr)).sessionState.aliceBaseKey);
+      final Uint8List originalRecord = (await aliceStore.loadSession(bobAddr)).serialize();
       final SignalProtocolAddress aliceAddr = addressParser.parse('alice');
       final Uint8List first = await SignalEncryptionService(protocolStore: aliceStore).encryptBytes(Uint8List.fromList(<int>[1]), bobAddr);
       await SignalDecryptionService(protocolStore: bobStore).decryptBytes(first, aliceAddr);
@@ -331,7 +331,7 @@ void main() {
       await manager.rebuildSession(bobPeerId);
 
       expect(await sessionService.hasSession(bobAddr), isTrue, reason: 'a fresh session exists after rebuild');
-      expect((await aliceStore.loadSession(bobAddr)).sessionState.aliceBaseKey, isNot(equals(originalBaseKey)));
+      expect((await aliceStore.loadSession(bobAddr)).serialize(), isNot(equals(originalRecord)), reason: 'a new session replaced the old one');
       final DecryptionResult result = await SignalDecryptionService(protocolStore: aliceStore).decryptBytes(delayed, bobAddr);
       expect(result.bytes, <int>[2], reason: 'libsignal retains the previous session for delayed authenticated ciphertext');
       await Future<void>.delayed(Duration.zero);

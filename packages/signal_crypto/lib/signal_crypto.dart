@@ -24,6 +24,9 @@ export 'src/store/signal_session_store.dart';
 export 'src/store/signal_signed_pre_key_store.dart';
 export 'src/store/signal_protocol_store.dart';
 
+// Signal value types (AM-1809)
+export 'signal_types.dart';
+
 // Constants
 export 'src/constants.dart';
 

@@ -1,14 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide
-        InMemoryIdentityKeyStore,
-        InMemoryPreKeyStore,
-        InMemorySessionStore,
-        InMemorySignedPreKeyStore,
-        InMemorySignalProtocolStore,
-        SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 import 'package:pipe_log/pipe_log.dart';
 
 import '../persistence/cypher_key_dao.dart';
@@ -231,7 +224,7 @@ class SqliteProtocolStore extends SignalProtocolStore implements TransactionalPr
     _rustEngineMarked = true;
   }
 
-  /// The engine marker, or null while only libsignal_protocol_dart has written
+  /// The engine marker, or null while only the Dart libsignal client has written
   /// to this database (every record is then still readable by Dart 0.7.4).
   Future<String?> engineMarker() async {
     final ResultSet rows = await _dao.selectByIdAndType(kSignalEngineMarkerId, CypherKeyType.engineMarker);

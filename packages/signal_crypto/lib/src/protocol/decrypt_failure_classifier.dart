@@ -1,8 +1,6 @@
 // ignore_for_file: implementation_imports
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
-// `InvalidMessageException` is not re-exported by the libsignal barrel.
-import 'package:libsignal_protocol_dart/src/invalid_message_exception.dart';
+import 'package:signal_crypto/signal_types.dart';
 import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
 
 import '../facade/decrypt_failure_kind.dart';

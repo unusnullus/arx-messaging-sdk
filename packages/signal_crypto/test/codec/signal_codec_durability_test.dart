@@ -5,8 +5,10 @@ import 'package:signal_crypto/signal_crypto_codec.dart';
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late CodecTestEnv env;
 
   setUp(() async {

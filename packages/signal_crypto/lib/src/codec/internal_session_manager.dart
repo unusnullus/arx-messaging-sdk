@@ -1,4 +1,4 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 
 import '../facade/crypto_event_stream.dart';
 import '../facade/exceptions.dart';

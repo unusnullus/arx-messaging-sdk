@@ -1,8 +1,9 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide InMemoryIdentityKeyStore, InMemorySignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late InMemoryIdentityKeyStore store;
   late IdentityKeyPair identityKeyPair;
   const int addressId = 42;

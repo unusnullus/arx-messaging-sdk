@@ -1,16 +1,9 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide
-        InMemoryIdentityKeyStore,
-        InMemoryPreKeyStore,
-        InMemorySessionStore,
-        InMemorySignedPreKeyStore,
-        InMemorySignalProtocolStore,
-        SignalProtocolStore;
+import 'package:signal_crypto/testing.dart';
 import 'package:signal_crypto/signal_crypto_stores.dart';
-import 'package:signal_crypto/src/store_testing/in_memory_protocol_store.dart';
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('BufferingProtocolStore', () {
     late InMemoryProtocolStore underlying;
     late BufferingProtocolStore overlay;
@@ -22,7 +15,7 @@ void main() {
     });
 
     test('buffers session writes without mutating the underlying store', () async {
-      final SignalProtocolAddress address = SignalProtocolAddress('peer', 1);
+      const SignalProtocolAddress address = SignalProtocolAddress('peer', 1);
       final SessionRecord session = SessionRecord();
 
       await overlay.storeSession(address, session);
@@ -31,7 +24,7 @@ void main() {
     });
 
     test('deleteSession in overlay hides sessions from subsequent reads', () async {
-      final SignalProtocolAddress address = SignalProtocolAddress('peer', 1);
+      const SignalProtocolAddress address = SignalProtocolAddress('peer', 1);
       final SessionRecord session = SessionRecord();
       await underlying.storeSession(address, session);
 

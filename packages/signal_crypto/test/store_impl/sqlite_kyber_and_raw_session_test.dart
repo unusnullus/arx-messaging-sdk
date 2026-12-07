@@ -4,7 +4,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_messaging.dart';
 import 'package:sqlite3/common.dart';
@@ -15,7 +14,9 @@ import '../test_helpers.dart';
 const SignalProtocolAddress _alice = SignalProtocolAddress('alice', kSignalDeviceId);
 const SignalProtocolAddress _bob = SignalProtocolAddress('bob', kSignalDeviceId);
 
-Future<({SqliteProtocolStore store, SignalKeyDatabase db, RegistrationKeyPayload registration, PreKeyBatchPayload batch})> _device() async {
+typedef _TestDevice = ({SqliteProtocolStore store, SignalKeyDatabase db, RegistrationKeyPayload registration, PreKeyBatchPayload batch});
+
+Future<_TestDevice> _device() async {
   final SignalKeyDatabase db = await openTestDatabase();
   final SqliteProtocolStore store = SqliteProtocolStore(dao: db.dao, localRegistrationId: 7);
   final SignalCryptoKeyManager keys = SignalCryptoKeyManager(
@@ -44,7 +45,7 @@ RemotePreKeyData _bundle(RegistrationKeyPayload registration, KyberPreKeyEntry k
 
 void main() {
   test('Kyber prekeys: one-time and last-resort share ids, only one-time keys are consumed', () async {
-    final device = await _device();
+    final _TestDevice device = await _device();
     addTearDown(device.db.close);
     final SqliteProtocolStore store = device.store;
     final int lastResort = device.registration.kyberLastResortPreKey!.id;
@@ -84,8 +85,8 @@ void main() {
   });
 
   test('a PQXDH receive commits session, identity and both consumed prekeys together', () async {
-    final alice = await _device();
-    final bob = await _device();
+    final _TestDevice alice = await _device();
+    final _TestDevice bob = await _device();
     addTearDown(alice.db.close);
     addTearDown(bob.db.close);
     final KyberPreKeyEntry kyber = bob.batch.kyberPreKeys.first;
@@ -117,8 +118,8 @@ void main() {
   });
 
   test('a PreKey message that names a Kyber prekey this device does not hold is a missing prekey, and writes nothing', () async {
-    final alice = await _device();
-    final bob = await _device();
+    final _TestDevice alice = await _device();
+    final _TestDevice bob = await _device();
     addTearDown(alice.db.close);
     addTearDown(bob.db.close);
     final KyberPreKeyEntry kyber = bob.batch.kyberPreKeys.first;

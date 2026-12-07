@@ -7,6 +7,7 @@ import 'package:signal_crypto/src/codec/payload_decode/uncompressed_json_fallbac
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 /// AM-1809 — temporary non-gzip decoder fallback for xmessenger-android.
 ///
@@ -14,6 +15,7 @@ import 'helpers/codec_test_env.dart';
 /// gzip. These tests encrypt that shape on Alice's side over a real session and
 /// decode it on Bob's.
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late CodecTestEnv env;
 
   tearDown(() => env.tearDown());

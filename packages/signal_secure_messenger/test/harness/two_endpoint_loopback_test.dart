@@ -7,7 +7,7 @@ import 'package:comm_pipe/comm_pipe.dart';
 // ignore: depend_on_referenced_packages
 import 'package:fixnum/fixnum.dart';
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide InMemorySenderKeyStore, SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 import 'package:signal_crypto/signal_crypto_messaging.dart' show GroupMessageFrame;
 import 'package:signal_crypto/testing.dart';
 import 'package:signal_secure_messenger/signal_secure_messenger.dart';
@@ -253,6 +253,7 @@ Future<void> _waitUntil(bool Function() cond, {Duration timeout = const Duration
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('Two-endpoint loopback (PRD-235 Layer A · crypto integration)', () {
     late Directory tmp;
     late LoopbackBus bus;

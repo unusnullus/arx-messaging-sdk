@@ -1,16 +1,9 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide
-        InMemoryIdentityKeyStore,
-        InMemoryPreKeyStore,
-        InMemorySessionStore,
-        InMemorySignedPreKeyStore,
-        InMemorySignalProtocolStore,
-        SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('scaffold smoke tests', () {
     test('signal_crypto.dart barrel resolves all store interfaces', () {
       // Verify that the barrel exports compile and the abstract types exist.

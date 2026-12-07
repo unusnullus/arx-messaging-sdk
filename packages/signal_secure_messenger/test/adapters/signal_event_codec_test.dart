@@ -6,7 +6,6 @@ import 'package:comm_pipe/comm_pipe.dart';
 // ignore: depend_on_referenced_packages
 import 'package:fixnum/fixnum.dart';
 // ignore: depend_on_referenced_packages
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_codec.dart';
 import 'package:signal_crypto/signal_crypto_lifecycle.dart';
@@ -171,6 +170,7 @@ class _RoutingSpyCodec implements SignalCodec {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   test('the adapter imports the signal_crypto messaging barrel once (Copilot 4117746429: no duplicate import)', () {
     final List<String> imports = File(
       'lib/src/adapters/signal_event_codec.dart',

@@ -1,17 +1,13 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
+import 'package:signal_crypto/signal_types.dart';
 
-/// Abstract pre-key store that wraps [PreKeyStore] from libsignal.
-abstract class SignalPreKeyStore extends PreKeyStore {
-  @override
+/// Abstract pre-key store.
+abstract class SignalPreKeyStore {
   Future<PreKeyRecord> loadPreKey(int preKeyId);
 
-  @override
   Future<void> storePreKey(int preKeyId, PreKeyRecord record);
 
-  @override
   Future<bool> containsPreKey(int preKeyId);
 
-  @override
   Future<void> removePreKey(int preKeyId);
 
   /// Returns the highest stored one-time pre-key ID, or `null` if none exist.

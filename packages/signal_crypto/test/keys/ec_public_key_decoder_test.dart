@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late EcPublicKeyDecoder decoder;
 
   setUp(() {

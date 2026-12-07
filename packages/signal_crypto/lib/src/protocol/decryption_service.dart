@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
-// ignore: implementation_imports
-import 'package:libsignal_protocol_dart/src/invalid_message_exception.dart';
+import 'package:signal_crypto/signal_types.dart';
 
 import '../facade/crypto_event_stream.dart';
 import 'package:pipe_log/pipe_log.dart';

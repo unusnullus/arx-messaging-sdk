@@ -1,4 +1,3 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
 

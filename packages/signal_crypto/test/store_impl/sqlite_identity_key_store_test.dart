@@ -1,5 +1,5 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide InMemoryIdentityKeyStore, InMemorySignalProtocolStore, SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
+import 'package:signal_crypto/testing.dart';
 import 'package:signal_crypto/src/persistence/cypher_key_entity.dart';
 import 'package:signal_crypto/src/persistence/signal_key_database.dart';
 import 'package:signal_crypto/src/store_impl/sqlite_identity_key_store.dart';
@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import '../test_helpers.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late SignalKeyDatabase db;
   late SqliteIdentityKeyStore store;
   const int localRegId = 12345;

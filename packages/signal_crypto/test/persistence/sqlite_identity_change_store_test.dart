@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, IdentityKeyPair, generateIdentityKeyPair;
+import 'package:signal_crypto/testing.dart';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:sqlite3/common.dart' show SqliteException;
 import 'package:test/test.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late Directory directory;
   late SignalKeyDatabase db;
   late IdentityKeyPair local;

@@ -4,6 +4,7 @@
 /// by `signal_secure_messenger` for DI wiring.
 library;
 
+export 'signal_types.dart';
 export 'src/store/signal_identity_key_store.dart';
 export 'src/store/signal_pre_key_store.dart';
 export 'src/store/signal_protocol_store.dart';

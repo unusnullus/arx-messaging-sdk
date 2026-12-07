@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 
 import 'package:pipe_log/pipe_log.dart';
 import 'package:signal_crypto/src/protocol/session_crypto_mutex.dart';
@@ -96,24 +96,25 @@ class SignalSessionService {
     }
   }
 
-  /// Processes an inbound [PreKeySignalMessage] to establish a session.
-  Future<void> processPreKeyMessage(SignalProtocolAddress address, PreKeySignalMessage message) {
+  /// Processes an inbound `PreKeySignalMessage` ([preKeySignalMessage] is its
+  /// serialized form) to establish a session; the message's plaintext is
+  /// discarded.
+  Future<void> processPreKeyMessage(SignalProtocolAddress address, Uint8List preKeySignalMessage) {
     return sessionCryptoMutex.run(
       address.getName(),
-      () => runProtocolTransaction(_protocolStore, () => _processPreKeyMessageLocked(address, message)),
+      () => runProtocolTransaction(_protocolStore, () => _processPreKeyMessageLocked(address, preKeySignalMessage)),
     );
   }
 
-  Future<void> _processPreKeyMessageLocked(SignalProtocolAddress address, PreKeySignalMessage message) async {
+  Future<void> _processPreKeyMessageLocked(SignalProtocolAddress address, Uint8List bytes) async {
     final String addressTag = '${address.getName()}:${address.getDeviceId()}';
-    final Object preKeyIdLog = message.getPreKeyId().isPresent ? message.getPreKeyId().value : 'none';
-    _onLog?.call(
-      LogLevel.info,
-      'processPreKeyMessage: address=$addressTag preKeyId=$preKeyIdLog signedPreKeyId=${message.getSignedPreKeyId()}',
-    );
     try {
-      final Uint8List bytes = message.serialize();
-      await _engine.decrypt(_protocolStore, address, await _engine.inspect(bytes), bytes);
+      final SignalCiphertextInfo info = await _engine.inspect(bytes);
+      _onLog?.call(
+        LogLevel.info,
+        'processPreKeyMessage: address=$addressTag preKeyId=${info.preKeyId ?? 'none'} signedPreKeyId=${info.signedPreKeyId}',
+      );
+      await _engine.decrypt(_protocolStore, address, info, bytes);
       _onLog?.call(LogLevel.info, 'processPreKeyMessage: success address=$addressTag');
     } catch (e) {
       _onLog?.call(LogLevel.warn, 'processPreKeyMessage: failed address=$addressTag error=$e');

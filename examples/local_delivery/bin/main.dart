@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKeyPair, PreKeyRecord;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_secure_messenger/signal_secure_messenger.dart';
 import 'package:sqlite3/sqlite3.dart';

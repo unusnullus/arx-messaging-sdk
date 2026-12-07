@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_messaging.dart' show PreKeyProvider, RemotePreKeyData, SignalCodec;
 import 'package:signal_crypto/testing.dart';
@@ -14,6 +13,7 @@ import 'package:test/test.dart';
 import 'signal_test_helper.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late Directory directory;
   late SignalKeyDatabase db;
   late _PausedStore store;
@@ -488,7 +488,7 @@ void main() {
     final List<String> completed = <String>[];
     final Future<void> processing = SignalSessionService(
       protocolStore: pair.bobStore,
-    ).processPreKeyMessage(pair.aliceAddress, PreKeySignalMessage(ciphertext)).then((_) => completed.add('prekey'));
+    ).processPreKeyMessage(pair.aliceAddress, ciphertext).then((_) => completed.add('prekey'));
     final Future<void> decrypting = SignalDecryptionService(
       protocolStore: secondReceiver,
     ).decryptBytes(ciphertext, pair.aliceAddress).then((_) => completed.add('decrypt'));

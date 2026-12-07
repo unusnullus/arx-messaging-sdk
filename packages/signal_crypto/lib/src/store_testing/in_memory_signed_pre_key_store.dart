@@ -1,4 +1,4 @@
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide InMemorySignedPreKeyStore, InMemorySignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 
 import '../store/signal_signed_pre_key_store.dart';
 

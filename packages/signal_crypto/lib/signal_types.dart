@@ -2,7 +2,7 @@
 /// (AM-1809): addresses, identity and EC keys, prekey and session records, the
 /// prekey bundle, [Curve], and the protocol exceptions.
 ///
-/// They keep the names and API of the `libsignal_protocol_dart` 0.7.4 classes
+/// They keep the names and API of the Dart libsignal client 0.7.4 classes
 /// they replace and read and write the same bytes (the 0x05-prefixed public
 /// keys, libsignal's `IdentityKeyPairStructure`, `PreKeyRecordStructure` and
 /// `SignedPreKeyRecordStructure`). Curve25519 and XEdDSA run in Rust

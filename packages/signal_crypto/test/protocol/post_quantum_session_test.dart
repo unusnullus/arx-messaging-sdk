@@ -4,11 +4,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_messaging.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
+import '../fixtures/dart_0_7_4_unanswered_session.dart';
 
 const SignalProtocolAddress _alice = SignalProtocolAddress('alice', kSignalDeviceId);
 const SignalProtocolAddress _bob = SignalProtocolAddress('bob', kSignalDeviceId);
@@ -17,7 +17,7 @@ class _Device {
   _Device(this.store, this.registration, this.batch);
 
   final InMemoryProtocolStore store;
-  final RegistrationKeyPayload registration;
+  final RegistrationKeyPayload? registration;
   final PreKeyBatchPayload? batch;
   int _served = 0;
 
@@ -45,6 +45,7 @@ class _Device {
   /// a one-time Kyber prekey while any is left, then the last-resort key.
   RemotePreKeyData nextBundle() {
     final int i = _served++;
+    final RegistrationKeyPayload registration = this.registration!;
     final PreKeyBatchPayload? batch = this.batch;
     final KyberPreKeyEntry? kyber = batch != null && i < batch.kyberPreKeys.length
         ? batch.kyberPreKeys[i]
@@ -79,6 +80,7 @@ Future<void> _converse(_Device alice, _Device bob) async {
 }
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   test('two Kyber-capable devices negotiate PQXDH + SPQR and consume the one-time Kyber prekey', () async {
     final _Device alice = await _Device.create(kyber: true);
     final _Device bob = await _Device.create(kyber: true);
@@ -113,7 +115,7 @@ void main() {
   test('a bundle without a Kyber prekey gives an X3DH session', () async {
     final _Device alice = await _Device.create(kyber: true);
     final _Device bob = await _Device.create(kyber: false);
-    expect(bob.registration.kyberLastResortPreKey, isNull);
+    expect(bob.registration!.kyberLastResortPreKey, isNull);
 
     await alice.sessions.buildSession(_bob, PreKeyBundleBuilder().buildFromRemoteData(peerId: 'bob', data: bob.nextBundle()));
     await _converse(alice, bob);
@@ -157,45 +159,39 @@ void main() {
     expect(classifyDecryptFailure(const MalformedCiphertextException('x')), DecryptFailureKind.malformed);
   });
 
-  test('a session libsignal_protocol_dart started and the peer never answered is replaced, and still decrypts', () async {
-    final _Device alice = await _Device.create(kyber: false);
-    final _Device bob = await _Device.create(kyber: false);
+  test('a session Dart 0.7.4 started and the peer never answered is replaced, and still decrypts', () async {
+    final InMemoryProtocolStore carol = _fixtureStore(kCarolIdentityKeyPair, kCarolRegistrationId);
+    await carol.storeSession(_bobAddress, SessionRecord.fromSerialized(base64Decode(kCarolSessionWithBob)));
+    final InMemoryProtocolStore fixtureBob = _fixtureStore(kBobIdentityKeyPair, kBobRegistrationId);
+    await fixtureBob.storePreKey(102, PreKeyRecord.fromBuffer(base64Decode(kBobPreKey102)));
+    await fixtureBob.storeSignedPreKey(1, SignedPreKeyRecord.fromSerialized(base64Decode(kBobSignedPreKey1)));
+    final _Device alice = _Device(carol, null, null);
+    final _Device bob = _Device(fixtureBob, null, null);
 
-    // The pre-upgrade app: Alice starts the session and sends with Dart 0.7.4.
-    final PreKeyBundle dartBundle = PreKeyBundleBuilder().buildFromRemoteData(peerId: 'bob', data: bob.nextBundle());
-    await SessionBuilder(alice.store, alice.store, alice.store, alice.store, _bob).processPreKeyBundle(dartBundle);
-    final CiphertextMessage first = await SessionCipher(
-      alice.store,
-      alice.store,
-      alice.store,
-      alice.store,
-      _bob,
-    ).encrypt(Uint8List.fromList(utf8.encode('before upgrade')));
-    expect(await bob.receive(_alice, first.serialize()), 'before upgrade');
+    // Carol's first PreKey message, written by Dart 0.7.4 before the upgrade.
+    expect(await bob.receive(_carolAddress, base64Decode(kCarolFirstPreKeyMessage)), kCarolFirstPlaintext);
 
     // After the upgrade the stored session exists but cannot encrypt.
-    expect(await alice.sessions.hasSession(_bob), isTrue);
-    expect(await alice.sessions.hasUsableSession(_bob), isFalse);
-    await expectLater(alice.send(_bob, 'x'), throwsA(isA<NoSessionException>()));
+    expect(await alice.sessions.hasSession(_bobAddress), isTrue);
+    expect(await alice.sessions.hasUsableSession(_bobAddress), isFalse);
+    await expectLater(alice.send(_bobAddress, 'x'), throwsA(isA<NoSessionException>()));
 
     // Bob's reply on the old session still decrypts.
-    expect(await alice.receive(_bob, await bob.send(_alice, 'reply on the old session')), 'reply on the old session');
+    expect(
+      await alice.receive(_bobAddress, await bob.send(_carolAddress, 'reply on the old session')),
+      'reply on the old session',
+    );
     // ...and that reply acknowledges the session, which makes it usable again.
-    expect(await alice.sessions.hasUsableSession(_bob), isTrue);
-    expect(await bob.receive(_alice, await alice.send(_bob, 'after upgrade')), 'after upgrade');
+    expect(await alice.sessions.hasUsableSession(_bobAddress), isTrue);
+    expect(await bob.receive(_carolAddress, await alice.send(_bobAddress, 'after upgrade')), 'after upgrade');
   });
 
   test('ensureSession replaces an unanswered Dart-started session from a fresh bundle', () async {
-    final _Device alice = await _Device.create(kyber: false);
+    final InMemoryProtocolStore carol = _fixtureStore(kCarolIdentityKeyPair, kCarolRegistrationId);
+    await carol.storeSession(_bobAddress, SessionRecord.fromSerialized(base64Decode(kCarolSessionWithBob)));
+    final _Device alice = _Device(carol, null, null);
     final _Device bob = await _Device.create(kyber: false);
-    await SessionBuilder(
-      alice.store,
-      alice.store,
-      alice.store,
-      alice.store,
-      _bob,
-    ).processPreKeyBundle(PreKeyBundleBuilder().buildFromRemoteData(peerId: 'bob', data: bob.nextBundle()));
-    expect(await alice.sessions.hasUsableSession(_bob), isFalse);
+    expect(await alice.sessions.hasUsableSession(_bobAddress), isFalse);
 
     int fetches = 0;
     final SignalCodec codec = _codec(alice.store, () {
@@ -204,12 +200,20 @@ void main() {
     });
     await codec.encryptRawBytes(Uint8List.fromList(<int>[1]), recipientId: 'bob');
     expect(fetches, 1, reason: 'the unusable session was rebuilt from a fresh bundle');
-    expect(await alice.sessions.hasUsableSession(_bob), isTrue);
+    expect(await alice.sessions.hasUsableSession(_bobAddress), isTrue);
 
     await codec.encryptRawBytes(Uint8List.fromList(<int>[2]), recipientId: 'bob');
     expect(fetches, 1, reason: 'a usable session is not rebuilt');
   });
 }
+
+const SignalProtocolAddress _bobAddress = SignalProtocolAddress('bob', kSignalDeviceId);
+const SignalProtocolAddress _carolAddress = SignalProtocolAddress('carol', kSignalDeviceId);
+
+InMemoryProtocolStore _fixtureStore(String identityKeyPair, int registrationId) => InMemoryProtocolStore(
+  identityKeyPair: IdentityKeyPair.fromSerialized(base64Decode(identityKeyPair)),
+  localAddressId: registrationId,
+);
 
 class _Events implements CryptoEventSink {
   @override

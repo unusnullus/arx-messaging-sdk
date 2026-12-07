@@ -2,6 +2,7 @@ import 'package:signal_crypto/signal_crypto.dart';
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 /// Policy mirroring server-push types that arrive as raw JSON on the wire.
 const EncryptionPolicy kServerPushPolicy = EncryptionPolicy(
@@ -9,6 +10,7 @@ const EncryptionPolicy kServerPushPolicy = EncryptionPolicy(
 );
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   late CodecTestEnv env;
 
   setUp(() async {

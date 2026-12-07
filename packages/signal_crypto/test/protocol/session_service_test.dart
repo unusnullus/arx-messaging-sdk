@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
+import '../support/signal_test_peer.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   const SignalProtocolAddress bobAddress = SignalProtocolAddress('bob', kSignalDeviceId);
 
   late InMemoryProtocolStore aliceStore;
@@ -288,7 +289,7 @@ void main() {
 
         // Bob's session service consumes the inbound PreKey message.
         expect(await bobStore.containsSession(aliceAddress), isFalse, reason: 'no session before processPreKeyMessage');
-        await bobSessionService.processPreKeyMessage(aliceAddress, incoming);
+        await bobSessionService.processPreKeyMessage(aliceAddress, incoming.serialize());
 
         expect(await bobStore.containsSession(aliceAddress), isTrue);
         // libsignal stores Alice's identity on Bob's side as part of the X3DH handshake.
@@ -317,7 +318,7 @@ void main() {
         final CiphertextMessage encrypted = await aliceToBobCipher.encrypt(Uint8List.fromList(utf8.encode('hello bob')));
         final PreKeySignalMessage message = PreKeySignalMessage(encrypted.serialize());
 
-        await expectLater(bobSessionService.processPreKeyMessage(aliceAddress, message), throwsA(isA<UntrustedIdentityException>()));
+        await expectLater(bobSessionService.processPreKeyMessage(aliceAddress, message.serialize()), throwsA(isA<UntrustedIdentityException>()));
       });
     });
   });

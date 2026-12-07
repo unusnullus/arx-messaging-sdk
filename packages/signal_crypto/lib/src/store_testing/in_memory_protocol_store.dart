@@ -1,13 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide
-        InMemoryIdentityKeyStore,
-        InMemoryPreKeyStore,
-        InMemorySessionStore,
-        InMemorySignedPreKeyStore,
-        InMemorySignalProtocolStore,
-        SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 
 import '../store/signal_protocol_store.dart';
 import 'in_memory_identity_key_store.dart';

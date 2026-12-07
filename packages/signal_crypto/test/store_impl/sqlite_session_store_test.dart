@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide InMemorySessionStore, InMemorySignalProtocolStore, SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 import 'package:signal_crypto/src/persistence/cypher_key_dao.dart';
 import 'package:signal_crypto/src/persistence/cypher_key_entity.dart';
 import 'package:signal_crypto/src/persistence/signal_key_database.dart';
@@ -29,8 +28,9 @@ void main() {
       const SignalProtocolAddress address = SignalProtocolAddress('unknown', 1);
       final SessionRecord record = await store.loadSession(address);
 
-      // A fresh SessionRecord has no current session state
-      expect(record.serialize(), isNotEmpty);
+      // A fresh SessionRecord has no session state: no bytes at all.
+      expect(record.isFresh(), isTrue);
+      expect(record.serialize(), isEmpty);
     });
 
     test('store and load session', () async {

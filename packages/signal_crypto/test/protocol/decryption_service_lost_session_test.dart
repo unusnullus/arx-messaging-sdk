@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/src/facade_impl/signal_crypto_event_stream.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
 import 'signal_test_helper.dart';
+import '../support/signal_test_peer.dart';
 
 /// AM-968 — the ESTABLISHED-PEER half of the no-session reclassification.
 ///
@@ -26,6 +26,7 @@ import 'signal_test_helper.dart';
 /// is encrypted under that NEW session — which is why Layer-B resends re-encrypt
 /// from plaintext instead of replaying the original ciphertext.
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   /// Alice ↔ Bob with the session established in both directions, so Alice's
   /// next message is an ordinary whisper rather than a PreKeySignalMessage.
   Future<({SignalSessionPair pair, SessionCipher aliceCipher})> establishedPair() async {

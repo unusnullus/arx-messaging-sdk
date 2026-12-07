@@ -21,7 +21,7 @@ enum CypherKeyType {
 
   /// AM-1809 — one row (id [kSignalEngineMarkerId]) written the first time the
   /// Rust engine stores a record: from then on the database may hold records
-  /// libsignal_protocol_dart 0.7.4 cannot read (Kyber keys, SPQR state).
+  /// the Dart libsignal client 0.7.4 cannot read (Kyber keys, SPQR state).
   engineMarker('ENGINE'),
 
   /// AM-1809 — one row (id [kSignalKeyRotationMarkerId]) while a signed-prekey

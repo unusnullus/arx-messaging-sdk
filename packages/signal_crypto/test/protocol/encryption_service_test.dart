@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' hide SignalProtocolStore;
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
@@ -9,6 +8,7 @@ import 'package:test/test.dart';
 import 'signal_test_helper.dart';
 
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   group('SignalEncryptionService', () {
     test('encrypt bytes with valid session produces ciphertext', () async {
       final SignalSessionPair pair = await createSessionPair();

@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 /// it as an undecryptable group failure (quarantine, never a crash or a silent
 /// drop) and carries the cleartext group id for the host's content nack.
 void main() {
+  setUpAll(ensureSignalRustLoaded);
   const String groupId = 'group-1';
   const String alice = 'alice';
 

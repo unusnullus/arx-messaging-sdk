@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart'
-    hide InMemoryIdentityKeyStore, InMemorySignalProtocolStore, SignalProtocolStore;
+import 'package:signal_crypto/signal_types.dart';
 import 'package:pipe_log/pipe_log.dart';
 import 'package:sqlite3/common.dart';
 
