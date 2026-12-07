@@ -1021,9 +1021,8 @@
       "source_path": "packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json",
       "path": "packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json",
       "source_sha256": "3b8f730d1619962e800dcd184debc00d11f51d936db92ef162986c52e45691f4",
-      "candidate_sha256": "44b0e5737fceabecf24b431ffeb9e33ff43f7c0080bb51b1b28a9423bdfdbb56",
-      "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "candidate_sha256": "3b8f730d1619962e800dcd184debc00d11f51d936db92ef162986c52e45691f4",
+      "adaptation": null
     },
     {
       "source_path": "packages/arx_signal_rust/test/inspection_test.dart",
