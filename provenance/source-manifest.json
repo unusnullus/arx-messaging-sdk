@@ -3102,7 +3102,7 @@
       "source_path": "packages/signal_crypto/pubspec.yaml",
       "path": "packages/signal_crypto/pubspec.yaml",
       "source_sha256": "56a9604ce40b985e1071698c1f58714078f631eae1d7e72994d20813317e8a7b",
-      "candidate_sha256": "950f06e73a23e52092961c16f6e92ba9c854cb3dd098d6189422d66b4f552a76",
+      "candidate_sha256": "e9f7e32a85f17ffb6bb0ed809aeb3e87acdc167da63a84256ba9d65dfb37bdbd",
       "adaptation": null,
       "sdk_change": "AM-1809: own Signal value types. AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
     },

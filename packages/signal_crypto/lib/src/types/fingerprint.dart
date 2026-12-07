@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:cryptography/dart.dart' show DartSha512;
+import 'package:crypto/crypto.dart' show sha512;
 
 import 'identity_key.dart';
 import 'protobuf_lite.dart';
@@ -38,7 +38,6 @@ class NumericFingerprintGenerator {
 
   Uint8List _fingerprint(Uint8List stableIdentifier, IdentityKey identityKey) {
     final Uint8List publicKey = identityKey.serialize();
-    const DartSha512 sha512 = DartSha512();
     List<int> hash = <int>[
       (_fingerprintVersion >> 8) & 0xff,
       _fingerprintVersion & 0xff,
@@ -46,7 +45,7 @@ class NumericFingerprintGenerator {
       ...stableIdentifier,
     ];
     for (int i = 0; i < _iterations; i++) {
-      hash = sha512.hashSync(<int>[...hash, ...publicKey]).bytes;
+      hash = sha512.convert(<int>[...hash, ...publicKey]).bytes;
     }
     return Uint8List.fromList(hash);
   }

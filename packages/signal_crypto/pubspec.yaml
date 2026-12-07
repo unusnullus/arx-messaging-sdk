@@ -18,6 +18,9 @@ dependencies:
   # AM-1809 — 1:1 Signal protocol and key generation on Rust libsignal v0.74.1.
   arx_signal_rust:
     path: ../arx_signal_rust
+  # AM-1809 — SHA-512 for NumericFingerprintGenerator: pure Dart, so the codec's
+  # web closure stays free of dart:ffi (cryptography/dart.dart pulls argon2's).
+  crypto: ^3.0.3
   cryptography: ^2.7.0
   fixnum: ^1.1.0
   get_it: ^8.0.0
