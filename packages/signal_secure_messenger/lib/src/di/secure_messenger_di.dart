@@ -230,6 +230,7 @@ abstract final class SecureMessengerDI {
         wasContentCommitted: config.wasContentCommitted,
         wasHandledElsewhere: config.wasHandledElsewhere,
         acquireDecodeLease: config.acquireDecodeLease,
+        acquireEncodeLease: config.acquireEncodeLease,
       ),
     );
 
