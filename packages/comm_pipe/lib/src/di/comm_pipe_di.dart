@@ -79,6 +79,7 @@ abstract final class CommPipeDI {
         submittedRetention: config.submittedRetention,
         clock: clock,
         onLog: config.outboundOnLog,
+        acquireEncodeLease: config.acquireEncodeLease,
       ),
     );
 

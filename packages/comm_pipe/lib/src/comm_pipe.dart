@@ -181,6 +181,18 @@ class CommPipeConfig {
   /// is skipped, never run without it. `null` (the default) means no lease is needed. A throw counts as "not available".
   final Future<void Function()?> Function()? acquireDecodeLease;
 
+  /// AM-497 (PRD-332 D9) — the host's lease around the encode of one encrypted event for one recipient: the push handler
+  /// can now encrypt too (a reply from a notification), and two writers on one Signal session reuse a message counter. The
+  /// pipe awaits it before the encode and the seqno allocation, and calls the returned callback right after them, so the
+  /// session's write-back is done before the lease ends. Plaintext events (receipts, acks) never ask. A `null` result or a
+  /// throw fails that recipient, as any other encode failure does (the fan-out continues). `null` (the default) means no
+  /// lease is needed.
+  ///
+  /// Encrypted events can be enqueued while a decode pass holds [acquireDecodeLease] (a handler that answers what it just
+  /// received). A host that backs both hooks with one lock that is not reentrant within the process must let a holder in
+  /// this process join it, or such a send waits for its own pass.
+  final Future<void Function()?> Function()? acquireEncodeLease;
+
   /// AM-2066 — set membership only, independent of any feature flag: is this a
   /// content type the app persists? Lets the pipe tell "not durable content"
   /// apart from "durable content, ledger currently off", which decides whether
@@ -221,6 +233,7 @@ class CommPipeConfig {
     this.wasContentCommitted,
     this.wasHandledElsewhere,
     this.acquireDecodeLease,
+    this.acquireEncodeLease,
   });
 
   /// PRD-CP-43 — assembled [HeartbeatConfig] for the inbound pipe.
@@ -333,6 +346,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       submittedRetention: config.submittedRetention,
       clock: clock,
       onLog: config.outboundOnLog,
+      acquireEncodeLease: config.acquireEncodeLease,
     );
 
     final InboundPipe inbound = InboundPipe(

@@ -1300,18 +1300,18 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "9237ad332bd1ab79ffe40336b7cf183bb773fc00cd7061b4bcdba74c837a03f7",
+      "candidate_sha256": "096c001326392878d0b37e6e876725d485f2174749f19e810b86609d1fe67c37",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "source_sha256": "acd7770f7d3c5bab62947e3254d48ea3ab17198519e01ffc600f2e605a6f48db",
-      "candidate_sha256": "054c40ce7dd7e552bec44d2f350093331119478b28643c0d4ffe046f2770b53f",
+      "candidate_sha256": "9b19c0b4bb22ee37b14a19c362a5181e958a765ce409fddd7868bbf5a4090f4c",
       "adaptation": null,
-      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere and acquireDecodeLease into the InboundPipe."
+      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere and acquireDecodeLease into the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/heartbeat/heartbeat_controller.dart",
@@ -1383,8 +1383,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "adaptation": null
+      "candidate_sha256": "546852ff80822aa6ea82939aaebd9244f7e5a2ea3720c968ed2c179050e2294a",
+      "adaptation": null,
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -3857,9 +3858,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "source_sha256": "74b4fa6b80952f2f038a30ac1115d066f1a34e33b43b4384fdeea2376622eb8a",
-      "candidate_sha256": "26c8c7f38157a11d631cb4fc9f7c9f45a26b0350fca85eae970835e55291b809",
+      "candidate_sha256": "a227602ba73e76a5b67c434efcf7f10470e02425985814c332d75a3f05b1f158",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/file_key_blob.dart",
@@ -3938,9 +3939,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "source_sha256": "f9e48d5a8e877665cc4726f2503b8ae09d8ad70546520eaeaa1b14e23a294dda",
-      "candidate_sha256": "9150e6ad7c27282df811af4755bc7dd0dc541b354c13991526492d746c98b880",
+      "candidate_sha256": "f0e9a326c371ec88040c2d38e2e2f54861d01ca85926f4e8d231d98f11eb63c7",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
@@ -3968,9 +3969,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "source_sha256": "3d7e78143307a5b11e0cc0605a4f3463b6f405a1237500d56b3f3c126013c439",
-      "candidate_sha256": "cb9aed23750a37acda760d002168da71dd32e536ca0bd0ad2380be8fa325e37b",
+      "candidate_sha256": "3769a6ceb37bd5da6a1f2ab325cfe9b63678574faf0b10bf89a163bd81c42f63",
       "adaptation": null,
-      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig."
+      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_suspend_outcome.dart",

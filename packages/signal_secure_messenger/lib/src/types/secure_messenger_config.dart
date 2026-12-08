@@ -111,6 +111,12 @@ class SecureMessengerConfig {
   /// when the other process holds the lease (the pass is skipped and retried). `null` (the default) means no lease is needed.
   final Future<void Function()?> Function()? acquireDecodeLease;
 
+  /// AM-497 (PRD-332 D9) — forwarded verbatim into `CommPipeConfig.acquireEncodeLease`: the host's lease around the encode of
+  /// one encrypted event for one recipient, so a push handler that encrypts (a reply from a notification) and the app never
+  /// advance one Signal session at once. A `null` result fails that recipient. `null` (the default) means no lease is needed.
+  /// See `CommPipeConfig.acquireEncodeLease` for sharing one lock with [acquireDecodeLease].
+  final Future<void Function()?> Function()? acquireEncodeLease;
+
   /// AM-1261 — one-time repair of a server one-time-pre-key pool corrupted by
   /// the pre-fix replenish race. On the first start where [shouldResyncPreKeys]
   /// returns true, the device forces one full replenish so the server (which
@@ -164,6 +170,7 @@ class SecureMessengerConfig {
     this.wasContentCommitted,
     this.wasHandledElsewhere,
     this.acquireDecodeLease,
+    this.acquireEncodeLease,
     this.shouldResyncPreKeys,
     this.onPreKeyResyncComplete,
     this.databaseEncryptionKey,

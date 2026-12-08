@@ -260,6 +260,7 @@ class OutboundPipe {
     int submittedSweepBatch = kDefaultSubmittedSweepBatch,
     Duration submittedSweepStartupGrace = kDefaultSubmittedSweepStartupGrace,
     OutboundPipeLog? onLog,
+    Future<void Function()?> Function()? acquireEncodeLease,
   }) : _store = store,
        _transport = transport,
        _codecs = codecs,
@@ -274,7 +275,11 @@ class OutboundPipe {
        _submittedSweepBatch = submittedSweepBatch,
        _submittedSweepStartupGrace = submittedSweepStartupGrace,
        _batcher = Batcher(store: store, config: batchConfig),
-       _onLog = onLog;
+       _onLog = onLog,
+       _acquireEncodeLease = acquireEncodeLease;
+
+  /// AM-497 (PRD-332 D9) — see [CommPipeConfig.acquireEncodeLease].
+  final Future<void Function()?> Function()? _acquireEncodeLease;
 
   /// Start the periodic batch-send loop.
   ///
@@ -651,26 +656,47 @@ class OutboundPipe {
       );
       ticketsByRecipient[recipient] = ticket;
 
-      final String encoded;
-      try {
-        encoded = await codec.encode(payload, recipientId: recipient, type: type);
-      } catch (error) {
-        // PRD-235 IT-6 — one un-encryptable recipient (e.g. SessionNotEstablished
-        // when its prekeys are exhausted / a degenerate bundle) must NOT abort
-        // the whole fan-out. Previously this threw out of `enqueue`, so every
-        // LATER recipient was never enqueued (the "group message reached only one
-        // recipient" report). Fail THIS recipient's ticket via the tracker so it
-        // emits on the central `changes` stream (→ markRecipientFailed) and
-        // continue, so every other recipient still gets the message.
-        _log(
-          LogLevel.warn,
-          'outbound encode failed → recipient marked failed (fan-out continues): recipient=$recipient type=${type.wireValue} error=$error',
-        );
-        _statusTracker.advance(storedId, EventStatus.failed);
-        continue;
+      // AM-497 (PRD-332 D9) — an encrypted event advances this peer's Signal session, which the push handler in another
+      // process may advance too, so the encode (and the seqno that orders it) runs under the host's lease, one recipient at
+      // a time: the push handler never waits behind a whole fan-out. Plaintext events touch no session and take no lease.
+      void Function()? releaseEncodeLease;
+      if (type.encrypt && _acquireEncodeLease != null) {
+        releaseEncodeLease = await _takeEncodeLease();
+        if (releaseEncodeLease == null) {
+          _log(
+            LogLevel.warn,
+            'outbound encode skipped: the host lease is unavailable → recipient marked failed (fan-out continues): recipient=$recipient type=${type.wireValue}',
+          );
+          _statusTracker.advance(storedId, EventStatus.failed);
+          continue;
+        }
       }
 
-      final int? seqno = type.encrypt ? await _store.allocateSeqno(recipient) : null;
+      final String encoded;
+      final int? seqno;
+      try {
+        try {
+          encoded = await codec.encode(payload, recipientId: recipient, type: type);
+        } catch (error) {
+          // PRD-235 IT-6 — one un-encryptable recipient (e.g. SessionNotEstablished
+          // when its prekeys are exhausted / a degenerate bundle) must NOT abort
+          // the whole fan-out. Previously this threw out of `enqueue`, so every
+          // LATER recipient was never enqueued (the "group message reached only one
+          // recipient" report). Fail THIS recipient's ticket via the tracker so it
+          // emits on the central `changes` stream (→ markRecipientFailed) and
+          // continue, so every other recipient still gets the message.
+          _log(
+            LogLevel.warn,
+            'outbound encode failed → recipient marked failed (fan-out continues): recipient=$recipient type=${type.wireValue} error=$error',
+          );
+          _statusTracker.advance(storedId, EventStatus.failed);
+          continue;
+        }
+        seqno = type.encrypt ? await _store.allocateSeqno(recipient) : null;
+      } finally {
+        _releaseEncodeLease(releaseEncodeLease);
+      }
+
       final entryMetadata = <String, dynamic>{...metadata, 'groupId': groupId};
 
       int? inheritedCreatedAt;
@@ -751,6 +777,26 @@ class OutboundPipe {
     }
 
     return ticketsByRecipient;
+  }
+
+  /// AM-497 — asks the host for the encode lease. A host that throws counts as "not available": the recipient fails (the
+  /// app can resend it), which is safe, where encrypting without the lease would not be.
+  Future<void Function()?> _takeEncodeLease() async {
+    try {
+      return await _acquireEncodeLease!();
+    } catch (error) {
+      _log(LogLevel.warn, 'encode lease request failed: $error');
+      return null;
+    }
+  }
+
+  void _releaseEncodeLease(void Function()? release) {
+    if (release == null) return;
+    try {
+      release();
+    } catch (error) {
+      _log(LogLevel.error, 'encode lease release failed: $error');
+    }
   }
 
   /// Generate a wire-compatible event id using the same scheme the pipe
