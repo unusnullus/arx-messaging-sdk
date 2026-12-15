@@ -15,8 +15,8 @@ normal Flutter platform SDK and linker for the application itself.
 | --- | --- | --- |
 | Linux x64, arm64 | Ubuntu 24.04 x64 and ARM runners respectively | glibc 2.39 (Ubuntu 24.04, Debian 13) |
 | Android arm64-v8a, armeabi-v7a, x86_64 | Ubuntu 24.04 x64, NDK 28.2.13676358 | API 24, ELF segments aligned to at least 16 KiB |
-| iOS arm64 device, arm64 and x86_64 simulators | macOS 15, Xcode 16.4 | iOS 16.4 |
-| macOS arm64 and x86_64 | macOS 15, Xcode 16.4 | macOS 12.0 |
+| iOS arm64 device, arm64 and x86_64 simulators | Self-hosted Mac (`unus-macos`), Xcode 26.6 | iOS 16.4 |
+| macOS arm64 and x86_64 | Self-hosted Mac (`unus-macos`), Xcode 26.6 | macOS 12.0 |
 | Windows x64 | Windows Server 2022, MSVC | Windows 10 1809 (17763) |
 | Browser | Ubuntu 24.04 x64 | ES module and WebAssembly |
 
