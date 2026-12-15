@@ -26,8 +26,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2022]
-    runs-on: ${{ matrix.os }}
+        # `os` names the check (`native (<os>)`), which the main ruleset requires;
+        # `runner` is where the leg runs. AOPS-144: the macOS leg runs on the
+        # self-hosted Mac (`unus-macos`, one job at a time, shared), so its check
+        # is `native (macos)`, true on either machine. MACOS_RUNNER=macos-26
+        # sends it back to GitHub-hosted without renaming the check.
+        include:
+          - os: ubuntu-24.04
+            runner: ubuntu-24.04
+          - os: macos
+            runner: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
+          - os: windows-2022
+            runner: windows-2022
+    name: native (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - name: Keep source bytes on Windows
@@ -55,6 +67,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
+          # Self-hosted runner: drop pub's stale mirror of this shallow checkout.
+          for mirror in "${PUB_CACHE:-$HOME/.pub-cache}"/git/cache/*/; do
+            url=$(git -C "$mirror" config --get remote.origin.url 2>/dev/null || true)
+            case "$url" in
+              file://"$GITHUB_WORKSPACE" | "$GITHUB_WORKSPACE") rm -rf "$mirror" ;;
+            esac
+          done
           python scripts/check_git_consumer.py
 
   web:
@@ -82,20 +101,39 @@ jobs:
   mobile-build:
     env:
       ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
-    runs-on: macos-15
+    # AOPS-144: the self-hosted Mac (`unus-macos`). MACOS_RUNNER=macos-26 sends it
+    # back to GitHub-hosted. The Mac has no Android SDK, so the APK is built by
+    # mobile-build-android; together they cover what this job built before.
+    runs-on: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: ./.github/actions/prepare
-      - name: Unsigned example builds
+      - name: Unsigned example build (iOS simulator)
+        working-directory: packages/arx_signal_rust/example
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter build ios --simulator --debug --no-pub
+
+  mobile-build-android:
+    env:
+      ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Unsigned example build (Android)
         working-directory: packages/arx_signal_rust/example
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
           flutter build apk --debug --target-platform android-arm64 --no-pub
-          flutter build ios --simulator --debug --no-pub
 
   fixture-compat:
     runs-on: ubuntu-24.04

@@ -28,11 +28,11 @@ jobs:
           - { runner: ubuntu-24.04, targets: 'armv7-linux-androideabi' }
           - { runner: ubuntu-24.04, targets: 'x86_64-linux-android' }
           - { runner: ubuntu-24.04, targets: web }
-          - { runner: macos-15, targets: 'aarch64-apple-darwin' }
-          - { runner: macos-15, targets: 'x86_64-apple-darwin' }
-          - { runner: macos-15, targets: 'aarch64-apple-ios' }
-          - { runner: macos-15, targets: 'aarch64-apple-ios-sim' }
-          - { runner: macos-15, targets: 'x86_64-apple-ios' }
+          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'aarch64-apple-darwin' }
+          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'x86_64-apple-darwin' }
+          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'aarch64-apple-ios' }
+          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'aarch64-apple-ios-sim' }
+          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'x86_64-apple-ios' }
           - { runner: windows-2022, targets: 'x86_64-pc-windows-msvc' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -44,9 +44,25 @@ jobs:
         with:
           sdk: '3.11.4'
           architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      # AOPS-144: the Apple artifacts are built with Xcode 26.6 on the self-hosted
+      # Mac (`unus-macos`); MACOS_RUNNER=macos-26 sends these legs to the GitHub
+      # image with the same Xcode. The committed binaries and the manifest
+      # hashes come from this Xcode: changing it changes their bytes, so rebuild
+      # and commit them together (docs/building.md). DEVELOPER_DIR selects it
+      # for this job only; the Mac has no passwordless sudo for xcode-select.
       - name: Select Apple SDK
         if: runner.os == 'macOS'
-        run: sudo xcode-select --switch /Applications/Xcode_16.4.app/Contents/Developer
+        run: |
+          for x in /Applications/Xcode-26.6.app /Applications/Xcode_26.6.app; do
+            if [ -d "$x" ]; then
+              echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+              DEVELOPER_DIR="$x/Contents/Developer" xcodebuild -version
+              exit 0
+            fi
+          done
+          echo "Xcode 26.6 is not installed on this runner" >&2
+          ls -d /Applications/Xcode*.app >&2
+          exit 1
       - name: Install Android NDK
         if: contains(matrix.targets, 'android')
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
@@ -125,7 +141,8 @@ jobs:
           git push origin "$branch"
           gh pr create --base "$BASE" --head "$branch" --draft --title 'Refresh prebuilt Signal artifacts' --body "Rebuilt on the pinned platform matrix from $GITHUB_SHA."
   consumer:
-    runs-on: macos-15
+    # AOPS-144: the self-hosted Mac, with the same Xcode as the producer.
+    runs-on: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
     timeout-minutes: 50
     if: github.event_name == 'pull_request'
     steps:
@@ -133,7 +150,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0: extracts with tar.exe on Windows without unzip
         with:
           flutter-version: '3.41.6'
           cache: false
@@ -161,7 +178,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0: extracts with tar.exe on Windows without unzip
         with:
           flutter-version: '3.41.6'
           cache: false
