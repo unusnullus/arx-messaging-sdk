@@ -67,14 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
-          # The consumer resolves this checkout as a Git dependency, and pub keeps
-          # a mirror of it in the pub cache keyed by its path. On a persistent
-          # runner the path is the same every run, so pub would fetch into the
-          # previous run's mirror: the checkout is shallow (depth 1), and git
-          # cannot fetch a new shallow commit into it ("Failed to traverse
-          # parents of commit"). Remove only the mirror of this checkout (other
-          # repositories' mirrors of the SDK point at GitHub, not at a path), so
-          # this starts from no mirror, as a hosted runner does.
+          # Self-hosted runner: drop pub's stale mirror of this shallow checkout.
           for mirror in "${PUB_CACHE:-$HOME/.pub-cache}"/git/cache/*/; do
             url=$(git -C "$mirror" config --get remote.origin.url 2>/dev/null || true)
             case "$url" in
