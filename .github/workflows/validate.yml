@@ -26,12 +26,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # AOPS-144: the macOS leg runs on the self-hosted Mac (`unus-macos`, one
-        # job at a time, shared). Set the repository variable MACOS_RUNNER=macos-15
-        # to send it back to GitHub-hosted. The leg's check is named after this
-        # value, and the main ruleset requires it.
-        os: [ubuntu-24.04, '${{ vars.MACOS_RUNNER || ''unus-macos'' }}', windows-2022]
-    runs-on: ${{ matrix.os }}
+        # `os` names the check (`native (<os>)`), which the main ruleset requires;
+        # `runner` is where the leg runs. AOPS-144: the macOS leg runs on the
+        # self-hosted Mac (`unus-macos`, one job at a time, shared) and keeps its
+        # check name. MACOS_RUNNER=macos-15 sends it back to GitHub-hosted.
+        include:
+          - os: ubuntu-24.04
+            runner: ubuntu-24.04
+          - os: macos-15
+            runner: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
+          - os: windows-2022
+            runner: windows-2022
+    name: native (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - name: Keep source bytes on Windows
