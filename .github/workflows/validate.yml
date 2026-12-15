@@ -28,12 +28,13 @@ jobs:
       matrix:
         # `os` names the check (`native (<os>)`), which the main ruleset requires;
         # `runner` is where the leg runs. AOPS-144: the macOS leg runs on the
-        # self-hosted Mac (`unus-macos`, one job at a time, shared) and keeps its
-        # check name. MACOS_RUNNER=macos-15 sends it back to GitHub-hosted.
+        # self-hosted Mac (`unus-macos`, one job at a time, shared), so its check
+        # is `native (macos)`, true on either machine. MACOS_RUNNER=macos-15
+        # sends it back to GitHub-hosted without renaming the check.
         include:
           - os: ubuntu-24.04
             runner: ubuntu-24.04
-          - os: macos-15
+          - os: macos
             runner: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
           - os: windows-2022
             runner: windows-2022
