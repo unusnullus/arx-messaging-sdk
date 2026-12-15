@@ -29,7 +29,7 @@ jobs:
         # `os` names the check (`native (<os>)`), which the main ruleset requires;
         # `runner` is where the leg runs. AOPS-144: the macOS leg runs on the
         # self-hosted Mac (`unus-macos`, one job at a time, shared), so its check
-        # is `native (macos)`, true on either machine. MACOS_RUNNER=macos-15
+        # is `native (macos)`, true on either machine. MACOS_RUNNER=macos-26
         # sends it back to GitHub-hosted without renaming the check.
         include:
           - os: ubuntu-24.04
@@ -101,7 +101,7 @@ jobs:
   mobile-build:
     env:
       ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
-    # AOPS-144: the self-hosted Mac (`unus-macos`). MACOS_RUNNER=macos-15 sends it
+    # AOPS-144: the self-hosted Mac (`unus-macos`). MACOS_RUNNER=macos-26 sends it
     # back to GitHub-hosted. The Mac has no Android SDK, so the APK is built by
     # mobile-build-android; together they cover what this job built before.
     runs-on: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
