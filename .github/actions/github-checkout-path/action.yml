@@ -1,0 +1,42 @@
+name: GitHub's checkout path
+description: >-
+  Copy the checkout to the path a GitHub-hosted runner checks out to, and
+  return that directory. The committed browser build (lib/src/web/pkg) only
+  comes out byte-identical from there. On a GitHub-hosted runner the checkout
+  already is there, and the directory is returned as it is.
+
+# The wasm-bindgen output depends on the absolute path of the checkout, even
+# with build_web.sh's --remap-path-prefix: built in the same image, the same
+# sources give the committed bytes from /home/runner/work/<repo>/<repo> (where
+# GitHub checks out) and other bytes from the self-hosted runner's
+# /home/runner/_work/<repo>/<repo>, or from any other directory. A symlink does
+# not help: the build resolves the real path. So the browser build runs from a
+# copy at GitHub's path. It is outside the runner's work directory, so the
+# runner deletes it with the job.
+
+outputs:
+  dir:
+    description: The directory to build in.
+    value: ${{ steps.copy.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Copy the checkout to GitHub's checkout path
+      id: copy
+      shell: bash
+      env:
+        REPO: ${{ github.event.repository.name }}
+      run: |
+        set -euo pipefail
+        dir="/home/runner/work/${REPO}/${REPO}"
+        if [ "$(realpath "$GITHUB_WORKSPACE")" = "$dir" ]; then
+          echo "ok    the checkout is already at $dir"
+        else
+          rm -rf "$dir"
+          mkdir -p "$(dirname "$dir")"
+          cp -a "$GITHUB_WORKSPACE/." "$dir/"
+          git config --global --add safe.directory "$dir"
+          echo "ok    copied the checkout to $dir"
+        fi
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"

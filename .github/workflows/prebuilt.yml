@@ -91,7 +91,13 @@ jobs:
           rustup target add --toolchain 1.96.0 "$TARGET"
           bash scripts/ci/ensure_arx_signal_rust_toolchain.sh
           dart pub get --no-example --enforce-lockfile
+      # The committed browser build is byte-identical only when built at GitHub's
+      # checkout path (see the action). The native targets do not depend on it.
+      - id: webdir
+        if: matrix.targets == 'web'
+        uses: ./.github/actions/github-checkout-path
       - name: Build with Native Assets or wasm-bindgen
+        working-directory: ${{ steps.webdir.outputs.dir || github.workspace }}
         env:
           TARGET: ${{ matrix.targets }}
         run: bash packages/arx_signal_rust/tool/build_prebuilt.sh --stage "$RUNNER_TEMP/shards" "$TARGET"

@@ -52,6 +52,18 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/self-hosted-linux
       - uses: ./.github/actions/prepare
+      # comm_pipe's tests open SQLite through package:sqlite3, which loads
+      # libsqlite3.so: GitHub's ubuntu image ships it (libsqlite3-dev), the
+      # self-hosted runner has only the runtime libsqlite3.so.0.
+      - name: SQLite for comm_pipe's tests
+        if: runner.os == 'Linux' && runner.environment != 'github-hosted'
+        run: |
+          set -euo pipefail
+          if ! ldconfig -p | grep -q 'libsqlite3\.so '; then
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsqlite3-dev
+          fi
+          ldconfig -p | grep 'libsqlite3\.so '
       - name: Rust and interop on every desktop
         run: |
           set -euo pipefail
@@ -93,13 +105,19 @@ jobs:
         run: |
           rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
           cargo install wasm-bindgen-cli --version 0.2.100 --locked
+      # The committed browser build is byte-identical only when built at GitHub's
+      # checkout path (see the action).
+      - id: webdir
+        uses: ./.github/actions/github-checkout-path
       - name: Chrome
+        working-directory: ${{ steps.webdir.outputs.dir }}
         run: |
           bash scripts/test_web.sh
           git diff --exit-code -- packages/arx_signal_rust/lib/src/web/pkg
       # GitHub's ubuntu image ships Firefox; the self-hosted Linux runner does not.
       - uses: ./.github/actions/setup-firefox
       - name: Firefox
+        working-directory: ${{ steps.webdir.outputs.dir }}
         env:
           MOZ_HEADLESS: '1'
         run: SDK_BROWSER=firefox bash scripts/test_web.sh
