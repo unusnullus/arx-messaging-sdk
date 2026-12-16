@@ -31,3 +31,19 @@ runs:
           echo "AGENT_TOOLSDIRECTORY=$tools"
         } >> "$GITHUB_ENV"
         echo "ok    tool cache for this job: $tools"
+
+    # GitHub's ubuntu image ships rustup, which the jobs call before anything
+    # installs it. The repository's own script installs the pinned, checksummed
+    # rustup-init and protoc (and build-essential) and puts them on PATH for the
+    # later steps. Rust toolchains go under $HOME, which the runner deletes.
+    - name: Rust toolchain installer
+      if: runner.os == 'Linux' && runner.environment != 'github-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        bash scripts/ci/ensure_arx_signal_rust_toolchain.sh
+        # rust/rust-toolchain.toml pins the channel only inside packages/arx_signal_rust/rust.
+        # Commands run elsewhere (the web crate, compat, rustup with --toolchain) also find
+        # it as the default, as on GitHub's image, which has a default toolchain.
+        export PATH="$HOME/.cargo/bin:$PATH"
+        rustup default 1.96.0
