@@ -31,9 +31,11 @@ jobs:
         # self-hosted Mac (`unus-macos`, one job at a time, shared), so its check
         # is `native (macos)`, true on either machine. MACOS_RUNNER=macos-26
         # sends it back to GitHub-hosted without renaming the check.
+        # The Linux leg runs on the self-hosted Linux runners; its check keeps the
+        # name `native (ubuntu-24.04)`, which the ruleset requires.
         include:
           - os: ubuntu-24.04
-            runner: ubuntu-24.04
+            runner: [unus-linux, gp-medium]
           - os: macos
             runner: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
           - os: windows-2022
@@ -48,6 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/self-hosted-linux
       - uses: ./.github/actions/prepare
       - name: Rust and interop on every desktop
         run: |
@@ -77,12 +80,13 @@ jobs:
           python scripts/check_git_consumer.py
 
   web:
-    runs-on: ubuntu-24.04
+    runs-on: [unus-linux, gp-medium]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/self-hosted-linux
       - uses: ./.github/actions/prepare
       - uses: ./.github/actions/setup-chrome-for-testing
       - name: Browser toolchain
@@ -93,6 +97,8 @@ jobs:
         run: |
           bash scripts/test_web.sh
           git diff --exit-code -- packages/arx_signal_rust/lib/src/web/pkg
+      # GitHub's ubuntu image ships Firefox; the self-hosted Linux runner does not.
+      - uses: ./.github/actions/setup-firefox
       - name: Firefox
         env:
           MOZ_HEADLESS: '1'
@@ -121,12 +127,23 @@ jobs:
   mobile-build-android:
     env:
       ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
-    runs-on: ubuntu-24.04
+    # Gradle runs with -Xmx8G (example/android/gradle.properties).
+    runs-on: [unus-linux, mem-xlarge]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/self-hosted-linux
+      # GitHub's ubuntu image ships a JDK and the Android SDK; the self-hosted runner
+      # has neither. Flutter's Android build installs the platforms and NDK it needs.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools'
       - uses: ./.github/actions/prepare
       - name: Unsigned example build (Android)
         working-directory: packages/arx_signal_rust/example
@@ -136,18 +153,19 @@ jobs:
           flutter build apk --debug --target-platform android-arm64 --no-pub
 
   fixture-compat:
-    runs-on: ubuntu-24.04
+    runs-on: [unus-linux, gp-medium]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/self-hosted-linux
       - uses: ./.github/actions/prepare
       - name: Future-version fixture project only
         run: cargo test --locked --manifest-path packages/arx_signal_rust/compat/v0_106/Cargo.toml
 
   source-safety:
-    runs-on: ubuntu-24.04
+    runs-on: [unus-linux, cpu-xsmall]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -165,12 +183,13 @@ jobs:
           PATH="/tmp/sdk-scanner:$PATH" python3 scripts/scan_secrets.py
 
   generated-bindings:
-    runs-on: ubuntu-24.04
+    runs-on: [unus-linux, gp-medium]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/self-hosted-linux
       - uses: ./.github/actions/prepare
       - name: Reproduce committed FFI output
         run: |

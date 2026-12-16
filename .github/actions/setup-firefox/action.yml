@@ -1,0 +1,89 @@
+name: Install Firefox
+description: >-
+  A pinned Firefox release for `dart test -p firefox` on Linux x86_64:
+  one fixed version, refused unless its SHA-256 is the one Mozilla publishes in
+  the release's SHA256SUMS, its runtime libraries from apt, a headless start
+  check, and FIREFOX_EXECUTABLE for the steps after it.
+
+# No inputs, on purpose: the version and the SHA-256 below are the contract. A
+# bump is a reviewed edit of both lines here, the same as setup-chrome-for-testing.
+#
+# Why a tarball: GitHub's ubuntu image ships Firefox, the self-hosted Linux runner
+# does not, and Ubuntu 24.04's apt `firefox` is a snap stub that cannot run in a
+# container. Mozilla's release build is self-contained apart from the GTK, ALSA,
+# dbus-glib and X libraries installed below.
+#
+# The SHA-256 is Mozilla's own, from
+# https://ftp.mozilla.org/pub/firefox/releases/<version>/SHA256SUMS
+# (the line for linux-x86_64/en-US/firefox-<version>.tar.xz).
+
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned Firefox
+      shell: bash
+      run: |
+        set -euo pipefail
+        version='161.0.1'
+        sha256='9ea2b36e5d7e5d2b73893d632dee3a74a6d3f35216a2f609b938cb1a8f5f91e9'
+        if [ "$(uname -s)/$(uname -m)" != 'Linux/x86_64' ]; then
+          echo "::error::this action installs Firefox's linux-x86_64 build; this runner is $(uname -s)/$(uname -m)"
+          exit 1
+        fi
+        dir="$RUNNER_TEMP/firefox-${version}"
+        rm -rf "$dir" && mkdir -p "$dir"
+        url="https://ftp.mozilla.org/pub/firefox/releases/${version}/linux-x86_64/en-US/firefox-${version}.tar.xz"
+        echo "info  downloading Firefox ${version}: ${url}"
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 300 \
+          --retry 3 --retry-delay 5 --retry-all-errors -o "$dir/firefox.tar.xz" "$url"
+        actual=$(sha256sum "$dir/firefox.tar.xz" | awk '{print $1}')
+        if [ "$actual" != "$sha256" ]; then
+          echo "::error::firefox-${version}.tar.xz is not the pinned build: expected sha256 ${sha256}, got ${actual}"
+          exit 1
+        fi
+        echo "ok    firefox-${version}.tar.xz: sha256 ${actual}, the pinned build"
+        tar -xJf "$dir/firefox.tar.xz" -C "$dir" --no-same-owner
+        rm -f "$dir/firefox.tar.xz"
+
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get update -q
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+          libgtk-3-0t64 libasound2t64 libdbus-glib-1-2 libx11-xcb1 libxtst6
+
+        firefox="$dir/firefox/firefox"
+        # stdout only for the version: in a container Firefox also prints a
+        # harmless "Sandbox: CanCreateUserNamespace() ... EPERM" line on stderr.
+        if ! reported=$("$firefox" --version 2> "$dir/version.err"); then
+          echo "::error::Firefox ${version} does not run on this runner (a missing library?); its output follows"
+          cat "$dir/version.err"
+          exit 1
+        fi
+        case "$reported" in
+          "Mozilla Firefox ${version}"*) echo "ok    ${reported}" ;;
+          *)
+            echo "::error::the binary reports '${reported}', not Mozilla Firefox ${version}"
+            exit 1
+            ;;
+        esac
+        # Headless, so a missing library fails here and never reads as a test
+        # failure. A screenshot of about:blank proves the browser started and
+        # rendered; Firefox exits on its own afterwards. Up to two attempts, each
+        # with a fresh profile: a rare first-start crash was seen once and not
+        # repeated. A browser that cannot start fails both attempts.
+        started=0
+        for attempt in 1 2; do
+          shot="$dir/smoke-${attempt}.png"
+          if MOZ_HEADLESS=1 timeout 90 "$firefox" --headless --profile "$(mktemp -d "$dir/profile.XXXX")" \
+              --screenshot "$shot" about:blank > "$dir/smoke-${attempt}.log" 2>&1 && [ -s "$shot" ]; then
+            started=1
+            break
+          fi
+          echo "::warning::Firefox ${version} headless start ${attempt} failed; its output follows"
+          cat "$dir/smoke-${attempt}.log" 2>/dev/null || true
+        done
+        if [ "$started" -ne 1 ]; then
+          echo "::error::Firefox ${version} did not start headless in two attempts"
+          exit 1
+        fi
+        echo "ok    Firefox ${version} starts headless (attempt ${attempt})"
+        echo "FIREFOX_EXECUTABLE=${firefox}" >> "$GITHUB_ENV"
+        echo "ok    FIREFOX_EXECUTABLE=${firefox}"
