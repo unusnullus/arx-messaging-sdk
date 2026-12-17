@@ -20,7 +20,9 @@ existing group/registration paths. `compat/v0_106` is a fixture project only.
 
 To use the SDK, pin all its packages to the same Git commit and commit your application's `pubspec.lock`. The [build guide](docs/building.md) covers setup and platform requirements. The [integration guide](docs/integration.md) explains how to connect transport, storage and message handlers.
 
-Published ARX build verification reports appear in [Releases](https://github.com/unusnullus/arx-messaging-sdk/releases). Choose your app version, build number and distribution to find the source revision. See [versioning](docs/versioning.md) for what the report verifies.
+Published ARX build verification reports appear in [Releases](https://github.com/unusnullus/arx-messaging-sdk/releases). Choose your app version, build number and distribution to find the source revision. See [versioning](docs/versioning.md) for the release mapping.
+
+[Verify a downloaded build](VERIFICATION.md) locally with `python3 scripts/verify_release.py <archive>`. The guide explains supported distributions, source digests and partial results.
 
 [Standalone CI](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml)
 checks the desktop matrix, browsers, mobile example builds, generated bindings and

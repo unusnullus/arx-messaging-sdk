@@ -153,6 +153,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Release verifier tests
+        run: python3 -m unittest discover -s scripts -p 'test_verify*.py'
       - name: Pinned scanner and exact source snapshot
         run: |
           set -euo pipefail
