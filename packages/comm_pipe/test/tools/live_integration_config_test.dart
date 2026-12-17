@@ -5,7 +5,11 @@ import '../../tools/test/config/live_integration_config.dart';
 import '../../tools/utils/test_account_pool.dart';
 import '../../tools/utils/tool_event_types.dart';
 
-LiveIntegrationConfig _config({List<TestAccount> pool = const <TestAccount>[], bool allowRegistration = false}) => LiveIntegrationConfig(
+LiveIntegrationConfig _config({
+  List<TestAccount> pool = const <TestAccount>[],
+  bool allowRegistration = false,
+  bool multiDeviceSendEnabled = false,
+}) => LiveIntegrationConfig(
   enabled: true,
   verboseLogs: false,
   baseUrl: 'https://signal.arx.pro/api',
@@ -26,9 +30,75 @@ LiveIntegrationConfig _config({List<TestAccount> pool = const <TestAccount>[], b
   receiveTimeoutSeconds: 1,
   testAccounts: pool,
   allowRegistration: allowRegistration,
+  multiDeviceSendEnabled: multiDeviceSendEnabled,
+);
+
+RegisteredIdentity _identity({String? installationToken}) => RegisteredIdentity(
+  mode: TokenRegistrationMode.restore,
+  baseUrl: 'https://test.invalid/api',
+  publicAddress: 'account',
+  privateKey: 'synthetic',
+  username: 'test',
+  accessToken: 'synthetic-bearer',
+  walletGenerated: false,
+  installationToken: installationToken,
 );
 
 void main() {
+  group('live device routing', () {
+    test('live opt-in requires an explicit server flag snapshot', () {
+      for (final String? value in <String?>[null, '', '1', 'TRUE', 'unknown']) {
+        expect(
+          () => LiveIntegrationConfig.fromEnvironment(
+            environment: <String, String>{
+              'COMM_PIPE_RUN_LIVE_INTEGRATION': '1',
+              if (value != null) 'COMM_PIPE_MULTI_DEVICE_SEND_ENABLED': value,
+            },
+          ),
+          throwsStateError,
+        );
+      }
+      for (final bool enabled in <bool>[true, false]) {
+        final config = LiveIntegrationConfig.fromEnvironment(
+          environment: <String, String>{'COMM_PIPE_RUN_LIVE_INTEGRATION': '1', 'COMM_PIPE_MULTI_DEVICE_SEND_ENABLED': '$enabled'},
+        );
+        expect(config.multiDeviceSendEnabled, enabled);
+      }
+      expect(LiveIntegrationConfig.fromEnvironment(environment: <String, String>{}).enabled, isFalse);
+    });
+
+    test('channel, recipient and reconnect use the enrolled device, legacy stays bare', () {
+      final identity = _identity(installationToken: 'enrolled-device');
+      for (final bool enabled in <bool>[true, false]) {
+        final config = _config(multiDeviceSendEnabled: enabled);
+        final expectedChannel = enabled ? 'private-messages.account.enrolled-device' : 'private-messages.account';
+        expect(config.destinationFor(identity), enabled ? 'account::enrolled-device' : 'account');
+        for (final bool reconnect in <bool>[false, true]) {
+          final pipe = buildPipeConfig(
+            logTag: 'fixture',
+            dbPath: 'fixture.sqlite',
+            walletpub: identity.publicAddress,
+            authBearerToken: identity.accessToken,
+            installationToken: identity.installationToken,
+            config: config,
+            deleteExistingDb: !reconnect,
+          );
+          expect(pipe.pusherConfig.channelName, expectedChannel);
+        }
+      }
+    });
+
+    test('enabled device routing rejects missing token instead of using a bare account', () {
+      for (final String? token in <String?>[null, '']) {
+        final identity = _identity(installationToken: token);
+        final config = _config(multiDeviceSendEnabled: true);
+        expect(() => config.destinationFor(identity), throwsStateError);
+        expect(() => config.inboundChannelName(identity.publicAddress, token), throwsStateError);
+        expect(_config().destinationFor(identity), 'account');
+      }
+    });
+  });
+
   const TestAccount a = TestAccount(
     privateKey: '4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318',
     installationToken: 'ab12000000000000000000000000000000000000000000000000000000000000',

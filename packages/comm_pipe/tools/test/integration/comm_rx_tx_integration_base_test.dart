@@ -41,6 +41,7 @@ void main() {
           dbPath: rxDbPath,
           walletpub: receiver.publicAddress,
           authBearerToken: receiver.accessToken,
+          installationToken: receiver.installationToken,
           config: config,
         );
 
@@ -49,6 +50,7 @@ void main() {
           dbPath: txDbPath,
           walletpub: sender.publicAddress,
           authBearerToken: sender.accessToken,
+          installationToken: sender.installationToken,
           config: config,
         );
 
@@ -77,7 +79,7 @@ void main() {
                 'message': 'integration-test-message',
                 'sent_at_ms': DateTime.now().millisecondsSinceEpoch,
               },
-              recipients: <String>[receiver.publicAddress],
+              recipients: <String>[config.destinationFor(receiver)],
             ),
           ],
           ackTimeout: Duration(seconds: config.ackTimeoutSeconds),

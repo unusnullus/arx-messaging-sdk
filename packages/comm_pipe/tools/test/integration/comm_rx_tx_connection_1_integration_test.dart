@@ -46,6 +46,7 @@ void main() {
           dbPath: txDbPath,
           walletpub: sender.publicAddress,
           authBearerToken: sender.accessToken,
+          installationToken: sender.installationToken,
           config: config,
         );
 
@@ -54,6 +55,7 @@ void main() {
           dbPath: rxDbPath,
           walletpub: receiver.publicAddress,
           authBearerToken: receiver.accessToken,
+          installationToken: receiver.installationToken,
           config: config,
         );
 
@@ -81,7 +83,7 @@ void main() {
 
         await txDriver.start();
         final pipe = txDriver.pipe!;
-        await pipe.waitForConnection(timeout: Duration(seconds: config.connectionTimeoutSeconds));
+        await txDriver.waitForConnection(timeout: Duration(seconds: config.connectionTimeoutSeconds));
 
         // ── Step 3: send phase-1 messages (0–99) ───────────────────────
         final phase1Tickets = <SendTicket>[];
@@ -90,9 +92,9 @@ void main() {
           final ticketsByRecipient = await pipe.send(
             type: ToolEventTypes.directMessage,
             payload: <String, dynamic>{'run_id': runId, 'msg_index': i, 'sent_at_ms': DateTime.now().millisecondsSinceEpoch},
-            recipients: <String>[receiver.publicAddress],
+            recipients: <String>[config.destinationFor(receiver)],
           );
-          phase1Tickets.add(ticketsByRecipient[receiver.publicAddress]!);
+          phase1Tickets.add(ticketsByRecipient[config.destinationFor(receiver)]!);
 
           if (i > 0 && i % 100 == 0) {
             await pipe.flush();
@@ -148,9 +150,9 @@ void main() {
           final ticketsByRecipient = await pipe.send(
             type: ToolEventTypes.directMessage,
             payload: <String, dynamic>{'run_id': runId, 'msg_index': i, 'sent_at_ms': DateTime.now().millisecondsSinceEpoch},
-            recipients: <String>[receiver.publicAddress],
+            recipients: <String>[config.destinationFor(receiver)],
           );
-          phase2Tickets.add(ticketsByRecipient[receiver.publicAddress]!);
+          phase2Tickets.add(ticketsByRecipient[config.destinationFor(receiver)]!);
 
           if (i > 0 && i % 100 == 0) {
             await pipe.flush();
@@ -167,6 +169,7 @@ void main() {
           dbPath: rxDbPath,
           walletpub: receiver.publicAddress,
           authBearerToken: receiver.accessToken,
+          installationToken: receiver.installationToken,
           config: config,
           deleteExistingDb: false,
         );

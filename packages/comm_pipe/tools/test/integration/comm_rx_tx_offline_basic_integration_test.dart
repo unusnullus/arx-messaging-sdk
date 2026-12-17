@@ -54,6 +54,7 @@ void main() {
           dbPath: txDbPath,
           walletpub: sender.publicAddress,
           authBearerToken: sender.accessToken,
+          installationToken: sender.installationToken,
           config: config,
         );
 
@@ -62,6 +63,7 @@ void main() {
           dbPath: rx1DbPath,
           walletpub: receiver1.publicAddress,
           authBearerToken: receiver1.accessToken,
+          installationToken: receiver1.installationToken,
           config: config,
         );
 
@@ -88,12 +90,12 @@ void main() {
 
         await txDriver.start();
         final pipe = txDriver.pipe!;
-        await pipe.waitForConnection(timeout: Duration(seconds: config.connectionTimeoutSeconds));
+        await txDriver.waitForConnection(timeout: Duration(seconds: config.connectionTimeoutSeconds));
 
         // ── Step 3: send 1000 messages to both recipients ──────────────
         final ticketsForRx1 = <SendTicket>[];
         final ticketsForRx2 = <SendTicket>[];
-        final recipients = <String>[receiver1.publicAddress, receiver2.publicAddress];
+        final recipients = <String>[config.destinationFor(receiver1), config.destinationFor(receiver2)];
 
         for (var i = 0; i < messageCount; i++) {
           final ticketsByRecipient = await pipe.send(
@@ -101,8 +103,8 @@ void main() {
             payload: <String, dynamic>{'run_id': runId, 'msg_index': i, 'sent_at_ms': DateTime.now().millisecondsSinceEpoch},
             recipients: recipients,
           );
-          ticketsForRx1.add(ticketsByRecipient[receiver1.publicAddress]!);
-          ticketsForRx2.add(ticketsByRecipient[receiver2.publicAddress]!);
+          ticketsForRx1.add(ticketsByRecipient[config.destinationFor(receiver1)]!);
+          ticketsForRx2.add(ticketsByRecipient[config.destinationFor(receiver2)]!);
 
           if (i > 0 && i % 100 == 0) {
             await pipe.flush();
@@ -145,6 +147,7 @@ void main() {
           dbPath: rx2DbPath,
           walletpub: receiver2.publicAddress,
           authBearerToken: receiver2.accessToken,
+          installationToken: receiver2.installationToken,
           config: config,
         );
 

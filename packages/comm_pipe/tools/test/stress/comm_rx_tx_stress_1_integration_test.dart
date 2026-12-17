@@ -60,6 +60,7 @@ void main() {
           dbPath: txDbPath,
           walletpub: sender.publicAddress,
           authBearerToken: sender.accessToken,
+          installationToken: sender.installationToken,
           config: config,
           maxLogLevel: LogLevel.warn,
         );
@@ -68,6 +69,7 @@ void main() {
           dbPath: rx0DbPath,
           walletpub: receiver0.publicAddress,
           authBearerToken: receiver0.accessToken,
+          installationToken: receiver0.installationToken,
           config: config,
           maxLogLevel: LogLevel.warn,
         );
@@ -76,6 +78,7 @@ void main() {
           dbPath: rx1DbPath,
           walletpub: receiver1.publicAddress,
           authBearerToken: receiver1.accessToken,
+          installationToken: receiver1.installationToken,
           config: config,
           maxLogLevel: LogLevel.warn,
         );
@@ -105,9 +108,9 @@ void main() {
         txDriver = CommTxDriver(config: txPipeConfig, onLog: config.verboseLogs ? (m) => print('[tx] $m') : null);
         await txDriver.start();
         final pipe = txDriver.pipe!;
-        await pipe.waitForConnection(timeout: Duration(seconds: config.connectionTimeoutSeconds));
+        await txDriver.waitForConnection(timeout: Duration(seconds: config.connectionTimeoutSeconds));
 
-        final recipients = [receiver0.publicAddress, receiver1.publicAddress];
+        final recipients = [config.destinationFor(receiver0), config.destinationFor(receiver1)];
 
         // ── Send loop ──────────────────────────────────────────────────
         final ticketsRx0 = <SendTicket>[];
@@ -135,8 +138,8 @@ void main() {
             recipients: recipients,
           );
 
-          ticketsRx0.add(tickets[receiver0.publicAddress]!);
-          ticketsRx1.add(tickets[receiver1.publicAddress]!);
+          ticketsRx0.add(tickets[config.destinationFor(receiver0)]!);
+          ticketsRx1.add(tickets[config.destinationFor(receiver1)]!);
 
           if (i > 0 && i % _flushInterval == 0) {
             await pipe.flush();

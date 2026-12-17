@@ -40,7 +40,7 @@ void main() {
           receivers.add(receiver);
         }
 
-        final List<String> receiverAddresses = receivers.map((r) => r.publicAddress).toList();
+        final List<String> receiverAddresses = receivers.map((r) => config.destinationFor(r)).toList();
 
         // --- Database paths ---
         txDbPath = '${tempDir.path}/tx.sqlite';
@@ -54,6 +54,7 @@ void main() {
           dbPath: txDbPath,
           walletpub: sender.publicAddress,
           authBearerToken: sender.accessToken,
+          installationToken: sender.installationToken,
           config: config,
         );
 
@@ -70,6 +71,7 @@ void main() {
             dbPath: rxDbPaths[i],
             walletpub: receivers[i].publicAddress,
             authBearerToken: receivers[i].accessToken,
+            installationToken: receivers[i].installationToken,
             config: config,
           );
 

@@ -22,6 +22,9 @@ export '../../utils/registration_helper.dart' show RegistrationHelper, Registrat
 class LiveIntegrationConfig {
   final bool enabled;
   final bool verboseLogs;
+
+  /// Snapshot of the selected server's multi_device_send_enabled feature flag.
+  final bool multiDeviceSendEnabled;
   final String baseUrl;
   final String outboundEndpoint;
   final String pusherHost;
@@ -66,14 +69,21 @@ class LiveIntegrationConfig {
     required this.connectionTimeoutSeconds,
     required this.ackTimeoutSeconds,
     required this.receiveTimeoutSeconds,
+    this.multiDeviceSendEnabled = false,
     this.testAccounts = const <TestAccount>[],
     this.allowRegistration = false,
   });
 
-  factory LiveIntegrationConfig.fromEnvironment() {
-    final env = Platform.environment;
+  factory LiveIntegrationConfig.fromEnvironment({Map<String, String>? environment}) {
+    final env = environment ?? Platform.environment;
+    final bool enabled = env['COMM_PIPE_RUN_LIVE_INTEGRATION'] == '1';
+    final String? deviceRouting = env['COMM_PIPE_MULTI_DEVICE_SEND_ENABLED'];
+    if ((enabled || deviceRouting != null) && deviceRouting != 'true' && deviceRouting != 'false') {
+      throw StateError('Set COMM_PIPE_MULTI_DEVICE_SEND_ENABLED to the selected server feature flag (true or false).');
+    }
     return LiveIntegrationConfig(
-      enabled: env['COMM_PIPE_RUN_LIVE_INTEGRATION'] == '1',
+      enabled: enabled,
+      multiDeviceSendEnabled: deviceRouting == 'true',
       verboseLogs: env['COMM_PIPE_LIVE_VERBOSE'] != '0',
       baseUrl: env['COMM_PIPE_BASE_URL'] ?? kDefaultBaseUrl,
       outboundEndpoint: env['COMM_PIPE_OUTBOUND_ENDPOINT'] ?? kDefaultOutboundEndpoint,
@@ -94,6 +104,21 @@ class LiveIntegrationConfig {
       testAccounts: parseTestAccountPool(env['COMM_PIPE_TEST_ACCOUNTS']),
       allowRegistration: env['COMM_PIPE_ALLOW_REGISTER'] == '1',
     );
+  }
+
+  /// Device wire addresses use ::, while Pusher channel suffixes use a dot.
+  String destinationFor(RegisteredIdentity identity) =>
+      _routingAddress(identity.publicAddress, identity.installationToken, separator: '::');
+
+  String inboundChannelName(String publicAddress, String? installationToken) =>
+      defaultChannelName(_routingAddress(publicAddress, installationToken, separator: '.'));
+
+  String _routingAddress(String publicAddress, String? installationToken, {required String separator}) {
+    if (!multiDeviceSendEnabled) return publicAddress;
+    if (publicAddress.isEmpty || installationToken == null || installationToken.isEmpty) {
+      throw StateError('Device routing requires the address and installation token from the same enrollment.');
+    }
+    return '$publicAddress$separator$installationToken';
   }
 
   /// The request that signs in to pool account [slot] (`/v3/restore`, the
@@ -168,6 +193,7 @@ class LiveIntegrationConfig {
         dbPath: dbPath,
         walletpub: identity.publicAddress,
         authBearerToken: identity.accessToken,
+        installationToken: identity.installationToken,
         config: this,
       ),
     );
@@ -209,6 +235,7 @@ CommPipeConfig buildPipeConfig({
   required String dbPath,
   required String walletpub,
   required String authBearerToken,
+  String? installationToken,
   required LiveIntegrationConfig config,
   bool deleteExistingDb = true,
   LogLevel? maxLogLevel,
@@ -226,7 +253,7 @@ CommPipeConfig buildPipeConfig({
       scheme: config.pusherScheme,
       port: config.pusherPort,
       key: config.pusherKey,
-      channelName: defaultChannelName(walletpub),
+      channelName: config.inboundChannelName(walletpub, installationToken),
       isPrivateChannel: true,
       authEndpoint: config.pusherAuthEndpoint,
       activityTimeoutMs: config.activityTimeoutMs,

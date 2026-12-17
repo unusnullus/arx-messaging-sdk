@@ -85,8 +85,13 @@ class CommRxDriver {
     if (_lifecycle != DriverLifecycleState.running) {
       throw StateError('CommRxDriver must be running before waitForConnection');
     }
-    final pipe = _pipe!;
-    await pipe.waitForConnection(timeout: timeout ?? Duration(seconds: _config.pusherConfig.waitTimeoutSeconds));
+    final budget = timeout ?? Duration(seconds: _config.pusherConfig.waitTimeoutSeconds);
+    final waitForSubscription = _bootstrap!.waitForSubscription;
+    if (waitForSubscription != null) {
+      await waitForSubscription(budget);
+    } else {
+      await _pipe!.waitForConnection(timeout: budget);
+    }
   }
 
   Future<void> shutdown() async {
