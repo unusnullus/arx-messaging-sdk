@@ -1,3 +1,9 @@
+Before enabling a live suite, export `COMM_PIPE_MULTI_DEVICE_SEND_ENABLED` as
+`true` or `false` from the selected server's successful `/v3/feature-flags`
+response (`data.multi_device_send_enabled`). The host CI runner snapshots this
+flag before enrolling any account. A missing or malformed value fails setup;
+the tools never guess a routing mode after a failed configuration request.
+
 Basic communication flow
 COMM_PIPE_LIVE_VERBOSE=1  COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test comm_rx_tx_integration_base_test.dart 
 
@@ -33,6 +39,16 @@ part-way, re-run it with the same `--out` and it finishes the accounts it holds.
 Each enrolled pool account is first drained of whatever an earlier (e.g. cancelled)
 run left queued for it, and each test counts only payloads carrying its own `run_id`.
 Serialize runs that share a pool.
+
+The enrollment's exact installation token is retained for device routing. With
+the flag enabled, Pusher subscribes to `private-messages.account.device` and
+messages target `account::device`. Acknowledgements use the sender's device
+metadata on both realtime and recovery-fetch ingress. With the flag disabled,
+subscriptions and destinations retain their legacy account-only form.
+
+Tool readiness waits for the private-channel subscription acknowledgement,
+including after reconnect. An open socket or successful recovery fetch cannot
+hide a rejected subscription.
 
 `comm_rx.dart`, `comm_tx.dart` and `register_token_dart.dart --mode=register` refuse to
 register on production unless `COMM_PIPE_ALLOW_REGISTER=1`.

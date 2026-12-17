@@ -6,6 +6,7 @@ import 'package:comm_pipe/src/time/impl/system_clock.dart';
 
 import 'utils/comm_config.dart';
 import 'utils/dev_defaults.dart';
+import 'utils/device_routing.dart';
 import 'utils/tool_event_types.dart';
 
 class PipeBootstrap {
@@ -16,7 +17,12 @@ class PipeBootstrap {
   /// frames controller) that are not reachable through [cp.CommPipe.dispose].
   final Future<void> Function()? onDispose;
 
-  const PipeBootstrap({required this.pipe, required this.store, this.onDispose});
+  /// Confirms the subscribed channel, not merely an open WebSocket. The pipe's
+  /// recovery-oriented waiter can tolerate a connected socket after a timeout;
+  /// live tools must not count fetch catch-up as a successful realtime setup.
+  final Future<void> Function(Duration timeout)? waitForSubscription;
+
+  const PipeBootstrap({required this.pipe, required this.store, this.onDispose, this.waitForSubscription});
 }
 
 class CommPipeConfig {
@@ -115,7 +121,7 @@ Future<PipeBootstrap> bootstrapPipe(CommPipeConfig config, {MutableAuthToken? au
         stdout.writeln('[${config.logTag}][rx][${levelTag(level)}] $message');
       },
     ),
-    config: cp.PusherInboundTransportConfig(registry: kToolEventTypeRegistry),
+    config: cp.PusherInboundTransportConfig(registry: kToolEventTypeRegistry, senderAddrResolver: resolveToolSenderAddress),
   );
   final outboundTransport = cp.HttpBatchOutboundTransport(
     config: cp.HttpBatchOutboundTransportConfig(
@@ -144,6 +150,7 @@ Future<PipeBootstrap> bootstrapPipe(CommPipeConfig config, {MutableAuthToken? au
     config: cp.HttpFetchInboundTransportConfig(
       endpoint: eventsEndpoint,
       timeout: config.outboundTimeout,
+      senderAddrResolver: resolveToolSenderAddress,
       headersProvider: () {
         final String token = resolveToken();
         return <String, String>{if (token.isNotEmpty) 'authorization': 'Bearer $token'};
@@ -197,6 +204,7 @@ Future<PipeBootstrap> bootstrapPipe(CommPipeConfig config, {MutableAuthToken? au
   return PipeBootstrap(
     pipe: pipe,
     store: store,
+    waitForSubscription: (timeout) => inboundTransport.waitForConnection(timeout: timeout),
     onDispose: () async {
       await inboundTransport.dispose();
       await fetchTransport.dispose();

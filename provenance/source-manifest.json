@@ -2029,8 +2029,9 @@
       "source_path": "packages/comm_pipe/test/tools/live_integration_config_test.dart",
       "path": "packages/comm_pipe/test/tools/live_integration_config_test.dart",
       "source_sha256": "1ab315be0819d66f15a04a1ea4c62d2bc5ccbf73d2615c9881f08f11d69e1955",
-      "candidate_sha256": "1ab315be0819d66f15a04a1ea4c62d2bc5ccbf73d2615c9881f08f11d69e1955",
-      "adaptation": null
+      "candidate_sha256": "b410e921be7ed8e2a5f342fef863b78750c6a4e5769287b0ddf7f4a470afef78",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/test/tools/test_account_pool_test.dart",
@@ -2156,15 +2157,17 @@
       "source_path": "packages/comm_pipe/tools/drivers/comm_rx_driver.dart",
       "path": "packages/comm_pipe/tools/drivers/comm_rx_driver.dart",
       "source_sha256": "15026c7252601ebbd6b684ed8f75c2e843de280922f2b7737f9d0e801a7ac87a",
-      "candidate_sha256": "15026c7252601ebbd6b684ed8f75c2e843de280922f2b7737f9d0e801a7ac87a",
-      "adaptation": null
+      "candidate_sha256": "a565a9d6090adf681c420c6406f254e5a6a331dd4adb953b579738334a4d2820",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/drivers/comm_tx_driver.dart",
       "path": "packages/comm_pipe/tools/drivers/comm_tx_driver.dart",
       "source_sha256": "11aa58391b86d3841c8027d7d906b1dbc7c988813f3721038f9cbaf85ed1e0b7",
-      "candidate_sha256": "11aa58391b86d3841c8027d7d906b1dbc7c988813f3721038f9cbaf85ed1e0b7",
-      "adaptation": null
+      "candidate_sha256": "62aeeb2e6a3249b2e27fd5a18c9793459e197a2414512937e9dc918787d054df",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/drivers/driver_bootstrap.dart",
@@ -2184,8 +2187,9 @@
       "source_path": "packages/comm_pipe/tools/pipe_factory.dart",
       "path": "packages/comm_pipe/tools/pipe_factory.dart",
       "source_sha256": "a99ded8d4589d387deae0ddee60ad08b9b937c25a173ac64157c880f4ff42fa4",
-      "candidate_sha256": "a99ded8d4589d387deae0ddee60ad08b9b937c25a173ac64157c880f4ff42fa4",
-      "adaptation": null
+      "candidate_sha256": "20a5dae3f87f1e386631fcd01c156d87bb925571b07c0e79689aa453205651ce",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/provision_test_accounts.dart",
@@ -2227,43 +2231,49 @@
       "source_path": "packages/comm_pipe/tools/test/config/live_integration_config.dart",
       "path": "packages/comm_pipe/tools/test/config/live_integration_config.dart",
       "source_sha256": "4848266a0b92d3f774e7cbb90d7e4b0b9288d9256e7db764d63d7d60c64fef73",
-      "candidate_sha256": "4848266a0b92d3f774e7cbb90d7e4b0b9288d9256e7db764d63d7d60c64fef73",
-      "adaptation": null
+      "candidate_sha256": "147f857817b523d33f89e857402aaa968bc2b1416cedf997eea85287318ba168",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "source_sha256": "36e3c7bfeec7b4e9616525f92915272ceb8c80205a4d90f1b6f2f863d0094b33",
-      "candidate_sha256": "4eb305c24f94c618e860ce3416722522a63d178d3e4cc1ee20f22bdd5b971657",
-      "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments."
+      "candidate_sha256": "2a0653f5700168b65a03c45735ab64c0dc95216250d36b21aa92d5ad28d432f4",
+      "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments.",
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_connection_1_integration_test.dart",
       "path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_connection_1_integration_test.dart",
       "source_sha256": "67513b8b26369e157eb5b31f24ca3f91539657ee7ce18f8478aae9646094be1d",
-      "candidate_sha256": "67513b8b26369e157eb5b31f24ca3f91539657ee7ce18f8478aae9646094be1d",
-      "adaptation": null
+      "candidate_sha256": "3ccc9917c8d4d5af1f512c5ea5a7d6b6fec2ab075433e441934a5fbd05e00675",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_fanout_integration_test.dart",
       "path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_fanout_integration_test.dart",
       "source_sha256": "09e33c8affd714d684f1a6dd2b57d34fa5be2e3965893991b0f4b5cbd08fe04b",
-      "candidate_sha256": "09e33c8affd714d684f1a6dd2b57d34fa5be2e3965893991b0f4b5cbd08fe04b",
-      "adaptation": null
+      "candidate_sha256": "1121067ccbfb50e6e809414f4b210d99825bafb8d48761f388c043940d945bf1",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_integration_base_test.dart",
       "path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_integration_base_test.dart",
       "source_sha256": "8e89954930c54d805ad172d5aefe0869c72ae2bb43ac310a6bb08cbe82da5e74",
-      "candidate_sha256": "8e89954930c54d805ad172d5aefe0869c72ae2bb43ac310a6bb08cbe82da5e74",
-      "adaptation": null
+      "candidate_sha256": "2e83490440821f5110094f94a1a64c6eec1dae32fa4a6f22a7845380d30461bb",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_offline_basic_integration_test.dart",
       "path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_offline_basic_integration_test.dart",
       "source_sha256": "4ed6013c065e9c97cafa192782f414748e63cf059029c831d3fbf879b7bcee8a",
-      "candidate_sha256": "4ed6013c065e9c97cafa192782f414748e63cf059029c831d3fbf879b7bcee8a",
-      "adaptation": null
+      "candidate_sha256": "ded3e48e09de68897cfbfdc9221cce5a2b6a4420ef3e19e3ef09962fdd0dccb5",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/stress/StressTestReadme.md",
@@ -2276,8 +2286,9 @@
       "source_path": "packages/comm_pipe/tools/test/stress/comm_rx_tx_stress_1_integration_test.dart",
       "path": "packages/comm_pipe/tools/test/stress/comm_rx_tx_stress_1_integration_test.dart",
       "source_sha256": "417da780089dadb5d5f164664e692358a0817e91dfc7ab05f021201ecda1c571",
-      "candidate_sha256": "417da780089dadb5d5f164664e692358a0817e91dfc7ab05f021201ecda1c571",
-      "adaptation": null
+      "candidate_sha256": "1127c756a63a51e941ccbf2506dcbf692a39f9cc30f0d719f94b8e8c5b8ab214",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/utils/comm_config.dart",
@@ -2297,8 +2308,9 @@
       "source_path": "packages/comm_pipe/tools/utils/registration_helper.dart",
       "path": "packages/comm_pipe/tools/utils/registration_helper.dart",
       "source_sha256": "cb92a7692877cca31778f2e037cb0441d67ea695af406726b7752adc6691ad3e",
-      "candidate_sha256": "cb92a7692877cca31778f2e037cb0441d67ea695af406726b7752adc6691ad3e",
-      "adaptation": null
+      "candidate_sha256": "ad9dc08c09aa8a42892e092b301c35523811feed7ed660dc2ae568f86376352f",
+      "adaptation": null,
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
     },
     {
       "source_path": "packages/comm_pipe/tools/utils/test_account_pool.dart",
