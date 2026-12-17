@@ -201,37 +201,49 @@ function passArray8ToWasm0(arg, malloc) {
     return ptr;
 }
 /**
- * @param {Uint8Array} private_key
+ * @param {Uint8Array} ciphertext
  * @returns {any}
  */
-export function publicKeyOf(private_key) {
-    const ptr0 = passArray8ToWasm0(private_key, wasm.__wbindgen_export_0);
+export function ciphertextVersion(ciphertext) {
+    const ptr0 = passArray8ToWasm0(ciphertext, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.publicKeyOf(ptr0, len0);
+    const ret = wasm.ciphertextVersion(ptr0, len0);
     return takeObject(ret);
 }
 
 /**
- * @param {any} store
- * @param {any} remote
- * @param {Uint8Array} plaintext
+ * @param {Uint8Array} identity_key_pair
+ * @param {Uint8Array} message
  * @returns {any}
  */
-export function encrypt(store, remote, plaintext) {
-    const ptr0 = passArray8ToWasm0(plaintext, wasm.__wbindgen_export_0);
+export function identitySign(identity_key_pair, message) {
+    const ptr0 = passArray8ToWasm0(identity_key_pair, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.encrypt(addHeapObject(store), addHeapObject(remote), ptr0, len0);
+    const ptr1 = passArray8ToWasm0(message, wasm.__wbindgen_export_0);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.identitySign(ptr0, len0, ptr1, len1);
     return takeObject(ret);
 }
 
 /**
- * @param {any} store
- * @param {any} remote
- * @param {any} bundle
+ * @param {Uint8Array} record
  * @returns {any}
  */
-export function processPreKeyBundle(store, remote, bundle) {
-    const ret = wasm.processPreKeyBundle(addHeapObject(store), addHeapObject(remote), addHeapObject(bundle));
+export function preKeyRecordInfo(record) {
+    const ptr0 = passArray8ToWasm0(record, wasm.__wbindgen_export_0);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.preKeyRecordInfo(ptr0, len0);
+    return takeObject(ret);
+}
+
+/**
+ * @param {Uint8Array} record
+ * @returns {any}
+ */
+export function signedPreKeyRecordInfo(record) {
+    const ptr0 = passArray8ToWasm0(record, wasm.__wbindgen_export_0);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.signedPreKeyRecordInfo(ptr0, len0);
     return takeObject(ret);
 }
 
@@ -244,16 +256,6 @@ export function generateSignedPreKey(identity_key_pair, id) {
     const ptr0 = passArray8ToWasm0(identity_key_pair, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.generateSignedPreKey(ptr0, len0, id);
-    return takeObject(ret);
-}
-
-/**
- * @param {number} start_id
- * @param {number} count
- * @returns {any}
- */
-export function generatePreKeys(start_id, count) {
-    const ret = wasm.generatePreKeys(start_id, count);
     return takeObject(ret);
 }
 
@@ -271,13 +273,46 @@ export function generateKyberPreKeys(identity_key_pair, start_id, count) {
 }
 
 /**
- * @param {Uint8Array} identity_key_pair
+ * @param {any} store
+ * @param {any} remote
+ * @param {any} kind
+ * @param {Uint8Array} ciphertext
  * @returns {any}
  */
-export function identityPublicKey(identity_key_pair) {
-    const ptr0 = passArray8ToWasm0(identity_key_pair, wasm.__wbindgen_export_0);
+export function decrypt(store, remote, kind, ciphertext) {
+    const ptr0 = passArray8ToWasm0(ciphertext, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.identityPublicKey(ptr0, len0);
+    const ret = wasm.decrypt(addHeapObject(store), addHeapObject(remote), addHeapObject(kind), ptr0, len0);
+    return takeObject(ret);
+}
+
+/**
+ * @returns {any}
+ */
+export function generateRegistrationId() {
+    const ret = wasm.generateRegistrationId();
+    return takeObject(ret);
+}
+
+/**
+ * @param {any} store
+ * @param {any} remote
+ * @param {any} bundle
+ * @returns {any}
+ */
+export function processPreKeyBundle(store, remote, bundle) {
+    const ret = wasm.processPreKeyBundle(addHeapObject(store), addHeapObject(remote), addHeapObject(bundle));
+    return takeObject(ret);
+}
+
+/**
+ * @param {Uint8Array} ciphertext
+ * @returns {any}
+ */
+export function inspectCiphertext(ciphertext) {
+    const ptr0 = passArray8ToWasm0(ciphertext, wasm.__wbindgen_export_0);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.inspectCiphertext(ptr0, len0);
     return takeObject(ret);
 }
 
@@ -307,13 +342,34 @@ export function generateIdentityKeyPair() {
 }
 
 /**
- * @param {Uint8Array} ciphertext
+ * @param {number} start_id
+ * @param {number} count
  * @returns {any}
  */
-export function ciphertextVersion(ciphertext) {
-    const ptr0 = passArray8ToWasm0(ciphertext, wasm.__wbindgen_export_0);
+export function generatePreKeys(start_id, count) {
+    const ret = wasm.generatePreKeys(start_id, count);
+    return takeObject(ret);
+}
+
+/**
+ * @param {Uint8Array} private_key
+ * @returns {any}
+ */
+export function publicKeyOf(private_key) {
+    const ptr0 = passArray8ToWasm0(private_key, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.ciphertextVersion(ptr0, len0);
+    const ret = wasm.publicKeyOf(ptr0, len0);
+    return takeObject(ret);
+}
+
+/**
+ * @param {Uint8Array} identity_key_pair
+ * @returns {any}
+ */
+export function identityPublicKey(identity_key_pair) {
+    const ptr0 = passArray8ToWasm0(identity_key_pair, wasm.__wbindgen_export_0);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.identityPublicKey(ptr0, len0);
     return takeObject(ret);
 }
 
@@ -325,50 +381,6 @@ export function sessionInfo(record) {
     const ptr0 = passArray8ToWasm0(record, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.sessionInfo(ptr0, len0);
-    return takeObject(ret);
-}
-
-/**
- * @param {Uint8Array} record
- * @returns {any}
- */
-export function preKeyRecordInfo(record) {
-    const ptr0 = passArray8ToWasm0(record, wasm.__wbindgen_export_0);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.preKeyRecordInfo(ptr0, len0);
-    return takeObject(ret);
-}
-
-/**
- * @param {Uint8Array} record
- * @returns {any}
- */
-export function signedPreKeyRecordInfo(record) {
-    const ptr0 = passArray8ToWasm0(record, wasm.__wbindgen_export_0);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.signedPreKeyRecordInfo(ptr0, len0);
-    return takeObject(ret);
-}
-
-/**
- * @param {Uint8Array} record
- * @returns {any}
- */
-export function kyberPreKeyRecordInfo(record) {
-    const ptr0 = passArray8ToWasm0(record, wasm.__wbindgen_export_0);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.kyberPreKeyRecordInfo(ptr0, len0);
-    return takeObject(ret);
-}
-
-/**
- * @param {Uint8Array} ciphertext
- * @returns {any}
- */
-export function inspectCiphertext(ciphertext) {
-    const ptr0 = passArray8ToWasm0(ciphertext, wasm.__wbindgen_export_0);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.inspectCiphertext(ptr0, len0);
     return takeObject(ret);
 }
 
@@ -387,38 +399,26 @@ export function privateKeySign(private_key, message) {
 }
 
 /**
- * @param {Uint8Array} identity_key_pair
- * @param {Uint8Array} message
+ * @param {Uint8Array} record
  * @returns {any}
  */
-export function identitySign(identity_key_pair, message) {
-    const ptr0 = passArray8ToWasm0(identity_key_pair, wasm.__wbindgen_export_0);
+export function kyberPreKeyRecordInfo(record) {
+    const ptr0 = passArray8ToWasm0(record, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(message, wasm.__wbindgen_export_0);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.identitySign(ptr0, len0, ptr1, len1);
-    return takeObject(ret);
-}
-
-/**
- * @returns {any}
- */
-export function generateRegistrationId() {
-    const ret = wasm.generateRegistrationId();
+    const ret = wasm.kyberPreKeyRecordInfo(ptr0, len0);
     return takeObject(ret);
 }
 
 /**
  * @param {any} store
  * @param {any} remote
- * @param {any} kind
- * @param {Uint8Array} ciphertext
+ * @param {Uint8Array} plaintext
  * @returns {any}
  */
-export function decrypt(store, remote, kind, ciphertext) {
-    const ptr0 = passArray8ToWasm0(ciphertext, wasm.__wbindgen_export_0);
+export function encrypt(store, remote, plaintext) {
+    const ptr0 = passArray8ToWasm0(plaintext, wasm.__wbindgen_export_0);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decrypt(addHeapObject(store), addHeapObject(remote), addHeapObject(kind), ptr0, len0);
+    const ret = wasm.encrypt(addHeapObject(store), addHeapObject(remote), ptr0, len0);
     return takeObject(ret);
 }
 

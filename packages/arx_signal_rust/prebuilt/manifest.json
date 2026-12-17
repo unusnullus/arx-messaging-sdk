@@ -92,7 +92,7 @@
   },
   "source_sha256": "e6e9643952510252d484723361d749104eec0b34ebac9ca41b819d841eb30b41",
   "web": {
-    "arx_signal_web.js": "03401e53da2174bf01fef50dd8692855fff3882e040fc07fa1f2fb00a5fc8f76",
-    "arx_signal_web_bg.wasm": "02052f5edd4c4cac9ecf53a3f938462c8cc6265b99d196c4b54294b756f3addd"
+    "arx_signal_web.js": "31051bcccb2678c058fc04d7ea453db2f5a4b92def416012108e0d3c5b90f9a2",
+    "arx_signal_web_bg.wasm": "bcbd01d4c13df48e5db51a9f345d2e62282db779f0ddc1f03dd49753599eaa1f"
   }
 }
