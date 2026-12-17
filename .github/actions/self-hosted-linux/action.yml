@@ -5,33 +5,12 @@ description: >-
 
 # The self-hosted Linux runners start from a bare Ubuntu 24.04 image: git, curl,
 # jq, xz, unzip, zstd, gcc, python3 (standard library only, with venv), docker
-# and sudo without a password. They have no tool cache, Java, Node, Rust or
-# `gh`, and GitHub's image ships all of those.
-#
-# The runner keeps the work directory of a successful job, including its tool
-# cache (`_work/_tool`), as the start of later jobs on that machine, from other
-# repositories too. A tool there may have been put there or changed by another
-# repository's job. So the `setup-*` actions of this job install into the
-# job's temporary directory instead, which the runner deletes with the job:
-# RUNNER_TOOL_CACHE (setup-java, setup-dart, setup-android, flutter-action's
-# default) and AGENT_TOOLSDIRECTORY point there for every later step.
+# and sudo without a password. They have no Java, Node, Rust or `gh`, and
+# GitHub's image ships all of those.
 
 runs:
   using: composite
   steps:
-    - name: Keep this job's tools to this job
-      if: runner.os == 'Linux' && runner.environment != 'github-hosted'
-      shell: bash
-      run: |
-        set -euo pipefail
-        tools="$RUNNER_TEMP/toolcache"
-        mkdir -p "$tools"
-        {
-          echo "RUNNER_TOOL_CACHE=$tools"
-          echo "AGENT_TOOLSDIRECTORY=$tools"
-        } >> "$GITHUB_ENV"
-        echo "ok    tool cache for this job: $tools"
-
     # GitHub's ubuntu image ships rustup, which the jobs call before anything
     # installs it. The repository's own script installs the pinned, checksummed
     # rustup-init and protoc (and build-essential) and puts them on PATH for the
