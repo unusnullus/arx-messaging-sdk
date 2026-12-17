@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/self-hosted-linux
+      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
       # comm_pipe's tests open SQLite through package:sqlite3, which loads
       # libsqlite3.so: GitHub's ubuntu image ships it (libsqlite3-dev), the
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/self-hosted-linux
+      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
       - uses: ./.github/actions/setup-chrome-for-testing
       - name: Browser toolchain
@@ -146,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/self-hosted-linux
+      - uses: ./.github/actions/setup-rust-toolchain
       # GitHub's ubuntu image ships a JDK and the Android SDK; the self-hosted runner
       # has neither. Flutter's Android build installs the platforms and NDK it needs.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -171,7 +171,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/self-hosted-linux
+      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
       - name: Future-version fixture project only
         run: cargo test --locked --manifest-path packages/arx_signal_rust/compat/v0_106/Cargo.toml
@@ -201,7 +201,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/self-hosted-linux
+      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
       - name: Reproduce committed FFI output
         run: |

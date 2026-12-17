@@ -1,7 +1,7 @@
-name: Self-hosted Linux runner
+name: Set up the Rust toolchain
 description: >-
-  Prepare a self-hosted Linux runner (`[unus-linux, <tier>]`) for this
-  repository's jobs. Does nothing on any other runner.
+  Install the pinned Rust toolchain and protoc on a self-hosted Linux runner
+  (`[unus-linux, <tier>]`). Does nothing on any other runner.
 
 # The self-hosted Linux runners start from a bare Ubuntu 24.04 image: git, curl,
 # jq, xz, unzip, zstd, gcc, python3 (standard library only, with venv), docker
