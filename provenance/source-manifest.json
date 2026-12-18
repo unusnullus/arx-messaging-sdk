@@ -1531,9 +1531,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "source_sha256": "876ff2ed26b5c5cd05cb8ee40eeff07db97494ed8c7b64fae1070ff42cc10d0b",
-      "candidate_sha256": "f65f1d2d6856d5d9883ae33697fe9930c19a83e00fe13d8579a17434ef40066b",
+      "candidate_sha256": "04be2a0396de8db33057ba9d45b8044cf77ba486401b93a1c0754a8afe34d0f1",
       "adaptation": null,
-      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests."
+      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_additional_channels.dart",
@@ -1808,17 +1808,17 @@
       "source_path": "packages/comm_pipe/test/event_type_test.dart",
       "path": "packages/comm_pipe/test/event_type_test.dart",
       "source_sha256": "3b15366a580855cbba9da7000575ba9dab7437f1edd616caae421d53c472a84a",
-      "candidate_sha256": "6fa2f282725366bc80ae43d95dc64f2c87a7c8d1a11708ee40420bb4ff814070",
+      "candidate_sha256": "895763b26ceebb385c1b6a886eb744f757ffe35a1ddef3c3d2b2b704c236b27c",
       "adaptation": null,
-      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery type counts in the event type tests."
     },
     {
       "source_path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
       "path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
       "source_sha256": "68d09a2ad6e9d64a124e8d973b9499365738af17f7c02c15427ef8634bd65589",
-      "candidate_sha256": "21a4e418ebf80e8473ff1d27e401428c7e927ad88307417152ef86ab1bb3e486",
+      "candidate_sha256": "8dabda84f70a641b6eb8fbfaf3ccf61c86e3c3628571328f43e2ea0907311f1b",
       "adaptation": null,
-      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test."
     },
     {
       "source_path": "packages/comm_pipe/test/heartbeat/heartbeat_controller_test.dart",
@@ -1859,9 +1859,9 @@
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
       "path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
       "source_sha256": "b4ca2b17355dcb2093aa47bef1ea091361c9bf5a9d2fa5366b5a88bded8f0f09",
-      "candidate_sha256": "572492a38338259bbd47f227ed30dc4c85def1af0fd902ad251d7ed9f71c6a3f",
+      "candidate_sha256": "f4727fb00e19d3701209645fa93111dcda1bae5692d98523f346315f8f953788",
       "adaptation": null,
-      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_initial_subscription_test.dart",

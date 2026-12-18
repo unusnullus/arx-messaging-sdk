@@ -353,6 +353,40 @@ void main() {
       expect(ends.map((dynamic e) => (e as Map<String, dynamic>)['uuid']), <String>['end-1']);
     });
 
+    test('places scheduled_call_delivery under calls.scheduled.delivery', () async {
+      late Map<String, dynamic> sentBody;
+      final transport = HttpBatchOutboundTransport(
+        config: HttpBatchOutboundTransportConfig(
+          endpoint: Uri.parse('https://example.test/v3/messages/batch'),
+          registry: kTestEventTypeRegistry,
+          post: ({required uri, required headers, required body, required timeout}) async {
+            sentBody = jsonDecode(body) as Map<String, dynamic>;
+            return const HttpBatchPostResponse(statusCode: 200, body: '{"success":true,"timestamp":1234}');
+          },
+        ),
+      );
+
+      final result = await transport.sendBatch(<OutboundEnvelope>[
+        _event(type: 'scheduled_call_delivery', id: 'sched-1', recipient: 'r1'),
+        _event(type: 'end_call', id: 'end-1', recipient: 'r1'),
+      ]);
+
+      // Regression (AM-4950): without the `calls.scheduled` skeleton the send threw
+      // StateError('Batch node "calls.scheduled.delivery" is not in batch schema') and
+      // failed the whole batch (the end_call beside it included).
+      expect(result.success, isTrue);
+      final Map<String, dynamic> calls = sentBody['calls'] as Map<String, dynamic>;
+      final Map<String, dynamic> scheduled = calls['scheduled'] as Map<String, dynamic>;
+      final List<dynamic> list = scheduled['delivery'] as List<dynamic>;
+      expect(list.length, 1);
+      final Map<String, dynamic> item = list.first as Map<String, dynamic>;
+      expect(item['uuid'], 'sched-1');
+      expect(item['to'], 'r1');
+      expect(item['type'], 'scheduled_call_delivery');
+      final List<dynamic> ends = calls['end'] as List<dynamic>;
+      expect(ends.map((dynamic e) => (e as Map<String, dynamic>)['uuid']), <String>['end-1']);
+    });
+
     test('batches group log events into their own groups nodes', () async {
       late Map<String, dynamic> sentBody;
       final transport = HttpBatchOutboundTransport(
