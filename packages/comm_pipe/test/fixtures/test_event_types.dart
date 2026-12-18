@@ -185,6 +185,16 @@ abstract final class TestEventTypes {
     batchNode: 'calls.recording.stopped',
     encrypt: false,
   );
+  // AM-4950 (PRD-330I) — a scheduled call series sent again between accounts; mirrors
+  // `AppEventTypes.scheduledCallDelivery`.
+  static const EventType scheduledCallDelivery = EventType(
+    'scheduled_call_delivery',
+    EventChannel.message,
+    source: EventSource.sender,
+    ack: EventAck.needsAck,
+    batchNode: 'calls.scheduled.delivery',
+    encrypt: true,
+  );
 
   // ── Presence ────────────────────────────────────────────────────
 
@@ -487,6 +497,7 @@ abstract final class TestEventTypes {
     pusherSubscriptionSucceeded,
     callRecordingStarted,
     callRecordingStopped,
+    scheduledCallDelivery,
   ];
 
   /// Subset historically known as `EventType.userDriven`.

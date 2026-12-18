@@ -622,6 +622,13 @@ class HttpBatchOutboundTransport implements OutboundTransport {
           'ring_cancel': <Map<String, dynamic>>[],
           'signal': <Map<String, dynamic>>[],
         },
+        // AM-4950 (PRD-330I): a scheduled call series sent again to an invitee who never got it
+        // (`scheduled_call_delivery`, batch node `calls.scheduled.delivery`). Missing here, the send
+        // throws StateError('Batch node "calls.scheduled.delivery" is not in batch schema') and fails
+        // the whole batch. batch-ingest drops a node it does not know, so the node must be in both places.
+        'scheduled': <String, dynamic>{
+          'delivery': <Map<String, dynamic>>[],
+        },
       },
       'chats': <String, dynamic>{
         'settings': <Map<String, dynamic>>[],
