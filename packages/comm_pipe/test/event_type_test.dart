@@ -9,7 +9,8 @@ void main() {
       // PRD-167A: +2 for sosActivated, sosCancelled
       // PRD-273: +2 for pollMessage, pollVote
       // AM-4322: +2 for callRecordingStarted, callRecordingStopped
-      expect(TestEventTypes.values.length, 56);
+      // AM-4950: +1 for scheduledCallDelivery
+      expect(TestEventTypes.values.length, 57);
     });
 
     test('all wire values are unique', () {
@@ -40,7 +41,8 @@ void main() {
       // PRD-98: +1 for messageConsumed
       // PRD-273: +2 for pollMessage, pollVote
       // AM-3531: +3 for groupLogUpgraded, groupLogKey, groupLogHead
-      expect(messageTypes.length, 16);
+      // AM-4950: +1 for scheduledCallDelivery
+      expect(messageTypes.length, 17);
       expect(messageTypes, contains(TestEventTypes.directMessage));
       expect(messageTypes, contains(TestEventTypes.userMessage));
       expect(messageTypes, contains(TestEventTypes.locationMessage));

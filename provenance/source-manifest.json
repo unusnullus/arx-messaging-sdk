@@ -1808,9 +1808,9 @@
       "source_path": "packages/comm_pipe/test/event_type_test.dart",
       "path": "packages/comm_pipe/test/event_type_test.dart",
       "source_sha256": "3b15366a580855cbba9da7000575ba9dab7437f1edd616caae421d53c472a84a",
-      "candidate_sha256": "6fa2f282725366bc80ae43d95dc64f2c87a7c8d1a11708ee40420bb4ff814070",
+      "candidate_sha256": "895763b26ceebb385c1b6a886eb744f757ffe35a1ddef3c3d2b2b704c236b27c",
       "adaptation": null,
-      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests."
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery type counts in the event type tests."
     },
     {
       "source_path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
