@@ -70,9 +70,9 @@
       "source_path": "packages/arx_signal_rust/example/README.md",
       "path": "packages/arx_signal_rust/example/README.md",
       "source_sha256": "446f7b2721f7df764c5861a3fd316048b1f9613038da4edf709ad4b7cf675d31",
-      "candidate_sha256": "93a5aa339d2e743699371e388fda246abe7ed43813a0a3bada7ace946e52bf92",
+      "candidate_sha256": "61e614309b1457fe56ec7963dbaffd1c3857ce93bfa031467e7b3b598988a23d",
       "adaptation": null,
-      "sdk_change": "Update guidance for SDK contributors and consumers."
+      "sdk_change": "Update guidance for SDK contributors and consumers. Describe the two Rust device scenarios and separate historical measurements."
     },
     {
       "source_path": "packages/arx_signal_rust/example/analysis_options.yaml",
@@ -1215,23 +1215,25 @@
       "source_path": "packages/comm_pipe/doc/ARCHITECTURE.md",
       "path": "packages/comm_pipe/doc/ARCHITECTURE.md",
       "source_sha256": "1b5cb35ec16a11da4538185fe30d82443dd3a9ba89b66be23cbad61dc13c7001",
-      "candidate_sha256": "1b5cb35ec16a11da4538185fe30d82443dd3a9ba89b66be23cbad61dc13c7001",
-      "adaptation": null
+      "candidate_sha256": "0b0a07b68aa4776361d23a519a386f535bfb1a8bba4519ece05e5fe0d5587e52",
+      "adaptation": null,
+      "sdk_change": "Describe transport and storage contracts without internal planning references."
     },
     {
       "source_path": "packages/comm_pipe/doc/GUIDE.md",
       "path": "packages/comm_pipe/doc/GUIDE.md",
       "source_sha256": "7c1d4f7f3524f26125ac888b08c583e649186da5187180516a31b2fca3342ef2",
-      "candidate_sha256": "423f3aea480583816a0174b00908e91f282861e263682306e70f6455263e23cf",
-      "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments."
+      "candidate_sha256": "9e376c1742b403c9e820067c33dc8d5a13bfc3e214f32edb922a5b039545b8a5",
+      "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments.",
+      "sdk_change": "Describe transport and storage contracts without internal planning references."
     },
     {
       "source_path": "packages/comm_pipe/doc/protocol.md",
       "path": "packages/comm_pipe/doc/protocol.md",
       "source_sha256": "5ee3d7e0cbf74849f4d22cf14fc1c476ad26d0ea504de672b6a2751ffaeafc34",
-      "candidate_sha256": "52a640d84d61fe7833660faef0e8f96735a3648ae9017b98f77de2e021f70913",
+      "candidate_sha256": "92aeadd834498983b3a56f831209b88f216259d308efe3d0b760f170eddb46a1",
       "adaptation": null,
-      "sdk_change": "Update guidance for SDK contributors and consumers."
+      "sdk_change": "Update guidance for SDK contributors and consumers. Describe transport and storage contracts without internal planning references."
     },
     {
       "source_path": "packages/comm_pipe/integration_test.sh",
@@ -2239,9 +2241,9 @@
       "source_path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "source_sha256": "36e3c7bfeec7b4e9616525f92915272ceb8c80205a4d90f1b6f2f863d0094b33",
-      "candidate_sha256": "2a0653f5700168b65a03c45735ab64c0dc95216250d36b21aa92d5ad28d432f4",
+      "candidate_sha256": "639d28dfbcecf71bdbc8d6a6055c3d2c5f9f727ad4af58194d97b34bafcb4c1f",
       "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments.",
-      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions. Document the live test configuration, invocation and current test parameters."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_connection_1_integration_test.dart",
@@ -2279,8 +2281,9 @@
       "source_path": "packages/comm_pipe/tools/test/stress/StressTestReadme.md",
       "path": "packages/comm_pipe/tools/test/stress/StressTestReadme.md",
       "source_sha256": "d62c19d34a5f3d4b91b77b1df6244b8b31d844326451e3e0c0457d325188b6ae",
-      "candidate_sha256": "d62c19d34a5f3d4b91b77b1df6244b8b31d844326451e3e0c0457d325188b6ae",
-      "adaptation": null
+      "candidate_sha256": "81f68492b865a0c66d8f7a84fb64eebabbceb1b80ccc492673ab569845c87ba1",
+      "adaptation": null,
+      "sdk_change": "Document the live test configuration, invocation and current test parameters."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/stress/comm_rx_tx_stress_1_integration_test.dart",
@@ -2365,31 +2368,33 @@
       "source_path": "packages/signal_crypto/doc/ARCHITECTURE.md",
       "path": "packages/signal_crypto/doc/ARCHITECTURE.md",
       "source_sha256": "3682f92ba7668e597c68ca3883d4cc824dda86c3ba509e07e3ec2e5220c67fe9",
-      "candidate_sha256": "486c56a5bcccb4b0402197e01d52de5eea59dbaf653bae4509dc0aa9a1ee3d89",
+      "candidate_sha256": "17d3ee75e5185908aecaf6bbd555fa02df44a7a875e9e35ad4cb8af22c3b816c",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed. Clarify the scope of key storage and transaction guarantees for SDK consumers."
     },
     {
       "source_path": "packages/signal_crypto/doc/BROWSER_STORAGE_COORDINATION.md",
       "path": "packages/signal_crypto/doc/BROWSER_STORAGE_COORDINATION.md",
       "source_sha256": "0696f3d6c7cde88c9b753508930eabded323bca8984e524953c4537432a04f90",
-      "candidate_sha256": "0696f3d6c7cde88c9b753508930eabded323bca8984e524953c4537432a04f90",
-      "adaptation": null
+      "candidate_sha256": "528893f067f4e3efce56a3034f2533e346a120436f4b55950d3bad9ac2fb5bf1",
+      "adaptation": null,
+      "sdk_change": "Clarify the scope of key storage and transaction guarantees for SDK consumers."
     },
     {
       "source_path": "packages/signal_crypto/doc/LEGACY_KEY_MIGRATION.md",
       "path": "packages/signal_crypto/doc/LEGACY_KEY_MIGRATION.md",
       "source_sha256": "b734dc32b5bd6cbf7e363ee33f943f5bd9acf1970884ab8de53897e8c530c095",
-      "candidate_sha256": "b734dc32b5bd6cbf7e363ee33f943f5bd9acf1970884ab8de53897e8c530c095",
-      "adaptation": null
+      "candidate_sha256": "3dcc97a914599bd875d35eed2e930fd52e0b6c752ed87b8051bd887beea1e6c5",
+      "adaptation": null,
+      "sdk_change": "Clarify the scope of key storage and transaction guarantees for SDK consumers."
     },
     {
       "source_path": "packages/signal_crypto/doc/NATIVE_PROTOCOL_TRANSACTIONS.md",
       "path": "packages/signal_crypto/doc/NATIVE_PROTOCOL_TRANSACTIONS.md",
       "source_sha256": "65abe25877d73d52d7550425de0d5fa3cd05d1cdc9e8c3d0be57f89ff48c2e9b",
-      "candidate_sha256": "77273ab1672e9a697aa6fba1ddbf9d3a4e6a3ecc233670e278ea6b65a069ba3e",
+      "candidate_sha256": "3f64c9e2ed12ba4c62220dcc1c50fb1cad68848bc91a707ee093b06760afcd80",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). Clarify the scope of key storage and transaction guarantees for SDK consumers."
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto.dart",
@@ -3776,9 +3781,9 @@
       "source_path": "packages/signal_secure_messenger/doc/ARCHITECTURE.md",
       "path": "packages/signal_secure_messenger/doc/ARCHITECTURE.md",
       "source_sha256": "dcef88696e31267189deba683387eeb70f05beed49bd137860f0fb49636efc0f",
-      "candidate_sha256": "6f4b1adf05acc80a533d19b31a0b67d753c96a83174e2e4e413a46852e22641c",
+      "candidate_sha256": "3ba33240ab8df52641cdb43928ee718498d61557c594ab726c6c955ec6ed6176",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed. Document the SDK store interfaces and pairwise group delivery."
     },
     {
       "source_path": "packages/signal_secure_messenger/integration_test.sh",
@@ -4249,8 +4254,9 @@
       "source_path": "packages/signal_secure_messenger/tools/test/integration/IntegrationTestReadme.md",
       "path": "packages/signal_secure_messenger/tools/test/integration/IntegrationTestReadme.md",
       "source_sha256": "e130e30715b0634e000943170cc9d9fb26017683e857ff9299da6fa48e7730b1",
-      "candidate_sha256": "504a836be0c9d7ef1bf0964dbdc1d975811a57af8e0dd592e290c499fbae3d4c",
-      "adaptation": "Repair standalone documentation link; host implementation remains in ARX."
+      "candidate_sha256": "cc8dfe0b3c87a7ff058934d32162bced9e904671d3a15944711eb9b735b0764a",
+      "adaptation": "Repair standalone documentation link; host implementation remains in ARX.",
+      "sdk_change": "Document the live test configuration, invocation and current test parameters."
     },
     {
       "source_path": "packages/signal_secure_messenger/tools/test/integration/integration_helpers.dart",
@@ -4305,8 +4311,9 @@
       "source_path": "packages/signal_secure_messenger/tools/test/stress/StressTestReadme.md",
       "path": "packages/signal_secure_messenger/tools/test/stress/StressTestReadme.md",
       "source_sha256": "a660d46d2ccedab53dedc3afae641fcce474d9f45da4ac89cb643b8d876401ec",
-      "candidate_sha256": "a660d46d2ccedab53dedc3afae641fcce474d9f45da4ac89cb643b8d876401ec",
-      "adaptation": null
+      "candidate_sha256": "231cca38197894b1d85cc540cf7e9f317e1bfdc88773c3a9d56d7c68db26739a",
+      "adaptation": null,
+      "sdk_change": "Document the live test configuration, invocation and current test parameters."
     },
     {
       "source_path": "packages/signal_secure_messenger/tools/test/stress/secure_messenger_stress_1_integration_test.dart",

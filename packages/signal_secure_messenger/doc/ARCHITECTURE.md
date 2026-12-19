@@ -248,7 +248,7 @@ The barrel file (`signal_secure_messenger.dart`) exports exactly these symbols:
 | Symbol | Purpose |
 |--------|---------|
 | `Envelope` | Universal event wrapper (inbound + outbound) |
-| `EventType` | event-type-agnostic — the transport handles any registered type; see the host's `AppEventTypes` for the current catalogue (includes `file_group` from PRD-152) |
+| `EventType` | event-type-agnostic — the transport handles any registered type; see the host's `AppEventTypes` for the current catalogue (includes `file_group`) |
 | `EventChannel` | Routing channels: message, call, presence, system, other |
 | `SendTicket` | Delivery tracking handle (Completer-based) |
 | `EventStatus` | Outbound delivery lifecycle status |
@@ -928,7 +928,7 @@ The `type` column determines what the `id` and `key` columns represent. Every
 | `SESSION` | `address.getName()` (the peer's registration ID) | Serialized `SessionRecord` | `SqliteSessionStore` |
 | `PRE_KEY` | `preKeyId.toString()` | Serialized `PreKeyRecord` | `SqlitePreKeyStore` |
 | `SIGNED_PRE_KEY` | `signedPreKeyId.toString()` | Serialized `SignedPreKeyRecord` | `SqliteSignedPreKeyStore` |
-| `SENDER_KEY` | Retired (AM-1809): legacy rows are left in place, never read or written | Serialized `SenderKeyRecord` | none |
+| `SENDER_KEY` | Retired: legacy rows are left in place, never read or written | Serialized `SenderKeyRecord` | none |
 
 #### Address-to-ID Mapping
 
@@ -998,20 +998,26 @@ select by `(id, type)`, select by `type`, delete by `(id, type)`, a
 `id` is `TEXT`, so an uncast `MAX` would order pre-key IDs lexicographically
 (`'9' > '10'`) and hand back the wrong next ID.
 
-Group Sender Keys were removed (AM-1809): groups are sent pairwise, one 1:1 copy per
+Group Sender Keys were removed: groups are sent pairwise, one 1:1 copy per
 device. Legacy `SENDER_KEY` rows stay in the table untouched. An inbound
 Sender-Key frame from an older client is quarantined as an undecryptable group
-message (`QuarantinedInboundEvent.groupId` set).
+message. `QuarantinedInboundEvent.groupId` is set if the frame contains a readable group ID.
 
-#### Store Interface Hierarchy
+#### Store interfaces
 
-| Abstract Class | Extends | Methods |
-|---------------|---------|---------|
-| `SignalIdentityKeyStore` | `IdentityKeyStore` (libsignal) | `getIdentityKeyPair`, `getLocalRegistrationId`, `saveIdentity`, `isTrustedIdentity`, `getIdentity` |
-| `SignalSessionStore` | `SessionStore` (libsignal) | `loadSession`, `storeSession`, `containsSession`, `deleteSession`, `deleteAllSessions`, `getSubDeviceSessions` |
-| `SignalPreKeyStore` | `PreKeyStore` (libsignal) | `loadPreKey`, `storePreKey`, `containsPreKey`, `removePreKey` |
-| `SignalSignedPreKeyStore` | `SignedPreKeyStore` (libsignal) | `loadSignedPreKey`, `loadSignedPreKeys`, `storeSignedPreKey`, `containsSignedPreKey`, `removeSignedPreKey` |
-| `SignalProtocolStore` | All four above | `setLocalIdentityKeyPair` (additional) |
+The SDK defines four independent store interfaces using its own
+[Signal types](../../signal_crypto/lib/signal_types.dart).
+[`SignalProtocolStore`](../../signal_crypto/lib/src/store/signal_protocol_store.dart)
+implements all four and adds `setLocalIdentityKeyPair` and serialized record
+accessors. See the [migration guide](../../../docs/migrating-from-dart-signal.md)
+when updating an existing store.
+
+| Interface | Methods |
+| --- | --- |
+| `SignalIdentityKeyStore` | `getIdentityKeyPair`, `getLocalRegistrationId`, `saveIdentity`, `isTrustedIdentity`, `getIdentity` |
+| `SignalSessionStore` | `loadSession`, `storeSession`, `containsSession`, `deleteSession`, `deleteAllSessions`, `getSubDeviceSessions` |
+| `SignalPreKeyStore` | `loadPreKey`, `storePreKey`, `containsPreKey`, `removePreKey` |
+| `SignalSignedPreKeyStore` | `loadSignedPreKey`, `loadSignedPreKeys`, `storeSignedPreKey`, `containsSignedPreKey`, `removeSignedPreKey` |
 
 #### Opening
 
@@ -1147,7 +1153,7 @@ Supports Bearer auth (via injected token provider) and optional mTLS via
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
-| `register(...)` | `POST {base}/v3/restore/challenge` → `POST {base}/v3/restore` | Enrol a user (creates an unknown address); signs via `RestoreChallengeSigner` (PRD-317) |
+| `register(...)` | `POST {base}/v3/restore/challenge` → `POST {base}/v3/restore` | Enrol a user (creates an unknown address); signs via `RestoreChallengeSigner` |
 
 Handles the field name translation from adapter format to server format
 internally. Includes User-Agent and mTLS secret headers.
@@ -1190,6 +1196,9 @@ HTTP calls, passing the results to `SecureMessenger` via the injected callbacks.
 
 ### 19.3 Usage
 
+Use a dedicated test server and disposable accounts. Set `RECIPIENT_ADDRESS`
+to a test recipient for sender mode. Keep verbose logs private.
+
 ```bash
 cd packages/signal_secure_messenger
 
@@ -1197,13 +1206,13 @@ cd packages/signal_secure_messenger
 dart run tools/secure_comm.dart
 
 # Sender mode (register + send burst + listen)
-dart run tools/secure_comm.dart --address=<recipient_wallet_address>
+dart run tools/secure_comm.dart --address="$RECIPIENT_ADDRESS"
 
 # With verbose logging
 dart run tools/secure_comm.dart --verbose
 
 # Custom server
-dart run tools/secure_comm.dart --base-url=https://custom.server/api
+dart run tools/secure_comm.dart --base-url=https://api.example.com
 ```
 
 ---
@@ -1294,11 +1303,3 @@ test/
     ├── file_encryption_result_test.dart
     └── secure_channel_event_test.dart
 ```
-
----
-
-## PRD Lineage
-
-- **PRD-178** — This scaffold (package structure, interface, types, stubs)
-- **PRD-26** — Implementation (SecureMessengerImpl, adapters, SignalCodec)
-- **PRD-23** — App integration (rewire app to use SecureMessenger)

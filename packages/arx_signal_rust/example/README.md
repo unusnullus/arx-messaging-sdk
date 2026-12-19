@@ -1,18 +1,25 @@
-# arx_signal_rust_example
+# Test the Signal bridge on a device
 
-The example runs the `arx_signal_rust` checks (Rust ↔ Rust
-PQXDH + SPQR, Rust ↔ Dart 0.7.4 X3DH) inside a real app on a device.
+Run both [scenarios](lib/scenarios.dart) from this directory. Each uses two
+Rust peers. The first checks PQXDH and SPQR. The second checks X3DH with a
+prekey bundle that omits Kyber. The SDK keeps older Dart interoperability
+records in [fixture tests](../test/dart_fixture_test.dart).
 
-```bash
-flutter test integration_test -d <macos | iOS device id | Android device id>
+```sh
+flutter devices
+flutter test integration_test -d macos
 ```
 
-Or `flutter run` and tap **Run**. The example uses the prebuilt Signal library by default. See the [build guide](../../../docs/building.md) for platform tools and optional builds from Rust source.
+Replace `macos` with an iOS or Android device ID from `flutter devices`.
+To run the checks interactively, use `flutter run` and tap **Run**.
+The example uses the prebuilt Signal library by default. See the
+[build guide](../../../docs/building.md) for platform tools and optional
+builds from Rust source.
 
 ## iOS without a VM Service connection
 
 If `flutter test` hangs at "Waiting for Dart VM Service url" (the phone does
-not advertise it over mDNS), build release with autorun and read the log:
+not advertise it over mDNS), build with autorun and read the device log.
 
 ```bash
 flutter build ios --release --dart-define=SPIKE_AUTORUN=true
@@ -21,7 +28,13 @@ idevicesyslog -u <udid> -m AM1809 &
 xcrun devicectl device process launch --terminate-existing --device <udid> pro.arx.spike.arxSignalRustExample
 ```
 
-## Results (2026-11-09)
+The app logs one `PASS` or `FAIL` line per scenario and then `AM1809 done`.
+The final line indicates completion even if a scenario failed.
+
+## Historical measurements (2026-11-09)
+
+These results describe the earlier three-scenario suite. The current example
+runs the two Rust scenarios described above.
 
 | Device | Build | Result | Keygen (2 devices) | Handshake | Total (41 msgs) | Library |
 | --- | --- | --- | --- | --- | --- | --- |

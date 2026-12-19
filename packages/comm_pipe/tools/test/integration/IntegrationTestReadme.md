@@ -1,40 +1,47 @@
+# Live transport tests
+
+Use a dedicated integration server and disposable accounts. These tests
+send real traffic and drain the queues of the supplied accounts. Keep
+credentials and logs outside the repository. Set `COMM_PIPE_BASE_URL`,
+`COMM_PIPE_PUSHER_HOST` and the other settings in
+[LiveIntegrationConfig](../config/live_integration_config.dart) for that server.
+
 Before enabling a live suite, export `COMM_PIPE_MULTI_DEVICE_SEND_ENABLED` as
 `true` or `false` from the selected server's successful `/v3/feature-flags`
 response (`data.multi_device_send_enabled`). The host CI runner snapshots this
 flag before enrolling any account. A missing or malformed value fails setup;
 the tools never guess a routing mode after a failed configuration request.
 
-Basic communication flow
-COMM_PIPE_LIVE_VERBOSE=1  COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test comm_rx_tx_integration_base_test.dart 
+## Run the suite
 
-Fanout (1 sender → 5 receivers × 10 messages)
-COMM_PIPE_LIVE_VERBOSE=1  COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test comm_rx_tx_fanout_integration_test.dart 
+From `packages/comm_pipe`, configure the [test accounts](#test-accounts) below
+and run the basic exchange, fanout, offline delivery and reconnect scenarios.
 
-Offline delivery (1 sender → 2 receivers × 1000 messages, 1 receiver offline)
-COMM_PIPE_LIVE_VERBOSE=1  COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test comm_rx_tx_offline_basic_integration_test.dart 
+```sh
+COMM_PIPE_LIVE_VERBOSE=0 COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test --concurrency=1 tools/test/integration
+```
 
-Connection-1 (1 sender → 1 receiver, receiver disconnect/reconnect mid-stream, 200 messages)
-COMM_PIPE_LIVE_VERBOSE=1  COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test comm_rx_tx_connection_1_integration_test.dart 
-
-Stress-1 (1 sender → 2 receivers × 50k messages, 1–5 KB payloads, hash integrity, perf report)
-COMM_PIPE_LIVE_VERBOSE=1  COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test comm_rx_tx_stress_1_integration_test.dart 
-
+For one test, replace the directory with its file path. Run the
+[stress test](../stress/StressTestReadme.md) separately.
 
 ## Test accounts
 
-The live suites never register accounts by default: each one signs in to a fixed
-account from `COMM_PIPE_TEST_ACCOUNTS` (JSON: `[{"private_key": …, "installation_token": …}]`,
-at least 6 entries) through `/v3/restore`, so every new account on production is a
-real sign-up. Supply the pool privately for opt-in live runs.
+By default, the suites restore fixed accounts through `/v3/restore`.
+Supply `COMM_PIPE_TEST_ACCOUNTS` privately as a JSON array with at least
+six entries. Each entry must contain `private_key` and `installation_token`.
 
-Set `TEST_BASE_URL` to your dedicated integration server and `TEST_HOST` to its hostname. Set `POOL_FILE` to a private path outside the repository. This command creates real accounts on the selected server.
+### Provision a new pool
 
-```
+This optional command creates real accounts. Set `TEST_BASE_URL` to your
+dedicated integration server, `TEST_HOST` to its hostname and `POOL_FILE`
+to a private path outside the repository. Run from `packages/comm_pipe`.
+
+```sh
 dart run tools/provision_test_accounts.dart --base-url "$TEST_BASE_URL" --confirm-host "$TEST_HOST" --out "$POOL_FILE"
 ```
 
-Each key is written to `--out` before its account is registered: if the tool fails
-part-way, re-run it with the same `--out` and it finishes the accounts it holds.
+The tool writes each key to `--out` before registering the account. If it
+stops early, rerun it with the same `--out` to resume.
 
 Each enrolled pool account is first drained of whatever an earlier (e.g. cancelled)
 run left queued for it, and each test counts only payloads carrying its own `run_id`.
@@ -50,8 +57,5 @@ Tool readiness waits for the private-channel subscription acknowledgement,
 including after reconnect. An open socket or successful recovery fetch cannot
 hide a rejected subscription.
 
-`comm_rx.dart`, `comm_tx.dart` and `register_token_dart.dart --mode=register` refuse to
-register on production unless `COMM_PIPE_ALLOW_REGISTER=1`.
-
-Against a dev server only, `COMM_PIPE_ALLOW_REGISTER=1` registers a fresh account per
-identity instead, as the suites did before.
+For fresh accounts on a dedicated development server, the tools support
+`COMM_PIPE_ALLOW_REGISTER=1`. Leave it unset when using the account pool.

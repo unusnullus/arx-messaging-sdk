@@ -2,9 +2,9 @@
 
 ## Overview
 
-`signal_crypto` is a pure-Dart package that encapsulates all Signal Protocol
-cryptographic operations for the ARX Messenger application. It is
-transport-agnostic and has **no Flutter dependency**.
+`signal_crypto` provides a transport-independent Dart API for Signal sessions,
+key storage and file encryption. Signal protocol operations use the Rust
+bridge on native platforms and WebAssembly in browsers.
 
 ## Layer Diagram
 
@@ -18,14 +18,14 @@ transport-agnostic and has **no Flutter dependency**.
 │              signal_crypto (this package)       │
 │                                                │
 │  ┌──────────────┐  ┌────────────────────────┐  │
-│  │  store/       │  │  protocol/ (PRD-20)    │  │
+│  │  store/       │  │  protocol/             │  │
 │  │  (interfaces) │  │  Session encrypt/      │  │
 │  │               │  │  decrypt, codec        │  │
 │  └──────────────┘  └────────────────────────┘  │
 │                                                │
 │  ┌──────────────┐  ┌────────────────────────┐  │
-│  │  keys/        │  │  file_crypto/ (PRD-24) │  │
-│  │  (PRD-22)     │  │  Symmetric file        │  │
+│  │  keys/        │  │  file_crypto/          │  │
+│  │               │  │  Symmetric file        │  │
 │  │  Key gen,     │  │  encryption             │  │
 │  │  bundles      │  │                         │  │
 │  └──────────────┘  └────────────────────────┘  │
@@ -43,14 +43,16 @@ transport-agnostic and has **no Flutter dependency**.
 └────────────────────────────────────────────────┘
 ```
 
-## Directory Structure
+## Selected entry points and directories
 
 ```
 lib/
 ├── signal_crypto.dart          Public barrel export
+├── signal_types.dart           Public Signal value types
 ├── testing.dart                Test-only barrel (in-memory stores)
 └── src/
     ├── constants.dart          Protocol constants
+    ├── types/                  Keys, addresses, fingerprints and session records
     ├── store/                  Abstract store interfaces
     │   ├── signal_identity_key_store.dart
     │   ├── signal_pre_key_store.dart
@@ -62,15 +64,16 @@ lib/
     │   ├── in_memory_pre_key_store.dart
     │   ├── in_memory_signed_pre_key_store.dart
     │   ├── in_memory_session_store.dart
-    │   └── in_memory_protocol_store.dart
-    ├── protocol/               (PRD-20 — session encrypt/decrypt)
-    ├── keys/                   (PRD-22 — key generation & bundles)
-    └── file_crypto/            (PRD-24 — symmetric file encryption)
+    │   ├── in_memory_protocol_store.dart
+    │   └── sync_key_helpers.dart
+    ├── protocol/               (session encrypt/decrypt)
+    ├── keys/                   (key generation & bundles)
+    └── file_crypto/            (symmetric file encryption)
 ```
 
 ## Design Principles
 
-1. **Pure Dart** — no Flutter dependency, testable without a device.
+1. **Dart API** — package tests can run without a Flutter device.
 2. **Single protocol dependency** — `arx_signal_rust` (libsignal v0.74.1 through
    flutter_rust_bridge). The value types (`SignalProtocolAddress`, `IdentityKey`,
    `PreKeyRecord`, ...) are this package's own, in `package:signal_crypto/signal_types.dart`.
@@ -78,10 +81,8 @@ lib/
    implementations and in-memory test doubles.
 4. **Future-proof** — the interface layer allows changing the engine without
    changing consumers.
-5. **Placeholder directories** — `protocol/`, `keys/`, `file_crypto/`
-   are populated by subsequent PRDs (20, 22, 24).
 
-## Legacy key migration (AM-3220)
+## Legacy key migration
 
 Native `SignalKeyDatabase` schema version 1 adds a completion receipt outside
 `CypherKey`. The host migrator copies a legacy snapshot only into an empty
@@ -89,12 +90,11 @@ unreceipted destination, commits keys and receipt together, then cleans up the
 source. See [the migration and recovery contract](LEGACY_KEY_MIGRATION.md) for
 ownership, crash recovery, ambiguous legacy data, and rollback restrictions.
 
-## Durable identity decisions (AM-3208 / PRD-298 R1)
+## Durable identity decisions
 
 `SignalKeyDatabase.identityChanges` is the native SQLite persistence foundation
 for explicit approval of changed device identities. It is **not yet connected
-to live encryption, decryption, recovery, or approval UI**; existing automatic
-acceptance paths remain tracked by AM-3192. This addition alone does not enforce
+to live encryption, decryption, recovery, or approval UI**. Storage alone does not enforce
 blocking or establish Signal security parity.
 
 An observation keeps the pinned identity and session intact and stores a pending
@@ -120,7 +120,7 @@ decision in one SQLite write transaction. Rollback preserves all three. Other
 devices, local keys and prekeys are unchanged; retired `SENDER_KEY` rows are left in place. Account/key
 wipes remove decisions through the existing `CypherKeyDao.deleteAll` boundary.
 
-**Local operation coordination (AM-3210):** encrypt/decrypt, session build,
+**Local operation coordination:** encrypt/decrypt, session build,
 inbound prekey processing, session/identity removal, and native/browser decision
 observation/accept/reject acquire the same isolate-local mutex. The key is the
 exact persisted peer name, without Signal's numeric device ID: SQLite aliases
@@ -137,7 +137,7 @@ the previous session and identity intact and emits no reset event. Successful
 replacement emits a reset after completion. Session-plus-identity removal uses
 one local critical section, but is not a multi-write database transaction.
 
-**Browser decision storage (AM-3212):** `CommonSqliteIdentityChangeStore`
+**Browser decision storage:** `CommonSqliteIdentityChangeStore`
 uses `sqlite3/common.dart` and is exported by `signal_crypto_messaging.dart`.
 Native and browser stores share record encoding, public-key validation, and
 exact snapshot comparisons. Browser SQL transactions execute synchronously,
@@ -177,7 +177,7 @@ own types. Reverting this inactive foundation does not require deleting rows;
 once blocking is enabled, reverting to an automatically accepting client is
 **not** a safe security rollback.
 
-### Notification preview policy (AM-3216)
+### Notification preview policy
 
 Dart `LightweightSecureMessengerImpl` opts out of the decryption service's legacy
 identity-rotation recovery using `allowIdentityRotation: false`. Swift
@@ -195,7 +195,7 @@ are integrated. Cross-context read snapshots, writer coordination and account
 lifecycle races remain separate work.
 The Swift change requires a native store release.
 
-### Peer lifecycle resets preserve trust (AM-3218)
+### Peer lifecycle resets preserve trust
 
 `SignalCodec.resetPeerSession` (contact restore) and `removeSession` (removed
 sibling device) discard only the affected session under the existing peer lock.
@@ -211,14 +211,4 @@ account store until explicit erasure/account wipe, so reusing a device address
 still encounters its old pin. Low-level erasure APIs remain available for
 lifecycle operations and must not be used as an approval bypass. Legacy
 foreground automatic acceptance in decrypt/build, cross-context writer races,
-approval/verification UI and durable blocked-envelope retry remain under AM-3192.
-
-## Original package roadmap
-
-| PRD | Directory | Purpose |
-|-----|-----------|---------|
-| 19 (this) | `store/`, `store_testing/`, `constants.dart` | Package scaffold & core abstractions |
-| 20 | `protocol/` | Session encrypt / decrypt, Signal codec |
-| 22 | `keys/` | Key generation, pre-key bundles |
-| 24 | `file_crypto/` | Symmetric file encryption |
-| 26 | *(separate package)* | Opaque crypto facade |
+approval/verification UI and durable blocked-envelope retry are outside this reset policy.

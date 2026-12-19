@@ -1,4 +1,4 @@
-# Legacy Signal key migration — AM-3220
+# Legacy Signal key migration
 
 This native-only migration hardens the existing move from the account app
 DB's `_LegacyCypherKey` table into its `signal_keys.db`. It does not alter Signal
@@ -101,5 +101,4 @@ collision. They check FULL on the actual writer and restoration afterward.
 Package tests cover v0 upgrade, repeated reopen, and future-schema refusal.
 These are fault-injection tests, not physical power-loss or multi-process device
 tests. Both production Android flavors and device interruption tests remain
-release qualification work. Live cross-context crypto coordination is tracked
-separately by AM-3192.
+release qualification work. These tests do not establish coordination across live execution contexts.

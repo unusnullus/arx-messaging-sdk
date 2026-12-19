@@ -2,16 +2,19 @@
 
 The application owns account selection, authentication, event types and their
 encryption classification, prekey HTTP callbacks, platform lifecycle and durable
-application content. `SecureMessengerFactory.create` composes the real pipe and
-crypto behind the existing ports. Use `signal_secure_messenger.dart` for its facade;
-store/transport implementations remain available through their existing barrels.
-No API is renamed by this extraction.
+application content. Import `signal_secure_messenger.dart` and use
+`SecureMessengerFactory.create` to connect the transport and encryption services.
 
-Outbound: host event → codec/session → durable outbox → batch transport.
-Inbound: transport → durable pipe receipt → decode → host handler → host content
-commit → explicit `confirmInboundCommitted`, when the existing commit gate is on.
-Transport acceptance, HTTP acceptance, peer ACK and host content commit are distinct
-events; none should be reported as the others.
+## Delivery and persistence
+
+- Outbound events go through the codec and session layer, the durable outbox
+  and then the batch transport.
+- Inbound events go through durable receipt, decoding and the host handler.
+  When the commit gate is enabled, call `confirmInboundCommitted` after
+  committing the content in the application.
+
+Transport acceptance, HTTP acceptance, peer acknowledgement and host content
+commit are distinct events.
 
 Keep event IDs and recipient addressing unchanged through retries and redelivery.
 Persist content and its event-ID marker atomically before confirming the commit.
@@ -35,12 +38,16 @@ the existing interfaces. A failed or quarantined decode is not successful delive
 Do not turn failures into empty payloads or acknowledge uncommitted content.
 Do not log plaintext, credentials or key material in production diagnostics.
 
-Groups are sent pairwise: one 1:1-encrypted copy per recipient device. Sender Keys
-were removed (AM-1809); a Sender-Key frame from an older client is quarantined
-as an undecryptable group message carrying its group id. Files use the
-existing cipher; calls use messaging for classified signaling while media/system
-UI remain outside these five packages. Native iOS extensions and browser storage
-adapters require the separate host integration described in [the SDK source scope](publication.md).
+## Groups and platform integration
+
+Send one pairwise-encrypted copy per recipient device. The SDK quarantines
+legacy Sender Key frames as undecryptable messages and preserves the group ID when readable.
+See the [migration guide](migrating-from-dart-signal.md) for removed APIs,
+session records and key initialization.
+
+The SDK carries call signaling. The application handles media, system UI,
+native iOS extensions and browser storage adapters. See the
+[source overview](publication.md) for the boundary between the two.
 
 Test support remains available from `signal_crypto/testing.dart`,
 `arx_signal_rust/testing.dart`, and `signal_secure_messenger/testing.dart`.

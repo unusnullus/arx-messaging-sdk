@@ -14,9 +14,9 @@ This file documents only the batch API endpoint and request structure.
 | `messages.acknowledge`      | `message_ack`            | `sender`    | `system`     | `noAck`    | Outbound mapped event |
 | `messages.seen`             | `seen_message`           | `sender`    | `other`      | `needsAck` | Outbound mapped event |
 | `messages.delete`           | `message_deleted`        | `sender`    | `other`      | `needsAck` | Outbound mapped event |
-| `messages.session_heal`       | `session_heal`           | `sender`    | `message`    | `noAck`    | PRD-203 encrypted control ping (PreKey session re-establishment) |
+| `messages.session_heal`       | `session_heal`           | `sender`    | `message`    | `noAck`    | Encrypted control ping (PreKey session re-establishment) |
 | `files.metadata.attachment` | `file_metadata`          | `sender`    | `message`    | `needsAck` | Outbound mapped event |
-| `files.metadata.group`      | `file_group`             | `sender`    | `message`    | `needsAck` | Grouped album delivery (PRD-152) |
+| `files.metadata.group`      | `file_group`             | `sender`    | `message`    | `needsAck` | Grouped album delivery |
 | `calls.offer`               | `incoming_call`          | `sender`    | `other`      | `needsAck` | Outbound mapped event |
 | `calls.reject`              | `reject_call`            | `sender`    | `other`      | `needsAck` | Outbound mapped event |
 | `calls.end`                 | `end_call`               | `sender`    | `other`      | `needsAck` | Outbound mapped event |

@@ -1,46 +1,29 @@
-# signal_secure_messenger — live integration tests
+# Live encrypted messaging tests
 
-Same idea as [comm_pipe `tools/test/integration`](../../../../comm_pipe/tools/test/integration): tests hit **real** dev endpoints and are **off by default**.
+These tests use real endpoints and may register accounts. Use a dedicated test
+server and disposable identities. Configure `COMM_PIPE_BASE_URL`,
+`COMM_PIPE_PUSHER_HOST` and the other settings in
+[LiveIntegrationConfig](live_integration_config.dart). Keep credentials and
+logs outside the repository.
 
-## Enable
+## Run the suite
 
-Set one of:
+Run from the repository root. The live tests are disabled by default.
+Either `SIGNAL_SECURE_MESSENGER_RUN_LIVE_INTEGRATION=1` or
+`COMM_PIPE_RUN_LIVE_INTEGRATION=1` enables them. To limit logging, set
+`COMM_PIPE_LIVE_VERBOSE=0` and leave `SIGNAL_SECURE_MESSENGER_LIVE_VERBOSE`
+unset.
 
-- `SIGNAL_SECURE_MESSENGER_RUN_LIVE_INTEGRATION=1`
-- `COMM_PIPE_RUN_LIVE_INTEGRATION=1` (same flag as comm_pipe live tests)
-
-Optional verbose logs:
-
-- `SIGNAL_SECURE_MESSENGER_LIVE_VERBOSE=1`, or
-- `COMM_PIPE_LIVE_VERBOSE=1` (use `COMM_PIPE_LIVE_VERBOSE=0` to silence)
-
-URLs and secrets default to the same env vars as comm_pipe (`COMM_PIPE_BASE_URL`, `COMM_PIPE_PUSHER_HOST`, …). See `live_integration_config.dart`.
-
-## Run (from repo root)
-
-```bash
-cd packages/signal_secure_messenger && \
-  SIGNAL_SECURE_MESSENGER_RUN_LIVE_INTEGRATION=1 fvm dart test tools/test/integration
+```sh
+cd packages/signal_secure_messenger
+COMM_PIPE_LIVE_VERBOSE=0 SIGNAL_SECURE_MESSENGER_RUN_LIVE_INTEGRATION=1 fvm dart test tools/test/integration
 ```
 
-Stress (long run, same enable flag):
+For one scenario, replace `tools/test/integration` with the path to its test
+file. To adjust the timeouts, set the following variables.
 
-```bash
-cd packages/signal_secure_messenger && \
-  SIGNAL_SECURE_MESSENGER_RUN_LIVE_INTEGRATION=1 fvm dart test tools/test/stress
-```
-
-Single file:
-
-```bash
-  SIGNAL_SECURE_MESSENGER_RUN_LIVE_INTEGRATION=1 fvm dart test \
-  secure_messenger_registration_integration_test.dart
-```
-
-Timeouts (optional, same names as comm_pipe):
-
-- `COMM_PIPE_ACK_TIMEOUT_SECONDS` (default `60`)
-- `COMM_PIPE_RECEIVE_TIMEOUT_SECONDS` (default `60`)
+- `COMM_PIPE_ACK_TIMEOUT_SECONDS` (default `120`)
+- `COMM_PIPE_RECEIVE_TIMEOUT_SECONDS` (default `120`)
 
 ## Current tests
 

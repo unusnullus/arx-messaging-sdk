@@ -1,6 +1,6 @@
 # Browser Signal storage coordination
 
-AM-3227 is the first storage prerequisite for AM-3226. It serializes individual
+The browser coordinator serializes individual
 storage operations and shutdown. It does **not** make a complete browser cipher,
 session build or reset transactional. WebSignalProtocolStore still implements
 the plain protocol store, without TransactionalProtocolStore.
@@ -64,10 +64,10 @@ This is a known recovery limitation, not a durable receive guarantee. The ratche
 can reach disk before the chat row; a replay may then be an uncommitted duplicate
 and appear as an undecryptable placeholder. Enabling strict cipher-wide flush
 failure now would discard available plaintext without solving recovery.
-AM-3228 must design and implement a bounded, account/trust-bound durable replay
+Recovery requires a bounded, account/trust-bound durable replay
 protocol with explicit retention, view-once, disappearing-message and encrypted
-vault policies. AM-3226 can then activate whole-operation transactions and prove
-SQL/IndexedDB failure and replay together. No new plaintext cache, foreground trust
+vault policies. Before enabling whole-operation transactions, test replay after
+both SQL and IndexedDB failures. No new plaintext cache, foreground trust
 policy, cryptographic primitive, or claim of Signal parity is introduced here.
 
 ## Verification
