@@ -27,17 +27,13 @@ jobs:
       fail-fast: false
       matrix:
         # `os` names the check (`native (<os>)`), which the main ruleset requires;
-        # `runner` is where the leg runs. AOPS-144: the macOS leg runs on the
-        # self-hosted Mac (`unus-macos`, one job at a time, shared), so its check
-        # is `native (macos)`, true on either machine. MACOS_RUNNER=macos-26
-        # sends it back to GitHub-hosted without renaming the check.
-        # The Linux leg runs on the self-hosted Linux runners; its check keeps the
-        # name `native (ubuntu-24.04)`, which the ruleset requires.
+        # `runner` is the GitHub-hosted image the leg runs on. macos-26 carries
+        # Xcode 26.6, the version the Apple artifacts are built with.
         include:
           - os: ubuntu-24.04
-            runner: [unus-linux, gp-medium]
+            runner: ubuntu-24.04
           - os: macos
-            runner: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
+            runner: macos-26
           - os: windows-2022
             runner: windows-2022
     name: native (${{ matrix.os }})
@@ -50,20 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
-      # comm_pipe's tests open SQLite through package:sqlite3, which loads
-      # libsqlite3.so: GitHub's ubuntu image ships it (libsqlite3-dev), the
-      # self-hosted runner has only the runtime libsqlite3.so.0.
-      - name: SQLite for comm_pipe's tests
-        if: runner.os == 'Linux' && runner.environment != 'github-hosted'
-        run: |
-          set -euo pipefail
-          if ! ldconfig -p | grep -q 'libsqlite3\.so '; then
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsqlite3-dev
-          fi
-          ldconfig -p | grep 'libsqlite3\.so '
       - name: Rust and interop on every desktop
         run: |
           set -euo pipefail
@@ -82,23 +65,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
-          # Self-hosted runner: drop pub's stale mirror of this shallow checkout.
-          for mirror in "${PUB_CACHE:-$HOME/.pub-cache}"/git/cache/*/; do
-            url=$(git -C "$mirror" config --get remote.origin.url 2>/dev/null || true)
-            case "$url" in
-              file://"$GITHUB_WORKSPACE" | "$GITHUB_WORKSPACE") rm -rf "$mirror" ;;
-            esac
-          done
           python scripts/check_git_consumer.py
 
   web:
-    runs-on: [unus-linux, gp-medium]
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
       - uses: ./.github/actions/setup-chrome-for-testing
       - name: Browser toolchain
@@ -109,8 +84,6 @@ jobs:
         run: |
           bash scripts/test_web.sh
           git diff --exit-code -- packages/arx_signal_rust/lib/src/web/pkg
-      # GitHub's ubuntu image ships Firefox; the self-hosted Linux runner does not.
-      - uses: ./.github/actions/setup-firefox
       - name: Firefox
         env:
           MOZ_HEADLESS: '1'
@@ -119,10 +92,8 @@ jobs:
   mobile-build:
     env:
       ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
-    # AOPS-144: the self-hosted Mac (`unus-macos`). MACOS_RUNNER=macos-26 sends it
-    # back to GitHub-hosted. The Mac has no Android SDK, so the APK is built by
-    # mobile-build-android; together they cover what this job built before.
-    runs-on: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
+    # The APK is built by mobile-build-android; both checks are required.
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -140,22 +111,14 @@ jobs:
     env:
       ARX_SIGNAL_RUST_BUILD_FROM_SOURCE: '1'
     # Gradle runs with -Xmx8G (example/android/gradle.properties).
-    runs-on: [unus-linux, mem-xlarge]
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-rust-toolchain
-      # GitHub's ubuntu image ships a JDK and the Android SDK; the self-hosted runner
-      # has neither. Flutter's Android build installs the platforms and NDK it needs.
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          packages: 'platform-tools'
+      # The image ships a JDK and the Android SDK; Flutter's Android build
+      # installs the platforms and NDK it needs.
       - uses: ./.github/actions/prepare
       - name: Unsigned example build (Android)
         working-directory: packages/arx_signal_rust/example
@@ -165,19 +128,18 @@ jobs:
           flutter build apk --debug --target-platform android-arm64 --no-pub
 
   fixture-compat:
-    runs-on: [unus-linux, gp-medium]
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
       - name: Future-version fixture project only
         run: cargo test --locked --manifest-path packages/arx_signal_rust/compat/v0_106/Cargo.toml
 
   source-safety:
-    runs-on: [unus-linux, cpu-xsmall]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -195,13 +157,12 @@ jobs:
           PATH="/tmp/sdk-scanner:$PATH" python3 scripts/scan_secrets.py
 
   generated-bindings:
-    runs-on: [unus-linux, gp-medium]
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-rust-toolchain
       - uses: ./.github/actions/prepare
       - name: Reproduce committed FFI output
         run: |

@@ -10,13 +10,13 @@
 #   - protoc (libsignal's build script generates its protobuf code);
 #   - on Linux, a C compiler and the C library's headers: cargo links every
 #     build script and proc-macro for the build machine itself, with `cc`,
-#     before it compiles anything for Android or the desktop (AM-4075: the
-#     self-hosted android-runner had rustup and protoc but no `cc`).
+#     before it compiles anything for Android or the desktop (AM-4075: a
+#     build machine with rustup and protoc but no `cc` failed there).
 #
 # This script checks them and installs the pinned toolchain when rustup has not
 # got it yet. In GitHub Actions it also installs what is missing, because the
-# runner images differ (the ARC Linux runners carry no rustup, the hosted macOS
-# ones no protoc): rustup-init and protoc at the versions pinned below, each
+# runner images differ (a Linux image may carry no rustup, the macOS images
+# no protoc): rustup-init and protoc at the versions pinned below, each
 # checked against its published SHA-256 before it runs or is unpacked. On a
 # developer machine a missing tool fails with the reason instead: a missing
 # tool would otherwise surface as an opaque build-hook failure in the middle of

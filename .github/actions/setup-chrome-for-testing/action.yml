@@ -17,8 +17,8 @@ description: >-
 #    x-goog-hash for the object);
 # 2. `unzip`, then the packages the archive's own `deb.deps` names, through
 #    `apt-get satisfy`: the list ships with the pinned build, so a bump brings
-#    its own. The ARC pods' apt sources are Ubuntu 24.04's (noble), where the
-#    `t64` packages provide the names it uses; on 22.04 they are packages of
+#    its own. On Ubuntu 24.04 (noble) the `t64` packages provide the names it
+#    uses; on 22.04 they are packages of
 #    their own. This script ran green on both, in a container, as a non-root
 #    user with sudo (with the same version's linux-arm64 build: emulated, the
 #    x86_64 one cannot start its child processes);

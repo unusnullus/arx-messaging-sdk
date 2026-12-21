@@ -21,21 +21,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The x64 Linux, Android and web legs run on the self-hosted Linux runners
-        # (Ubuntu 24.04, the same glibc 2.39 the Linux artifact is checked against).
-        # arm64 Linux stays on GitHub's runner: the fleet has no arm64 host.
+        # GitHub-hosted images: Ubuntu 24.04 (the glibc 2.39 the Linux artifacts
+        # are checked against), macos-26 with Xcode 26.6, Windows Server 2022.
         include:
-          - { runner: [unus-linux, gp-medium], targets: 'x86_64-unknown-linux-gnu' }
+          - { runner: ubuntu-24.04, targets: 'x86_64-unknown-linux-gnu' }
           - { runner: ubuntu-24.04-arm, targets: 'aarch64-unknown-linux-gnu' }
-          - { runner: [unus-linux, gp-medium], targets: 'aarch64-linux-android' }
-          - { runner: [unus-linux, gp-medium], targets: 'armv7-linux-androideabi' }
-          - { runner: [unus-linux, gp-medium], targets: 'x86_64-linux-android' }
-          - { runner: [unus-linux, gp-medium], targets: web }
-          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'aarch64-apple-darwin' }
-          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'x86_64-apple-darwin' }
-          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'aarch64-apple-ios' }
-          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'aarch64-apple-ios-sim' }
-          - { runner: "${{ vars.MACOS_RUNNER || 'unus-macos' }}", targets: 'x86_64-apple-ios' }
+          - { runner: ubuntu-24.04, targets: 'aarch64-linux-android' }
+          - { runner: ubuntu-24.04, targets: 'armv7-linux-androideabi' }
+          - { runner: ubuntu-24.04, targets: 'x86_64-linux-android' }
+          - { runner: ubuntu-24.04, targets: web }
+          - { runner: macos-26, targets: 'aarch64-apple-darwin' }
+          - { runner: macos-26, targets: 'x86_64-apple-darwin' }
+          - { runner: macos-26, targets: 'aarch64-apple-ios' }
+          - { runner: macos-26, targets: 'aarch64-apple-ios-sim' }
+          - { runner: macos-26, targets: 'x86_64-apple-ios' }
           - { runner: windows-2022, targets: 'x86_64-pc-windows-msvc' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -43,43 +42,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-rust-toolchain
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b
         with:
           sdk: '3.11.4'
           architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
-      # AOPS-144: the Apple artifacts are built with Xcode 26.6 on the self-hosted
-      # Mac (`unus-macos`); MACOS_RUNNER=macos-26 sends these legs to the GitHub
-      # image with the same Xcode. The committed binaries and the manifest
-      # hashes come from this Xcode: changing it changes their bytes, so rebuild
-      # and commit them together (docs/building.md). DEVELOPER_DIR selects it
-      # for this job only; the Mac has no passwordless sudo for xcode-select.
+      # The Apple artifacts are built with Xcode 26.6. The committed binaries and
+      # the manifest hashes come from this Xcode: changing it changes their
+      # bytes, so rebuild and commit them together (docs/building.md).
       - name: Select Apple SDK
         if: runner.os == 'macOS'
         run: |
-          for x in /Applications/Xcode-26.6.app /Applications/Xcode_26.6.app; do
-            if [ -d "$x" ]; then
-              echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
-              DEVELOPER_DIR="$x/Contents/Developer" xcodebuild -version
-              exit 0
-            fi
-          done
-          echo "Xcode 26.6 is not installed on this runner" >&2
-          ls -d /Applications/Xcode*.app >&2
-          exit 1
-      # GitHub's ubuntu image ships a JDK and the Android SDK; the self-hosted runner
-      # has neither. sdkmanager needs a JDK.
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        if: contains(matrix.targets, 'android') && runner.environment != 'github-hosted'
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        if: contains(matrix.targets, 'android') && runner.environment != 'github-hosted'
-        with:
-          packages: 'ndk;28.2.13676358'
+          x=/Applications/Xcode_26.6.app
+          if [ ! -d "$x" ]; then
+            echo "Xcode 26.6 is not installed on this runner" >&2
+            ls -d /Applications/Xcode*.app >&2
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$x/Contents/Developer" xcodebuild -version
       - name: Install Android NDK
-        if: contains(matrix.targets, 'android') && runner.environment == 'github-hosted'
+        if: contains(matrix.targets, 'android')
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
       - name: Install locked build dependencies
         env:
@@ -103,7 +85,7 @@ jobs:
           if-no-files-found: error
   assemble:
     needs: produce
-    runs-on: [unus-linux, cpu-small]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -131,21 +113,12 @@ jobs:
   refresh-pr:
     needs: assemble
     if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
-    runs-on: [unus-linux, cpu-xsmall]
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      # GitHub's ubuntu image ships gh; the self-hosted Linux runner does not.
-      - name: Install gh
-        run: |
-          set -euo pipefail
-          command -v gh > /dev/null || {
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gh
-          }
-          gh --version | head -1
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: reviewed-signal-matrix
@@ -165,8 +138,7 @@ jobs:
           git push origin "$branch"
           gh pr create --base "$BASE" --head "$branch" --draft --title 'Refresh prebuilt Signal artifacts' --body "Rebuilt on the pinned platform matrix from $GITHUB_SHA."
   consumer:
-    # AOPS-144: the self-hosted Mac, with the same Xcode as the producer.
-    runs-on: ${{ vars.MACOS_RUNNER || 'unus-macos' }}
+    runs-on: macos-26
     timeout-minutes: 50
     if: github.event_name == 'pull_request'
     steps:
@@ -185,16 +157,13 @@ jobs:
         run: python3 packages/arx_signal_rust/tool/check_prebuilt_consumer.py
   clean-linux-android:
     if: github.event_name == 'pull_request'
-    # Gradle runs with -Xmx8G inside the build container.
-    runs-on: [unus-linux, mem-xlarge]
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
-      # On GitHub's runner the clean Linux and Android builds (Gradle, the NDK, a
-      # Docker image) fill the disk ("No space left on device" in :app:packageDebug).
-      # Remove preinstalled toolchains this job never uses. Android stays. The
-      # self-hosted runner has none of them and enough disk.
+      # The clean Linux and Android builds (Gradle, the NDK, a Docker image)
+      # fill the runner's disk ("No space left on device" in :app:packageDebug).
+      # Remove preinstalled toolchains this job never uses. Android stays.
       - name: Free disk space
-        if: runner.environment == 'github-hosted'
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup \
@@ -205,25 +174,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: ./.github/actions/setup-rust-toolchain
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0: extracts with tar.exe on Windows without unzip
         with:
           flutter-version: '3.41.6'
           cache: false
-      # GitHub's ubuntu image ships the Android SDK; the self-hosted runner does not.
-      # The build container mounts $ANDROID_HOME from the runner, so it is installed
-      # here (sdkmanager needs a JDK on the runner, not in the container).
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        if: runner.environment != 'github-hosted'
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        if: runner.environment != 'github-hosted'
-        with:
-          packages: 'platform-tools ndk;28.2.13676358'
       - name: Install the Android compiler for the application shell
-        if: runner.environment == 'github-hosted'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
       - name: Build on a system without a Rust or protobuf installation
         env:
