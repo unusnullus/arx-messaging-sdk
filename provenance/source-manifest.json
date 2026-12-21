@@ -4347,8 +4347,9 @@
       "source_path": "scripts/ci/ensure_arx_signal_rust_toolchain.sh",
       "path": "scripts/ci/ensure_arx_signal_rust_toolchain.sh",
       "source_sha256": "2fbd4af632bf1430292e81697efe9adb2d284039894cdb0894f69120e820905f",
-      "candidate_sha256": "df538a18ceeeb97f715b5d26a075c80af2a0ba2a5d6265db27cac6612bec188e",
-      "adaptation": "Retain checksum-verified bootstrap; require pinned protoc version even when another version exists on the runner."
+      "candidate_sha256": "d63b52cbf736d53b9b77582d4449d233a16e191caffdc5d39c3be3eab14ecca5",
+      "adaptation": "Retain checksum-verified bootstrap; require pinned protoc version even when another version exists on the runner.",
+      "sdk_change": "AOPS-161: comments name no runner fleet; behaviour unchanged."
     },
     {
       "source_path": "packages/comm_pipe/test/store/event_store_contract.dart",
@@ -4361,8 +4362,9 @@
       "source_path": ".github/actions/setup-chrome-for-testing/action.yml",
       "path": ".github/actions/setup-chrome-for-testing/action.yml",
       "source_sha256": "26a4908c94a14095749db07c6697752636c45375a653fc3da34194dfadefce15",
-      "candidate_sha256": "26a4908c94a14095749db07c6697752636c45375a653fc3da34194dfadefce15",
-      "adaptation": null
+      "candidate_sha256": "47e3185f016ac01ab788a2178ee18f661f3ae98108a68c70b531dcd57c41ae80",
+      "adaptation": null,
+      "sdk_change": "AOPS-161: comment names no runner fleet; behaviour unchanged."
     }
   ],
   "excluded": [
