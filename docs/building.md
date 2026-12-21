@@ -1,11 +1,10 @@
 # Building and testing
 
-### Use the SDK from an application
+## Use the SDK from an application
 
 Pin each SDK package to the same full 40-character Git commit and commit the application’s `pubspec.lock`. Pub resolves dependencies for the application. The SDK workspace lockfile records the versions used to develop and test the SDK.
 
-Flutter 3.41.6
-(Dart 3.11.4) compiles the Dart sources and uses the Signal artifact from that
+Flutter 3.41.6 (Dart 3.11.4) compiles the Dart sources and uses the Signal artifact from that
 same commit. A normal `flutter pub get` needs read access to the SDK. The
 libraries and browser files are ordinary Git blobs. No LFS checkout, artifact
 download, Rust, Cargo or protoc step belongs in a consumer build. Keep the
@@ -15,8 +14,8 @@ normal Flutter platform SDK and linker for the application itself.
 | --- | --- | --- |
 | Linux x64, arm64 | Ubuntu 24.04 x64 and ARM runners respectively | glibc 2.39 (Ubuntu 24.04, Debian 13) |
 | Android arm64-v8a, armeabi-v7a, x86_64 | Ubuntu 24.04 x64, NDK 28.2.13676358 | API 24, ELF segments aligned to at least 16 KiB |
-| iOS arm64 device, arm64 and x86_64 simulators | Self-hosted Mac (`unus-macos`), Xcode 26.6 | iOS 16.4 |
-| macOS arm64 and x86_64 | Self-hosted Mac (`unus-macos`), Xcode 26.6 | macOS 12.0 |
+| iOS arm64 device, arm64 and x86_64 simulators | macOS with Xcode 26.6 | iOS 16.4 |
+| macOS arm64 and x86_64 | macOS with Xcode 26.6 | macOS 12.0 |
 | Windows x64 | Windows Server 2022, MSVC | Windows 10 1809 (17763) |
 | Browser | Ubuntu 24.04 x64 | ES module and WebAssembly |
 
@@ -27,7 +26,7 @@ Native Assets selects one binary per OS, architecture and Apple SDK, verifies
 its SHA-256 and matches the Rust and generated bridge sources to the manifest
 before registering the code asset. A missing or stale artifact fails the build.
 
-### Maintain and rebuild Signal
+## Maintain and rebuild Signal
 
 The SDK producer uses Rust 1.96.0, protoc 33.0, the pinned Cargo locks and a
 native compiler. `ARX_SIGNAL_RUST_BUILD_FROM_SOURCE=1` selects the original
@@ -54,7 +53,8 @@ bash packages/arx_signal_rust/tool/build_prebuilt.sh --stage /tmp/shards TARGET
 bash packages/arx_signal_rust/tool/build_prebuilt.sh --assemble --stage /tmp/shards
 ```
 
-The manual **Signal prebuilt artifacts** workflow performs the same matrix and
+The [Signal prebuilt artifacts workflow](../.github/workflows/prebuilt.yml)
+builds the same targets. A manual run
 can open a refresh PR when artifacts change and repository settings allow
 GitHub Actions to create pull requests. If that permission is disabled, a
 maintainer can open the PR from the refresh branch pushed by the workflow.
@@ -63,7 +63,10 @@ consumer checks before updating a downstream pin. A platform minimum is a
 build and support contract; a successful test on a current runner alone does
 not demonstrate execution on every historical OS version.
 
-Install Python build-check dependencies in a virtual environment:
+## Run the checks
+
+From the repository root, install the Python dependencies in a virtual environment
+and run the default checks.
 
 ```sh
 python3 -m venv .venv
@@ -114,22 +117,24 @@ Do not accept changed bridge output or Cargo locks just to make a build pass.
 Review and record differences; the extraction preserves the committed bridge.
 The Rust crate contains its protobuf generation inputs and pinned upstream patch.
 
-The existing Flutter device smoke app is in `packages/arx_signal_rust/example`.
-Resolve it with `flutter pub get --enforce-lockfile` and run its `integration_test` only on explicitly selected
-test devices. It is not ARX and cannot certify application lifecycle or migration.
+The [device example](../packages/arx_signal_rust/example/README.md) tests the
+Signal bridge. Run `flutter pub get --enforce-lockfile` in its directory, then
+run the integration tests on a dedicated test device. These tests do not cover
+application lifecycle or database upgrades.
 
-Native Linux/Windows/macOS and browser CI definitions use hosted runners, public
-dependencies and no application secrets. Cross-platform build definitions alone
-are not test results; executed results and outstanding targets are recorded in
-`docs/validation.md`.
+The [validation workflow](../.github/workflows/validate.yml) defines the
+current CI jobs. Check the [workflow runs](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml)
+for results on a specific commit. The [extraction results](validation.md)
+describe the initial import only.
 
-The local delivery example runs from `examples/local_delivery` with
-`dart run bin/main.dart`. Its README describes the production components and
-the simulated transport port precisely.
+Run `dart run bin/main.dart` from `examples/local_delivery` to try the
+[local delivery example](../examples/local_delivery/README.md) with simulated
+transport.
 
-Run `python3 scripts/check_analysis.py` after resolving both the root and device
-example. The 15 informational diagnostics are verified against the unchanged
-ARX baseline; new diagnostics, including unused imports, fail the check.
+Run `python3 scripts/check_analysis.py` after resolving the workspace and
+device example. The script compares diagnostics with the
+[analyzer baseline](../provenance/analyzer-baseline.json) and fails on new
+diagnostics, including unused imports.
 
 `python3 scripts/collect_licenses.py` regenerates the inventory from the locked public
 package metadata and the reviewed upstream documents indexed in

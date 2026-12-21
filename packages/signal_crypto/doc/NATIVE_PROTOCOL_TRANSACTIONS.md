@@ -1,4 +1,4 @@
-# Native pairwise operation transactions (AM-3224)
+# Native pairwise operation transactions
 
 Native `SignalEncryptionService`, `SignalDecryptionService`, and
 `SignalSessionService` execute each complete operation in one SQLite write
@@ -49,7 +49,7 @@ failure from requesting destructive session healing.
 | `SignalCodec`, `SignalCryptoSessionManager`, native secure-messenger DI | Delegate pairwise work to those services. Remote prekey fetch happens before the session operation. |
 | Key registration / replenishment (`SignalCryptoKeyManager`) | Each DAO statement obeys SQLite's writer lock and cannot interleave inside a cipher transaction. Whole registration, batch allocation/upload/commit, collision handling, and cross-isolate replenishment ownership are separate lifecycle work. |
 | Account wipe (`dao.deleteAll`) | One SQL statement, serialized with transactions. Stop admission before teardown; this is not an account-generation fence against future operations. |
-| Legacy key migration (AM-3220) | Separate bootstrap transaction, before live services start. Its lock order is app database then Signal database. |
+| Legacy key migration | Separate bootstrap transaction, before live services start. Its lock order is app database then Signal database. |
 | Dart notification previews / Swift NSE | Read-only overlays or read-only stores; they do not persist ratchets, consume prekeys, or approve identities. |
 | Browser / in-memory stores | Existing behavior; no native capability. Browser cross-context transactions remain separate work. |
 | Raw exported stores / cipher and builder factories | No whole-operation guarantee unless explicitly wrapped. Repository production native pairwise callers use the services above; browser diagnostics and tests use raw factories. |
@@ -83,9 +83,8 @@ exercise both shared service paths here without building release APKs.
 `close` waits for an admitted transaction to finish; its scoped writer remains
 usable until completion. Suspend checkpoint/configuration work queues behind
 an active writer. Callers must stop accepting new work before close/quiesce;
-this PR does not add cancellation or lifecycle admission fencing. Never call
-close/quiesce from inside an operation. WAL handles and suspend policy retain
-the existing PRD-283 constraints.
+the transaction does not control cancellation or admission. Never call
+close/quiesce from inside an operation. The host remains responsible for WAL handles and suspend policy.
 
 ## Evidence
 

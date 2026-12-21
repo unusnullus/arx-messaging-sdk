@@ -1,5 +1,10 @@
 # Reporting a vulnerability
 
-If the repository’s **Security** tab offers **Report a vulnerability**, use that form to reach the maintainers privately. While access is restricted, collaborators can also use their existing private contact with the maintainers.
+Open the repository's [Security tab](https://github.com/unusnullus/arx-messaging-sdk/security)
+and select **Report a vulnerability** if available. If the form is unavailable
+and you have a private contact with the maintainers, use that channel.
 
-Keep vulnerability details, account data, private keys, credentials and message contents out of public issues.
+Include the affected SDK revision, platform and steps to reproduce the issue
+with synthetic data. Keep vulnerability details out of public issues and pull
+requests. Remove credentials, private keys, account data and message contents
+from reports and attachments.

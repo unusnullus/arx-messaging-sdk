@@ -10,6 +10,12 @@ results. Reports cover the components listed for that distribution. For a direct
 download you can also compare the file's SHA-256 with the archive digest. App stores
 may repackage or re-sign the archive.
 
+For a local check, follow the [verification guide](../VERIFICATION.md).
+Use the original application file. GitHub's **Source code** downloads contain
+the SDK source tree for the tag. They do not contain the ARX application.
+Version 1 reports lack package source digests, so a matching archive still
+returns `PARTIAL`.
+
 ## For application maintainers
 
 Pin every SDK package to the same full Git commit and commit the application

@@ -308,7 +308,7 @@ pipe.codecs.registerAll(
 2. **Tier 2 (reactions):** `reaction_message` — no cooldown.
 3. **Tier 3 (everything else):** standard cooldown (`retryCooldown`, default 60s) before re-attempting events that have already been sent.
 
-The total batch is capped at `maxBatchSize` (default 100, hard-bounded above by `kBatchApiMaxEvents` = 150 — see PRD-CP-42 §4.2).
+The total batch is capped at `maxBatchSize` (default 100, hard-bounded above by `kBatchApiMaxEvents` = 150).
 
 ### OutboundTransport
 
@@ -378,12 +378,10 @@ When a `messageAck` event is received inbound, the pipe extracts the list of ack
 
 ### Checked Queue Settlement
 
-AM-3234 adds the optional `CheckedInboundQueueSettlement` facade, implemented
-by `CommPipe` and `SecureMessengerImpl`. Its
-`confirmInboundCommittedChecked(eventId)` propagates storage failures instead
-of using the legacy best-effort `confirmInboundCommitted` method. Existing
-callers are unchanged; this API is a prerequisite for AM-3230, not activation
-of durable receive recovery.
+`CommPipe` and `SecureMessengerImpl` implement the optional
+`CheckedInboundQueueSettlement` interface. Its `confirmInboundCommittedChecked(eventId)`
+propagates storage failures. The legacy `confirmInboundCommitted` method
+remains best effort. Queue settlement alone cannot guarantee durable recovery.
 
 Custom classes that explicitly `implements CommPipe` must add the new member
 (or already supply `noSuchMethod`). The abstract `SecureMessenger` interface
@@ -392,8 +390,7 @@ is unchanged; consumers can check for the optional capability before using it.
 The caller must establish a durable application terminal outcome **before**
 requesting queue settlement. An event ID and this result do not authenticate
 the sender, bind an account/trust revision, prove a chat commit, or authorize
-deleting recoverable content. AM-3230 owns that higher-level receipt contract;
-AM-3232/3233 own retention and activation. This method sends no ACK and changes
+deleting recoverable content. The host must define the receipt and retention policies. This method sends no ACK and changes
 no decode, dispatch, claim or outbound policy for existing callers.
 
 | Result | Queue/ledger observation |
@@ -430,13 +427,11 @@ Checked browser calls serialize with each other. They are not a transaction
 across Signal and chat stores, nor a lock against raw SQL or legacy writers.
 Hosts must await their checked calls before closing/wiping storage and supply
 the real persistence barrier, never a no-op flush. This capability does not
-qualify the separate chat worker's IndexedDB engine (AM-2899) or guarantee
+qualify the separate chat worker's IndexedDB engine or guarantee
 power-loss durability beyond the backend's configured storage semantics.
 
-No schema or wire format changes. Reverting AM-3234 removes the optional API;
-remove any future callers before reverting it. The legacy confirmation path,
-including browser receive flush suppression, remains available until the full
-recovery and application-settlement design is implemented and reviewed.
+The legacy confirmation path, including browser receive flush suppression,
+remains available. Both paths use the same schema and wire format.
 
 ### Receive Context Binding
 
@@ -465,7 +460,7 @@ complete binding before exposing/reusing its outcome. Never look up solely by
 or sender would then create a fresh namespace. A different delivery/event ID is
 only another alias; it is deliberately absent from the constructor. Re-encrypted
 copies have different ciphertext keys and still need the authenticated logical
-message ID and chat deletion/terminal ledger required by AM-3230.
+message ID and chat deletion/terminal ledger.
 
 The public constructor does **not** authenticate its inputs. An attacker can
 construct matching values from known inputs; these hashes are not a MAC or
@@ -495,7 +490,7 @@ future adapter must also account for status changes, acceptance and TOFU policy.
 Malformed UTF-16 is rejected rather than collapsed to replacement characters.
 Ciphertext must be nonempty and fit the uint32 framing length. Hashing streams
 the supplied buffer; this framing ceiling is **not** a safe production payload
-budget. AM-3232/3233 must enforce measured decoder/admission/retention limits
+budget. Callers must enforce measured decoder/admission/retention limits
 before calling the primitive, and enforce protocol-specific field constraints.
 
 Invalid metadata throws a fixed `ReceiveContextBindingInvalid`; implicit string
@@ -668,15 +663,13 @@ Use `EventStoreSqlite.open(dbPath:, clock:)` to initialize. The factory handles:
 
 ### Schema & Migrations
 
-The schema is versioned via SQLite `PRAGMA user_version`. Current version: **4**.
-
-Migration path:
-- **Fresh install → v4:** Creates all three tables (outbound, inbound, processed) with indexes and all columns including `group_id`.
-- **v1 → v2:** Adds `priority` and `metadata_json` columns to `cp_outbound_events`, plus indexes.
-- **v2 → v3:** Adds `idx_cp_processed_recorded_at` index on `cp_processed_events`.
-- **v3 → v4:** Adds `group_id` column to `cp_outbound_events` (for per-recipient tracking).
-
-The migration system uses `BEGIN IMMEDIATE` transactions for safety and rolls back on failure.
+SQLite tracks the schema in `PRAGMA user_version`. See the
+[schema history](ARCHITECTURE.md#83-schema-version-history) for each migration.
+[EventStoreSqliteSchema](../lib/src/store/impl/event_store_sqlite_schema.dart)
+creates the current tables for a new store and applies forward migrations to
+older stores in a `BEGIN IMMEDIATE` transaction. A failure rolls back the
+transaction. The store rejects a newer schema or an existing unversioned
+database with tables.
 
 **Outbound table columns:**
 
@@ -685,6 +678,7 @@ The migration system uses `BEGIN IMMEDIATE` transactions for safety and rolls ba
 | `id` | INTEGER PK | auto-increment row ID |
 | `group_id` | TEXT | groups rows for multi-recipient sends (v4) |
 | `event_id` | TEXT | UUIDv7 event identifier |
+| `logical_event_id` | TEXT | Optional logical delivery ID (v14) |
 | `type` | TEXT | wire value (e.g., `text_message`) |
 | `recipient_registration_id` | TEXT | target recipient |
 | `encoded_payload` | TEXT | codec-encoded payload string |
@@ -709,6 +703,15 @@ The migration system uses `BEGIN IMMEDIATE` transactions for safety and rolls ba
 | `timestamp` | INTEGER | event timestamp (ms epoch) |
 | `status` | TEXT | PENDING/ACKED/PROCESSING/PROCESSED/FAILED |
 | `is_busy` | INTEGER | 0 or 1 |
+| `seqno` | INTEGER | Sender sequence number |
+| `attempts` | INTEGER | Processing attempts |
+| `next_attempt_at` | INTEGER | Scheduled retry time |
+| `last_error` | TEXT | Last processing error |
+| `requeue_count` | INTEGER | Number of times requeued |
+| `encryption_type` | TEXT | Encryption routing hint |
+| `cleartext_chat_id` | TEXT | Chat identifier for failure routing |
+
+Parked envelopes have a separate table, `cp_inbound_parked`.
 
 ---
 
@@ -861,7 +864,7 @@ final statusTracker = getIt<StatusTracker>();
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `batchIntervalMs` | `int` | `500` | Milliseconds between automatic batch flushes |
-| `batchMaxSize` | `int` | `100` | Maximum events per batch (must be ≤ `kBatchApiMaxEvents` = 150 — PRD-CP-42) |
+| `batchMaxSize` | `int` | `100` | Maximum events per batch (must be ≤ `kBatchApiMaxEvents` = 150) |
 | `defaultCodec` | `EventCodec?` | `null` (PassthroughCodec) | Default codec when no type-specific codec is registered |
 | `retryPolicy` | `RetryPolicy` | `exponential(maxAttempts: 5)` | Retry policy (not yet enforced) |
 | `retryCooldown` | `Duration` | `60 seconds` | Cooldown before retrying an attempted event |
@@ -872,10 +875,10 @@ final statusTracker = getIt<StatusTracker>();
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `maxBatchSize` | `int` | `100` | Maximum events per batch. Hard upper bound is `kBatchApiMaxEvents` (150) — PRD-CP-42. |
+| `maxBatchSize` | `int` | `100` | Maximum events per batch. Hard upper bound is `kBatchApiMaxEvents` (150). |
 | `retryCooldown` | `Duration` | `60 seconds` | Cooldown before retrying attempted events |
 
-### `/api/v3/batch` server contract limits (PRD-CP-42)
+### `/api/v3/batch` server contract limits
 
 `comm_pipe`'s `HttpBatchOutboundTransport` enforces three backend limits on every outbound batch:
 
@@ -883,13 +886,13 @@ final statusTracker = getIt<StatusTracker>();
 |----------|---------|------------------------------------------------------|--------|
 | `kBatchApiMaxEvents` | `150` | `maxEventsPerBatch` | If a batch ever reaches the transport with more than this many events the call is refused (no HTTP) and `BatchResult.success=false` with a `maxEventsPerBatch` error. |
 | `kBatchApiMaxInnerPayloadChars` | `16000` | `maxInnerPayloadChars` | Events whose `encodedPayload.length` exceeds this value are rejected locally — they never travel on the wire. The transport synthesises an `EventResult(disposition: rejected)` per oversized event so the existing `OutboundPipe._flush()` rejected-disposition path removes the row and emits a single `EventStatus.failed` for the ticket. |
-| `kBatchApiMaxBodyBytes` | `4194304` (4 MiB) | `maxBodyBytes` | AM-3697. UTF-8 size of the whole serialized request body; edge-gateway answers **413** `request_body_too_large` above it. When a batch would exceed it, the transport POSTs the longest **in-order** prefix that fits and returns the rest as `EventDisposition.deferred`. An event that does not fit even on its own is rejected locally (terminal). |
+| `kBatchApiMaxBodyBytes` | `4194304` (4 MiB) | `maxBodyBytes` | UTF-8 size of the whole serialized request body; edge-gateway answers **413** `request_body_too_large` above it. When a batch would exceed it, the transport POSTs the longest **in-order** prefix that fits and returns the rest as `EventDisposition.deferred`. An event that does not fit even on its own is rejected locally (terminal). |
 
 Payload length is measured using Dart `String.length` (UTF-16 code units), matching the JSON-encoded payload string between its surrounding quotes; the body limit is measured in UTF-8 bytes of the JSON actually sent. All three limits are configurable on the transport so backend contract bumps do not require a `comm_pipe` release.
 
 A full legal batch (150 events × 16,000 ASCII characters) is about 2.4 MB, so the body limit only trims batches with non-ASCII payloads or if the per-event caps grow.
 
-**Deferred events (AM-3697).** `EventDisposition.deferred` means "not put on the wire in this request". `OutboundPipe._flush()` leaves a deferred row PENDING with its `send_attempts` and cooldown untouched, whether the rest of the batch succeeded or failed, and the next tick sends it. `BatchResult.deferredEventIds` lists them; `onPostFlush` consumers must not treat a deferred event as sent.
+**Deferred events.** `EventDisposition.deferred` means "not put on the wire in this request". `OutboundPipe._flush()` leaves a deferred row PENDING with its `send_attempts` and cooldown untouched, whether the rest of the batch succeeded or failed, and the next tick sends it. `BatchResult.deferredEventIds` lists them; `onPostFlush` consumers must not treat a deferred event as sent.
 
 **HTTP 413.** If the server still answers 413 (its limit is below `maxBodyBytes`), the transport halves its body limit for the rest of its lifetime and returns every event of that request as deferred (`success=false`, no attempt spent), so the next flush sends a smaller batch. A 413 for a single-event request cannot be split further: that event is rejected (`rawStatus: 'http_413'`, `success=true`) instead of being retried until the attempts run out.
 

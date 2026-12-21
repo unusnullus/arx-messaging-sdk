@@ -1,5 +1,7 @@
 # Extraction baseline validation — 18 November 2026
 
+These results apply to the [extraction snapshot](extraction.md). For current checks, see the [build guide](building.md).
+
 The source package trees used for this comparison came from the frozen baseline
 `a926b7f7e21d96f9e1c469ad0b557823b4bddd28`, exported from merged develop
 `120be8e734dae17f81cf31f26d1416ff6a77775e`. Runtime and generated binding hashes

@@ -9,19 +9,19 @@ and event routing of the `comm_pipe` package.
 ## Table of Contents
 
 1. [Package Overview](#1-package-overview)
-   - [1.1 Two barrels](#11-two-barrels-the-browser-safe-core-and-the-native-rest-prd-279e-e1)
+   - [1.1 Two barrels](#11-two-barrels-the-browser-safe-core-and-the-native-rest)
 2. [Component Architecture](#2-component-architecture)
 3. [Outbound Data Flow](#3-outbound-data-flow)
 4. [Inbound Data Flow](#4-inbound-data-flow)
 5. [Event Type System](#5-event-type-system)
 6. [Outbound Event Status State Machine](#6-outbound-event-status-state-machine)
 7. [Inbound Entry Status State Machine](#7-inbound-entry-status-state-machine)
-   - [7.1 The EventStore behaviour contract](#71-the-eventstore-behaviour-contract-prd-279d-d2-step-4a)
+   - [7.1 The EventStore behaviour contract](#71-the-eventstore-behaviour-contract)
 8. [Database Schema (SQLite)](#8-database-schema-sqlite)
 9. [Batch API Wire Format](#9-batch-api-wire-format)
 10. [Codec Pipeline](#10-codec-pipeline)
 11. [Directory Layout](#11-directory-layout)
-12. [Heartbeat Liveness Probe (PRD-CP-43)](#12-heartbeat-liveness-probe-prd-cp-43)
+12. [Heartbeat Liveness Probe](#12-heartbeat-liveness-probe)
 
 ---
 
@@ -61,15 +61,15 @@ graph TB
     IP --> ES
 ```
 
-### 1.1 Two barrels: the browser-safe core and the native rest (PRD-279E E.1)
+### 1.1 Two barrels: the browser-safe core and the native rest
 
 | Barrel | Exports | Import it from |
 |---|---|---|
 | `package:comm_pipe/comm_pipe_core.dart` | everything except the two native-only parts below | browser code, and anything that must stay browser-compilable |
 | `package:comm_pipe/comm_pipe.dart` | `comm_pipe_core.dart` + `EventStoreSqlite` + `WalletRegistrationUtil` | native code (unchanged API) |
 
-- **Native-only parts:** `EventStoreSqlite` pulls in `sqlite3` → `dart:ffi`; the browser store is PRD-279D's. `WalletRegistrationUtil` needs `dart:io` + `web3dart` and is used only by tools and tests.
-- **The core's resolved web closure reaches none of PRD-279I §4.2's forbidden libraries, and no `sqlite3` or `web3dart` library,** on JS or Wasm. The host's `scripts/check_web_import_closure_test.dart` pins that. In this package, `test/native_only_boundary_test.dart` follows the core's closure through the package's own files and pins the four native-only importers.
+- `EventStoreSqlite` requires `sqlite3` and `dart:ffi`. `WalletRegistrationUtil` uses `dart:io` and `web3dart`.
+- [The native boundary test](../test/native_only_boundary_test.dart) checks that the browser entry point cannot reach native-only importers through the package's own files.
 - **Nothing under `src/` may import `comm_pipe.dart`.** Doing so would drag the store into the core.
 
 **The transports' HTTP fallbacks sit behind a conditional seam.** `HttpBatchOutboundTransport` and `HttpFetchInboundTransport` fall back to a built-in client only when their config injects no `post` / `get`. That fallback lives in `src/transport/impl/http/default_http.dart`, a conditional barrel:
@@ -575,7 +575,7 @@ stateDiagram-v2
   - `isDuplicate` is true for a retained row in any state, or for a ledger
     record.
 
-### 7.1 The `EventStore` behaviour contract (PRD-279D D.2 step 4a)
+### 7.1 The `EventStore` behaviour contract
 
 **What the contract is.** `test/store/event_store_contract.dart` defines
 `defineEventStoreContract(label:, createHarness:, maxRequeues:)`: 79
@@ -591,7 +591,7 @@ It covers the areas below, including durability across close and reopen:
 
 **Who binds it.**
 - `EventStoreSqlite` is bound in `event_store_sqlite_contract_test.dart`.
-- The browser store (PRD-279 §22 decision 3) binds the same suite.
+- The browser store binds the same suite.
 - SQLite-only assertions (PRAGMA, WAL, schema, raw `sqlite3.open`) stay in
   `event_store_sqlite_test.dart`.
 
@@ -602,10 +602,7 @@ for JS and Wasm in CI, so an import that drags in `sqlite3` / `dart:ffi`
 fails the build. It has no `1 << n` beyond 31 bits: dart2js truncates
 shifts to 32 bits.
 
-**Where the SQLite store and the interface doc used to disagree,** AM-2559
-decided each case, wrote the decision into `event_store.dart`, and pinned it
-in the contract (every backend — `EventStoreSqlite`, the ARX Web store and the
-web diagnostics' volatile store — passes the same cases):
+The shared contract tests check these behaviours across storage backends.
 
 - **Cooldown runs from the last attempt.** `incrementSendAttempts` stamps
   `last_attempt_at` (schema v12, additive and nullable) and `dequeueReady`
@@ -624,8 +621,7 @@ web diagnostics' volatile store — passes the same cases):
 - **`hasPendingOutbound` counts PENDING rows only.**
 - **`storeInbound` keeps the status and the retry fields** it is given.
 - **`updateLastInboundSeqno` is last-seen, not a high-water mark:** a peer
-  that reinstalls restarts at 1 and the watermark follows; the gap check has
-  been diagnostic since PRD-235B.
+  that reinstalls restarts at 1 and the watermark follows. The gap check is diagnostic.
 - **The seqno tie-break is global**, which is harmless because seqnos only
   compare within one sender.
 - **`deleteDispatched` takes every acked row**, never-dispatched included,
@@ -647,9 +643,7 @@ the same storage.
   - `close`, for a store holding a handle.
 
   Their default bodies would silently break a caller. The other six
-  default-bodied members are optimisations. (A metadata value that JSON
-  escapes used to be on the unspecified list: AM-2611 fixed both stores and
-  the contract pins it.)
+  default-bodied members are optimisations. (The contract also covers metadata values that require JSON escaping.)
 
 ---
 
@@ -674,6 +668,7 @@ erDiagram
         TEXT metadata_json
         INTEGER seqno "nullable, encrypted events only"
         TEXT replace_key "nullable, replace-by-key enqueue"
+        TEXT logical_event_id "nullable, logical delivery ID"
         INTEGER last_attempt_at "ms epoch, nullable: last FAILED attempt (v12)"
     }
 
@@ -691,6 +686,25 @@ erDiagram
         TEXT status "PENDING | ACKED | PROCESSING | PROCESSED | FAILED"
         INTEGER is_busy "0 or 1"
         INTEGER seqno "nullable, encrypted events only"
+        INTEGER attempts
+        INTEGER next_attempt_at
+        TEXT last_error
+        INTEGER requeue_count
+        TEXT encryption_type
+        TEXT cleartext_chat_id
+    }
+
+    cp_inbound_parked {
+        TEXT event_id PK
+        INTEGER park_seq
+        TEXT event_name
+        TEXT sender_addr
+        INTEGER timestamp
+        TEXT payload_json
+        INTEGER awaits_durable_commit
+        INTEGER redeliveries
+        INTEGER parked_at
+        TEXT cleartext_chat_id
     }
 
     cp_inbound_seqno {
@@ -710,6 +724,8 @@ erDiagram
 |-------|-------|---------|---------|
 | `cp_outbound_events` | `idx_cp_outbound_ready` | `status, type, created_at, sent_at` | Batch dequeue query |
 | `cp_outbound_events` | `idx_cp_outbound_event_id` | `event_id` | Lookup by event ID |
+| `cp_outbound_events` | `idx_cp_outbound_replace_key` | `replace_key, recipient_registration_id, status` | Replace a queued event |
+| `cp_outbound_events` | `idx_cp_outbound_logical_delivery` | `logical_event_id, recipient_registration_id` | Look up a logical delivery |
 | `cp_inbound_events` | `idx_cp_inbound_pending` | `status, timestamp` | Pending queue scan |
 | `cp_processed_events` | `idx_cp_processed_recorded_at` | `recorded_at` | Eviction cutoff query |
 
@@ -723,14 +739,16 @@ erDiagram
 | v4 | v3 -> v4 | Added `group_id` column to outbound for multi-recipient fanout |
 | v5 | v4 -> v5 | Added `seqno` column to outbound; created `cp_outbound_seqno` table |
 | v6 | v5 -> v6 | Added `seqno` column to inbound; created `cp_inbound_seqno` table |
-| v7 | v6 -> v7 | Added `attempts`, `next_attempt_at`, `last_error` to inbound (PRD-235 IT-2a durable retry) |
-| v8 | v7 -> v8 | Added `requeue_count` to inbound (PRD-235C W4 poison cap) |
+| v7 | v6 -> v7 | Added `attempts`, `next_attempt_at`, `last_error` to inbound (durable retry) |
+| v8 | v7 -> v8 | Added `requeue_count` to inbound (poison cap) |
 | v9 | v8 -> v9 | Added `replace_key` column and index to outbound (replace-by-key sends) |
-| v10 | v9 -> v10 | Added `encryption_type` to inbound (AM-1310 routing hint) |
-| v11 | v10 -> v11 | Added `cleartext_chat_id` to inbound (PRD-261 IT-3 failure routing) |
-| v12 | v11 -> v12 | Added `last_attempt_at` to outbound (AM-2559: the retry cooldown runs from the last failed attempt) |
+| v10 | v9 -> v10 | Added `encryption_type` to inbound (routing hint) |
+| v11 | v10 -> v11 | Added `cleartext_chat_id` to inbound (failure routing) |
+| v12 | v11 -> v12 | Added `last_attempt_at` to outbound (the retry cooldown runs from the last failed attempt) |
+| v13 | v12 -> v13 | Added `cp_inbound_parked` for parked inbound envelopes |
+| v14 | v13 -> v14 | Added nullable `logical_event_id` and a logical delivery index to the outbound table |
 
-Current schema version: **12** (`EventStoreSqliteSchema.currentSchemaVersion`; the ARX Web schema mirrors it)
+See [EventStoreSqliteSchema](../lib/src/store/impl/event_store_sqlite_schema.dart) for the current SQLite schema and migration steps.
 
 ### 8.4 Outbound Priority Tiers
 
@@ -926,7 +944,7 @@ lib/
     ├── di/
     │   └── comm_pipe_di.dart               # CommPipeDI — GetIt singleton registration
     ├── heartbeat/
-    │   └── heartbeat_controller.dart       # HeartbeatController + HeartbeatConfig — self-liveness probe + watchdog (PRD-CP-43)
+    │   └── heartbeat_controller.dart       # HeartbeatController + HeartbeatConfig — self-liveness probe + watchdog
     ├── inbound/
     │   ├── dedup_tracker.dart              # DedupTracker — duplicate event prevention + eviction
     │   ├── dispatcher.dart                 # Dispatcher — fan-out to channel/type subscribers
@@ -943,7 +961,7 @@ lib/
     │   ├── event_store.dart                # EventStore abstract + OutboundEntry, InboundEntry models
     │   └── impl/
     │       ├── event_store_sqlite.dart     # EventStoreSqlite — SQLite-backed EventStore
-    │       └── event_store_sqlite_schema.dart  # Schema DDL, migrations v1-v4, validation
+    │       └── event_store_sqlite_schema.dart  # Schema DDL, migrations, validation
     ├── time/
     │   ├── clock.dart                      # Clock abstract — injectable time source
     │   └── impl/
@@ -965,17 +983,17 @@ lib/
     │   ├── send_ticket.dart                # SendTicket — Completer-based delivery tracking handle
     │   └── messages/
     │       ├── ack_message.dart            # AckMessage — structured ACK payload
-    │       └── heartbeat_message.dart      # HeartbeatMessage — minimal {t,s} liveness payload (PRD-CP-43)
+    │       └── heartbeat_message.dart      # HeartbeatMessage — minimal {t,s} liveness payload
     └── utils/
         └── token_registration_util.dart    # WalletRegistrationUtil — HTTP token/key registration
 ```
 
-## 12. Heartbeat Liveness Probe (PRD-CP-43)
+## 12. Heartbeat Liveness Probe
 
 An **optional, default-off** self-heartbeat that detects and recovers from
 "stale-`connected`" inbound sockets — the case where the OS has silently
 suspended the WebSocket but `InboundTransport.isConnected` still reports
-`true` (notably iOS background suspension; see PRD-125 §1.4).
+`true` (notably iOS background suspension).
 
 ### 12.1 How it works
 

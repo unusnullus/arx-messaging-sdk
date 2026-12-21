@@ -1,5 +1,11 @@
+# Transport stress test
 
+One sender sends 5,000 messages to two receivers with payloads of 1,024 to
+3,048 bytes. The test checks integrity and reports throughput.
 
-Stress-1 (1 sender → 2 receivers × 50k messages, 1–5 KB payloads, hash integrity, perf report):  PRD-CP-25-COMM-RX-TX-STRESS-1-TEST.md
-COMM_PIPE_LIVE_VERBOSE=1  COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test comm_rx_tx_stress_1_integration_test.dart 
+Follow the [live test setup](../integration/IntegrationTestReadme.md) first.
+Use a dedicated test server and run this command from `packages/comm_pipe`.
 
+```sh
+COMM_PIPE_LIVE_VERBOSE=0 COMM_PIPE_RUN_LIVE_INTEGRATION=1 dart test tools/test/stress
+```
