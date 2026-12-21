@@ -63,6 +63,11 @@ consumer checks before updating a downstream pin. A platform minimum is a
 build and support contract; a successful test on a current runner alone does
 not demonstrate execution on every historical OS version.
 
+The browser files depend on the checkout's absolute path: the same sources give
+other bytes in another directory. The committed files are built by the workflow
+in `/home/runner/_work/arx-messaging-sdk/arx-messaging-sdk`, so refresh them
+through the workflow, not with a local build.
+
 ## Run the checks
 
 From the repository root, install the Python dependencies in a virtual environment
