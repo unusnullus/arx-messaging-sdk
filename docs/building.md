@@ -17,7 +17,7 @@ normal Flutter platform SDK and linker for the application itself.
 | iOS arm64 device, arm64 and x86_64 simulators | macOS with Xcode 26.6 | iOS 16.4 |
 | macOS arm64 and x86_64 | macOS with Xcode 26.6 | macOS 12.0 |
 | Windows x64 | Windows Server 2022, MSVC | Windows 10 1809 (17763) |
-| Browser | Ubuntu 24.04 self-hosted x64 runner | ES module and WebAssembly |
+| Browser | Ubuntu 24.04 x64 | ES module and WebAssembly |
 
 Serve `arx_signal_web.js` and `arx_signal_web_bg.wasm` together from the
 package's `lib/src/web/pkg/` directory. Pass the served JS URL as
@@ -62,6 +62,11 @@ Review the new hashes and
 consumer checks before updating a downstream pin. A platform minimum is a
 build and support contract; a successful test on a current runner alone does
 not demonstrate execution on every historical OS version.
+
+The browser files depend on the checkout's absolute path: the same sources give
+other bytes in another directory. The committed files are built by the workflow
+in `/home/runner/_work/arx-messaging-sdk/arx-messaging-sdk`, so refresh them
+through the workflow, not with a local build.
 
 ## Run the checks
 
