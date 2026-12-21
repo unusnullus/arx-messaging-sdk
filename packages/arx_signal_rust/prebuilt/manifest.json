@@ -39,7 +39,7 @@
       "link_mode": "dynamic_loading_bundle",
       "minimum": "glibc 2.39",
       "path": "prebuilt/native/aarch64-unknown-linux-gnu/libarx_signal_rust.so",
-      "sha256": "fee76061bf991786d792d3ff18c181a8ec00223c10648bdf650bed15ae2848c6"
+      "sha256": "f697816783976dd02b6f8c6825e4caf36719b99cb20bfb1ffa75fed444a929ab"
     },
     "armv7-linux-androideabi": {
       "asset_name": "src/rust/frb_generated.io.dart",
