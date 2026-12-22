@@ -49,36 +49,12 @@ class EventResult {
   final String eventId;
   final EventDisposition disposition;
 
-  /// AM-1936 — the disposition value exactly as the server spelled it, kept
-  /// verbatim so a rejection log line can quote it instead of only reporting
-  /// the enum it was folded into. This is the difference between "the server
-  /// said `rejected`" and "the server said something we did not recognise":
-  /// [EventDisposition.unknown] used to discard the value entirely.
-  ///
-  /// `null` for a locally synthesised result (an oversize payload the
-  /// transport refused before the wire), where no server ever spoke.
+  /// Server disposition preserved for callers, including unknown values.
+  /// Null for local results. Diagnostic logs only quote recognised codes.
   final String? rawStatus;
 
-  /// AM-1936 — the server's stated reason for the disposition, when it sends
-  /// one.
-  ///
-  /// **On today's backend this is always `null`, and no client change can fix
-  /// that.** `batch-ingest` computes a rejection reason server-side
-  /// (`BatchRejectionReason`: invalid input, unknown recipient, unknown
-  /// device, unauthorized, rate limited, conflict, unavailable) and then
-  /// discards it: its success body serialises `events` as
-  /// `uuid -> status.as_str()`, a bare `"accepted"` / `"rejected"` with no
-  /// `reason`, `message` or `error` key at any level. So AM-1936's "…and the
-  /// cause" half is **not** closed by this client work — it needs a
-  /// `batch-ingest` change to emit
-  /// `events: {uuid: {"status": …, "reason": …}}`.
-  ///
-  /// This field is the client half of that, landed ahead of it: the transport
-  /// accepts both the bare-string and the object-shaped disposition, so the
-  /// moment the backend attaches a reason it reaches the log with no further
-  /// client release. Until then the rejection line states the absence rather
-  /// than implying a cause was captured — see the `serverReason` handling in
-  /// `HttpBatchOutboundTransport.sendBatch`.
+  /// Optional server explanation. Treat this as untrusted text that may
+  /// contain private data. Do not copy it verbatim to diagnostics.
   final String? reason;
 
   const EventResult({required this.eventId, required this.disposition, this.rawStatus, this.reason});

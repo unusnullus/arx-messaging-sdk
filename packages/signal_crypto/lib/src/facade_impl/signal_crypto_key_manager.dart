@@ -104,7 +104,7 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
     if (_pendingPreKeyBatches.length >= _maxPendingPreKeyBatches) {
       final int oldest = _pendingPreKeyBatches.keys.reduce(math.min);
       _pendingPreKeyBatches.remove(oldest);
-      _onLog?.call(LogLevel.warn, 'generatePreKeyBatch: dropped abandoned pending batch token=$oldest');
+      _onLog?.call(LogLevel.warn, 'generatePreKeyBatch: dropped abandoned pending batch');
     }
     final int token = ++_preKeyBatchSeq;
     _pendingPreKeyBatches[token] = _PendingBatch(rawKeys, kyberKeys);
@@ -122,7 +122,7 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
         'generateRegistrationKeys call.',
       );
     }
-    _onLog?.call(LogLevel.info, 'commitRegistrationKeys address=$localAddressId kyber=${keys.kyberLastResortPreKey != null}');
+    _onLog?.call(LogLevel.info, 'commitRegistrationKeys kyber=${keys.kyberLastResortPreKey != null}');
     await _protocolStore.setLocalIdentityKeyPair(cached.identityKeyPair);
     await _protocolStore.storeSignedPreKey(cached.signedPreKeyId, cached.signedPreKeyRecord);
     for (final signal.PreKeyRecord pk in cached.oneTimePreKeys) {
@@ -143,7 +143,7 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
     final Object? token = batch.batchToken;
     final _PendingBatch? pending = token is int ? _pendingPreKeyBatches.remove(token) : null;
     if (pending == null) {
-      _onLog?.call(LogLevel.error, 'commitPreKeyBatch: no pending batch for token=$token');
+      _onLog?.call(LogLevel.error, 'commitPreKeyBatch: no pending batch');
       throw StateError(
         'commitPreKeyBatch called without a matching preceding '
         'generatePreKeyBatch call.',

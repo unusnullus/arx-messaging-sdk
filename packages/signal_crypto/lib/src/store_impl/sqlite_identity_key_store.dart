@@ -34,10 +34,7 @@ class SqliteIdentityKeyStore extends SignalIdentityKeyStore {
 
   /// Persists the local identity key pair under the well-known [_localIdentityRowId].
   Future<void> saveIdentityKeyPair(IdentityKeyPair identityKeyPair) async {
-    _onLog?.call(
-      LogLevel.info,
-      'SqliteIdentityKeyStore.saveIdentityKeyPair: persisting local identity localRegistrationId=$_localRegistrationId',
-    );
+    _onLog?.call(LogLevel.info, 'SqliteIdentityKeyStore.saveIdentityKeyPair: persisting local identity');
     await _dao.insert(CypherKeyEntity(id: _localIdentityRowId, type: CypherKeyType.identity, key: identityKeyPair.serialize()));
   }
 
@@ -59,20 +56,17 @@ class SqliteIdentityKeyStore extends SignalIdentityKeyStore {
   @override
   Future<bool> saveIdentity(SignalProtocolAddress address, IdentityKey? identityKey) async {
     if (identityKey == null) {
-      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.saveIdentity: null key for ${_tag(address)} — skipping');
+      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.saveIdentity: null key — skipping');
       return false;
     }
 
     final IdentityKey? existing = await getIdentity(address);
     if (existing == identityKey) {
-      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.saveIdentity: identity unchanged for ${_tag(address)}');
+      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.saveIdentity: identity unchanged');
       return false;
     }
 
-    _onLog?.call(
-      LogLevel.info,
-      'SqliteIdentityKeyStore.saveIdentity: identity ${existing == null ? 'TRUSTED ON FIRST USE' : 'CHANGED'} for ${_tag(address)}',
-    );
+    _onLog?.call(LogLevel.info, 'SqliteIdentityKeyStore.saveIdentity: identity ${existing == null ? 'TRUSTED ON FIRST USE' : 'CHANGED'}');
     await _dao.insert(CypherKeyEntity(id: _addressDbId(address), type: CypherKeyType.identity, key: identityKey.serialize()));
 
     return true;
@@ -92,29 +86,28 @@ class SqliteIdentityKeyStore extends SignalIdentityKeyStore {
   @override
   Future<bool> isTrustedIdentity(SignalProtocolAddress address, IdentityKey? identityKey, Direction direction) async {
     if (identityKey == null) {
-      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.isTrustedIdentity: null key for ${_tag(address)} — not trusted');
+      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.isTrustedIdentity: null key — not trusted');
       return false;
     }
 
     final IdentityKey? trusted = await getIdentity(address);
     if (trusted == null) {
-      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.isTrustedIdentity: TOFU ${_tag(address)} direction=$direction');
+      _onLog?.call(LogLevel.debug, 'SqliteIdentityKeyStore.isTrustedIdentity: TOFU direction=$direction');
       return true;
     }
 
     final bool ok = trusted == identityKey;
     if (!ok) {
-      _onLog?.call(LogLevel.warn, 'SqliteIdentityKeyStore.isTrustedIdentity: MISMATCH ${_tag(address)} direction=$direction');
+      _onLog?.call(LogLevel.warn, 'SqliteIdentityKeyStore.isTrustedIdentity: MISMATCH direction=$direction');
     }
     return ok;
   }
 
   @override
   Future<void> removeIdentity(SignalProtocolAddress address) async {
-    _onLog?.call(LogLevel.info, 'SqliteIdentityKeyStore.removeIdentity: deleting identity for ${_tag(address)}');
+    _onLog?.call(LogLevel.info, 'SqliteIdentityKeyStore.removeIdentity: deleting identity');
     await _dao.deleteByIdAndType(_addressDbId(address), CypherKeyType.identity);
   }
 
   String _addressDbId(SignalProtocolAddress address) => address.getName();
-  String _tag(SignalProtocolAddress address) => '${address.getName()}:${address.getDeviceId()}';
 }

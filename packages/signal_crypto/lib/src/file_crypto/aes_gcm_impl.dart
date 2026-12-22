@@ -73,7 +73,7 @@ class AesGcmEncryptionService implements SymmetricEncryptionService {
     Uint8List key,
     Uint8List iv,
   ) async {
-    _onLog?.call(LogLevel.debug, 'AES-GCM encryptFile: backend=native:${native.name} in=${input.path} out=$outputPath');
+    _onLog?.call(LogLevel.debug, 'AES-GCM encryptFile: backend=native:${native.name}');
     final Stopwatch sw = Stopwatch()..start();
     try {
       final Uint8List tag = await native.encryptFile(inputPath: input.path, outputPath: outputPath, key: key, iv: iv);
@@ -82,12 +82,12 @@ class AesGcmEncryptionService implements SymmetricEncryptionService {
       sw.stop();
       _onLog?.call(
         LogLevel.debug,
-        'AES-GCM encryptFile: done backend=native:${native.name} out=$outputPath '
+        'AES-GCM encryptFile: done backend=native:${native.name} '
         'authTagLen=${tag.length} elapsedMs=${sw.elapsedMilliseconds}',
       );
       return SymmetricEncryptionResult(encryptedFile: File(outputPath), authTag: tag);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'AES-GCM encryptFile: native backend failed, using Dart in=${input.path} error=$e');
+      _onLog?.call(LogLevel.warn, 'AES-GCM encryptFile: native backend failed, using Dart error=${e.runtimeType}');
       return null;
     }
   }
@@ -100,35 +100,32 @@ class AesGcmEncryptionService implements SymmetricEncryptionService {
     Uint8List iv,
     Uint8List authTag,
   ) async {
-    _onLog?.call(LogLevel.debug, 'AES-GCM decryptFile: backend=native:${native.name} in=${input.path} out=$outputPath');
+    _onLog?.call(LogLevel.debug, 'AES-GCM decryptFile: backend=native:${native.name}');
     final Stopwatch sw = Stopwatch()..start();
     try {
       await native.decryptFile(inputPath: input.path, outputPath: outputPath, key: key, iv: iv, authTag: authTag);
     } on NativeFileCipherAuthenticationException catch (e) {
       // The data failed authentication: the Dart path would say the same, so it is not asked.
-      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: authentication failed backend=native:${native.name} in=${input.path} error=$e');
+      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: authentication failed backend=native:${native.name} error=${e.runtimeType}');
       throw SecretBoxAuthenticationError();
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: native backend failed, using Dart in=${input.path} error=$e');
+      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: native backend failed, using Dart error=${e.runtimeType}');
       return null;
     }
     try {
       await _expectSameLength(input, outputPath);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: native output rejected, using Dart in=${input.path} error=$e');
+      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: native output rejected, using Dart error=${e.runtimeType}');
       await _deleteQuietly(outputPath);
       return null;
     }
     sw.stop();
-    _onLog?.call(
-      LogLevel.debug,
-      'AES-GCM decryptFile: done backend=native:${native.name} out=$outputPath elapsedMs=${sw.elapsedMilliseconds}',
-    );
+    _onLog?.call(LogLevel.debug, 'AES-GCM decryptFile: done backend=native:${native.name} elapsedMs=${sw.elapsedMilliseconds}');
     return File(outputPath);
   }
 
   Future<SymmetricEncryptionResult> _encryptDart(File input, String outputPath, Uint8List key, Uint8List iv) async {
-    _onLog?.call(LogLevel.debug, 'AES-GCM encryptFile: dispatching to isolate backend=dart in=${input.path} out=$outputPath');
+    _onLog?.call(LogLevel.debug, 'AES-GCM encryptFile: dispatching to isolate backend=dart');
     final EncryptionPayload payload = EncryptionPayload(inputPath: input.path, outputPath: outputPath, key: key, iv: iv);
     final Stopwatch sw = Stopwatch()..start();
 
@@ -137,28 +134,28 @@ class AesGcmEncryptionService implements SymmetricEncryptionService {
       sw.stop();
       _onLog?.call(
         LogLevel.debug,
-        'AES-GCM encryptFile: isolate done backend=dart out=${result.outputPath} '
+        'AES-GCM encryptFile: isolate done backend=dart '
         'authTagLen=${result.authTag.length} elapsedMs=${sw.elapsedMilliseconds}',
       );
       return SymmetricEncryptionResult(encryptedFile: File(result.outputPath), authTag: result.authTag);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'AES-GCM encryptFile: isolate failed backend=dart in=${input.path} error=$e');
+      _onLog?.call(LogLevel.warn, 'AES-GCM encryptFile: isolate failed backend=dart error=${e.runtimeType}');
       rethrow;
     }
   }
 
   Future<File> _decryptDart(File input, String outputPath, Uint8List key, Uint8List iv, Uint8List authTag) async {
-    _onLog?.call(LogLevel.debug, 'AES-GCM decryptFile: dispatching to isolate backend=dart in=${input.path} out=$outputPath');
+    _onLog?.call(LogLevel.debug, 'AES-GCM decryptFile: dispatching to isolate backend=dart');
     final DecryptionPayload payload = DecryptionPayload(inputPath: input.path, outputPath: outputPath, key: key, iv: iv, authTag: authTag);
     final Stopwatch sw = Stopwatch()..start();
 
     try {
       final String resultPath = await Isolate.run(() => decryptFileIsolate(payload));
       sw.stop();
-      _onLog?.call(LogLevel.debug, 'AES-GCM decryptFile: isolate done backend=dart out=$resultPath elapsedMs=${sw.elapsedMilliseconds}');
+      _onLog?.call(LogLevel.debug, 'AES-GCM decryptFile: isolate done backend=dart elapsedMs=${sw.elapsedMilliseconds}');
       return File(resultPath);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: isolate failed backend=dart in=${input.path} error=$e');
+      _onLog?.call(LogLevel.warn, 'AES-GCM decryptFile: isolate failed backend=dart error=${e.runtimeType}');
       rethrow;
     }
   }
@@ -176,8 +173,7 @@ class AesGcmEncryptionService implements SymmetricEncryptionService {
 
   Future<bool> _selfTest(NativeFileCipher native, String scratchParent) async {
     final Stopwatch sw = Stopwatch()..start();
-    String detail = '';
-    final NativeSelfTestOutcome outcome = await runNativeFileCipherSelfTest(native, scratchParent, onDetail: (String d) => detail = d);
+    final NativeSelfTestOutcome outcome = await runNativeFileCipherSelfTest(native, scratchParent);
     final String line =
         'AES-GCM native self-test backend=native:${native.name} outcome=${outcome.name} elapsedMs=${sw.elapsedMilliseconds}';
     switch (outcome) {
@@ -185,14 +181,14 @@ class AesGcmEncryptionService implements SymmetricEncryptionService {
         _onLog?.call(LogLevel.info, line);
         return true;
       case NativeSelfTestOutcome.failed:
-        _onLog?.call(LogLevel.error, '$line — the Dart path handles every file from now on: $detail');
+        _onLog?.call(LogLevel.error, '$line — the Dart path handles every file from now on');
         return false;
       case NativeSelfTestOutcome.inconclusive:
         _inconclusiveSelfTests++;
         if (_inconclusiveSelfTests < _maxInconclusiveSelfTests) {
           _nativeReady = null; // Try again on a later file.
         }
-        _onLog?.call(LogLevel.warn, '$line attempt=$_inconclusiveSelfTests: $detail');
+        _onLog?.call(LogLevel.warn, '$line attempt=$_inconclusiveSelfTests');
         return false;
     }
   }

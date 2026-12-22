@@ -805,7 +805,7 @@ void main() {
     // interpolated into the line. A peer returning from a long offline period,
     // or any ACK for a row the SUBMITTED TTL sweep has since purged, printed N
     // copies of the same payload into the Talker ring.
-    test('AM-3011 — a message_ack full of unknown ids logs one short line, with no payload', () async {
+    Future<List<(LogLevel, String)>> receiveAck(String payload) async {
       final List<(LogLevel, String)> logs = <(LogLevel, String)>[];
       pipe.dispose();
       pipe = InboundPipe(
@@ -820,24 +820,26 @@ void main() {
       );
       await pipe.start(processInterval: const Duration(milliseconds: 10));
 
-      const String payload = '{"acknowledgedEventUuids":["gone-1","gone-2","gone-3","gone-4","gone-5"]}';
-      transport.emit(const RawInboundEvent(id: 'late-ack', name: 'message_ack', data: payload, senderAddr: 's1', timestamp: 1000));
+      transport.emit(RawInboundEvent(id: 'late-ack', name: 'message_ack', data: payload, senderAddr: 'private-sender', timestamp: 1000));
       await Future<void>.delayed(const Duration(milliseconds: 150));
+      return logs;
+    }
 
+    test('malformed ACK is diagnosed without exposing its contents', () async {
+      final logs = await receiveAck('{"text":"private-text"}');
+      expect(logs.where((l) => l.$1 == LogLevel.error && l.$2.contains('message_ack')), hasLength(1));
+      expect(logs.toString(), isNot(contains('private-')));
+    });
+
+    test('AM-3011 — a message_ack full of unknown ids logs one short line, with no payload', () async {
+      final logs = await receiveAck('{"acknowledgedEventUuids":["gone-1","gone-2","gone-3","gone-4","gone-5"]}');
       final List<(LogLevel, String)> staleLines = logs.where(((LogLevel, String) l) => l.$2.contains('no longer persisted')).toList();
       expect(staleLines, hasLength(1), reason: 'one aggregated line for the whole ACK, not one per id');
       expect(staleLines.single.$1, LogLevel.info, reason: 'a purged row is expected, not a fault');
       expect(staleLines.single.$2, contains('5 of 5'));
-      // The companion `inbound ack:` line that names the sender logs at debug,
-      // below the release level — without this the line cannot be correlated
-      // with anything in a real report.
-      expect(staleLines.single.$2, contains('s1'), reason: staleLines.single.$2);
-      // The raw ACK payload must never reach the ring. (The one pre-existing
-      // `inbound ack: …` line lists the ids, not the payload, and is one line
-      // per ACK rather than one per id — out of scope here.)
-      for (final (LogLevel, String) line in logs) {
-        expect(line.$2, isNot(contains('acknowledgedEventUuids')), reason: line.$2);
-      }
+      expect(logs.toString(), isNot(contains('private-sender')));
+      expect(logs.toString(), isNot(contains('gone-')));
+      expect(logs.toString(), isNot(contains('acknowledgedEventUuids')));
     });
 
     // ── AM-2666 — the staged backlog waits for the first-connect fetch ──

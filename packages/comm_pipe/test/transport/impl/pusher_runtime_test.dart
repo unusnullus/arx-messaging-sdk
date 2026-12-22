@@ -109,6 +109,7 @@ void main() {
       fake.emitFrame(name: TestEventTypes.directMessage.wireValue, data: '{"uuid":"u1","payload":"cGF5"}');
       await pump();
 
+      expect(logs.join(), isNot(contains('cGF5')));
       expect(received.length, 1, reason: 'N bindings would deliver — and the pipe would process — every message N times');
     });
 
@@ -219,6 +220,7 @@ void main() {
 
       expect(fake.subscribeCalls, 2);
       expect(logs.any((String l) => l.contains('subscription error:')), isTrue);
+      expect(logs.join(), isNot(contains('Unauthorized channel.')));
     });
 
     test('T4-b: no subscription ack within the deadline is treated as a connection error', () async {
@@ -624,8 +626,9 @@ void main() {
         const Duration(seconds: 2),
         onTimeout: () => fail('a waiter was orphaned — one confirmation must release every parked caller'),
       );
+      expect(logs.join(), isNot(contains('private-test')));
       expect(
-        logs.any((String l) => l.contains('subscription succeeded for private-test (released 2 waiter(s))')),
+        logs.any((String l) => l.contains('subscription succeeded (released 2 waiter(s))')),
         isTrue,
         reason: 'the release log is the production evidence that both callers were parked and both were freed',
       );

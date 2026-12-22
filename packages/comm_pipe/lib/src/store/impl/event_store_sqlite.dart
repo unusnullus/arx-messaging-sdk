@@ -256,7 +256,7 @@ class EventStoreSqlite
     try {
       database = sqlite.sqlite3.open(dbPath);
     } catch (error) {
-      onLog?.call(LogLevel.error, 'failed to open SQLite at "$dbPath": $error');
+      onLog?.call(LogLevel.error, 'failed to open SQLite: ${error.runtimeType}');
       throw StateError('Failed to open SQLite database at "$dbPath": $error');
     }
 
@@ -264,7 +264,7 @@ class EventStoreSqlite
       try {
         applySqlCipherKey(database, encryptionKey, debugName: 'event store');
       } catch (error) {
-        onLog?.call(LogLevel.error, 'failed to unlock SQLite at "$dbPath": $error');
+        onLog?.call(LogLevel.error, 'failed to unlock SQLite: ${error.runtimeType}');
         database.dispose();
         rethrow;
       }
@@ -286,13 +286,13 @@ class EventStoreSqlite
         try {
           await store.checkpoint(truncate: true);
         } catch (error) {
-          store._log(LogLevel.warn, 'open-time WAL TRUNCATE failed (non-fatal): $error');
+          store._log(LogLevel.warn, 'open-time WAL TRUNCATE failed (non-fatal): ${error.runtimeType}');
         }
       }
-      store._log(LogLevel.info, 'opened and initialized SQLite at "$dbPath"');
+      store._log(LogLevel.info, 'opened and initialized SQLite');
       return store;
     } catch (error) {
-      store._log(LogLevel.error, 'schema initialization failed at "$dbPath": $error');
+      store._log(LogLevel.error, 'schema initialization failed: ${error.runtimeType}');
       database.dispose();
       rethrow;
     }
@@ -332,13 +332,13 @@ class EventStoreSqlite
 
   @override
   void close() {
-    _log(LogLevel.info, 'closing SQLite at "$dbPath"');
+    _log(LogLevel.info, 'closing SQLite');
     _db.dispose();
   }
 
   @override
   Future<void> clear() async {
-    _log(LogLevel.info, 'clearing all rows from SQLite at "$dbPath"');
+    _log(LogLevel.info, 'clearing all rows from SQLite');
     _exec('BEGIN IMMEDIATE;');
     try {
       _exec('DELETE FROM $_outboundTable;');
@@ -350,7 +350,7 @@ class EventStoreSqlite
       _exec('COMMIT;');
     } catch (e) {
       _exec('ROLLBACK;');
-      _log(LogLevel.error, 'failed to clear SQLite store: $e');
+      _log(LogLevel.error, 'failed to clear SQLite store: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -888,7 +888,7 @@ class EventStoreSqlite
       _exec('COMMIT;');
     } catch (e) {
       _exec('ROLLBACK;');
-      _log(LogLevel.error, 'storeInboundRecordingProcessed failed for eventId=${entry.eventId}: $e');
+      _log(LogLevel.error, 'storeInboundRecordingProcessed failed for eventId=${entry.eventId}: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -1203,7 +1203,7 @@ class EventStoreSqlite
 
   @override
   Future<void> markQuarantined(String eventId, {required String lastError}) async {
-    _log(LogLevel.warn, 'markQuarantined (kept) eventId=$eventId lastError=$lastError');
+    _log(LogLevel.warn, 'markQuarantined (kept) eventId=$eventId');
     _exec(
       '''
       UPDATE $_inboundTable
@@ -1323,7 +1323,7 @@ class EventStoreSqlite
       _exec('COMMIT;');
     } catch (e) {
       _exec('ROLLBACK;');
-      _log(LogLevel.error, 'parkDecodedInbound failed (nothing parked): $e');
+      _log(LogLevel.error, 'parkDecodedInbound failed (nothing parked): ${e.runtimeType}');
       rethrow;
     }
     return encoded.length;

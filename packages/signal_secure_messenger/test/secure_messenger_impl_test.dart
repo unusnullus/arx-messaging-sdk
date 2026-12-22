@@ -655,6 +655,7 @@ void main() {
             c.level == LogLevel.error && c.message.contains('SecureMessengerImpl._onLowPrekeys failed'),
       );
       expect(errors, hasLength(1));
+      expect(captured.toString(), isNot(contains('upload failed')));
 
       failMessenger.dispose();
     });

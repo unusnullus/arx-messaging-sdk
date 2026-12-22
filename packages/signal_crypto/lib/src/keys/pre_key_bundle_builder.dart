@@ -31,7 +31,7 @@ class PreKeyBundleBuilder {
   SignalPreKeyBundle build({required int contactRegistrationId, required SessionStartKeys keys}) {
     _onLog?.call(
       LogLevel.debug,
-      'PreKeyBundleBuilder.build: contactRegistrationId=$contactRegistrationId '
+      'PreKeyBundleBuilder.build: '
       'oneTimePreKeyId=${keys.oneTimePreKeyId} signedPreKeyId=${keys.signedPreKeyId} '
       'deviceId=$kSignalDeviceId',
     );
@@ -58,14 +58,14 @@ class PreKeyBundleBuilder {
     final bool hasOneTimeKey = data.publicOneTimePreKey != null;
     _onLog?.call(
       LogLevel.info,
-      'PreKeyBundleBuilder.buildFromRemoteData: peerId=$peerId '
+      'PreKeyBundleBuilder.buildFromRemoteData: '
       'hasOneTimePreKey=$hasOneTimeKey oneTimePreKeyId=${data.oneTimePreKeyId ?? 0} '
       'signedPreKeyId=${data.signedPreKeyId} hasKyberPreKey=${data.hasKyberPreKey} deviceId=$kSignalDeviceId',
     );
     if (!hasOneTimeKey) {
       _onLog?.call(
         LogLevel.warn,
-        'PreKeyBundleBuilder.buildFromRemoteData: peerId=$peerId server exhausted one-time pre-keys '
+        'PreKeyBundleBuilder.buildFromRemoteData: server exhausted one-time pre-keys '
         '— building signed-pre-key-only bundle (reduced forward secrecy on first message)',
       );
     }
@@ -76,10 +76,7 @@ class PreKeyBundleBuilder {
 
     final bool usePqxdh = data.hasKyberPreKey && _initiatePqxdh();
     if (data.hasKyberPreKey && !usePqxdh) {
-      _onLog?.call(
-        LogLevel.info,
-        'PreKeyBundleBuilder.buildFromRemoteData: peerId=$peerId PQXDH initiation is off — building an X3DH bundle',
-      );
+      _onLog?.call(LogLevel.info, 'PreKeyBundleBuilder.buildFromRemoteData: PQXDH initiation is off — building an X3DH bundle');
     }
     return SignalPreKeyBundle(
       registrationId: 0,

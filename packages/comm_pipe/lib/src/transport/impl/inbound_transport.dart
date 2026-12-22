@@ -820,8 +820,8 @@ class _PusherChannelsRuntimeRunner {
         }
         try {
           refresh();
-        } catch (error, stackTrace) {
-          config.onLog?.call(LogLevel.error, 'reconnect refresh() threw: $error\n$stackTrace');
+        } catch (error) {
+          config.onLog?.call(LogLevel.error, 'reconnect refresh() threw: ${error.runtimeType}');
           unawaited(_hardReset());
         }
       },
@@ -1108,16 +1108,16 @@ class _PusherChannelsRuntimeRunner {
       await _client.disconnect().timeout(config.disconnectTimeout);
     } on TimeoutException {
       config.onLog?.call(LogLevel.warn, 'hard reset: disconnect timed out after ${config.disconnectTimeout.inSeconds}s — continuing');
-    } catch (error, stackTrace) {
-      config.onLog?.call(LogLevel.error, 'hard reset: disconnect threw: $error\n$stackTrace');
+    } catch (error) {
+      config.onLog?.call(LogLevel.error, 'hard reset: disconnect threw: ${error.runtimeType}');
     }
     if (_disposed || _stopped) return;
     try {
       await _client.connect().timeout(config.connectTimeout);
     } on TimeoutException {
       config.onLog?.call(LogLevel.error, 'hard reset: connect timed out after ${config.connectTimeout.inSeconds}s');
-    } catch (error, stackTrace) {
-      config.onLog?.call(LogLevel.error, 'hard reset: connect threw: $error\n$stackTrace');
+    } catch (error) {
+      config.onLog?.call(LogLevel.error, 'hard reset: connect threw: ${error.runtimeType}');
     }
   }
 
@@ -1279,7 +1279,7 @@ class _PusherChannelsRuntimeRunner {
     // `disconnected` event could repair it.
     final PusherChannelBinding binding = _client.bindChannel(
       onAuthFailed: (Object? error) {
-        config.onLog?.call(LogLevel.error, 'auth failed: $error');
+        config.onLog?.call(LogLevel.error, 'auth failed: ${error.runtimeType}');
         // PRD-253 WS-3/D3 — the subscription did NOT happen; stop reporting
         // that it did, so the next `establishedConnection` re-subscribes and
         // the ack watchdog is not left armed against a dead attempt.
@@ -1299,9 +1299,9 @@ class _PusherChannelsRuntimeRunner {
 
     _channelSubscriptions.add(
       binding.frames.listen((InboundFrame frame) {
-        // Debug wire-level visibility for tooling (e.g. comm_rx --log-level=debug).
+        // Honor suppressed frames and never expose the body, even at debug level.
         if (config.framePolicy.mayLogBody(frame.name ?? '')) {
-          config.onLog?.call(LogLevel.debug, 'wire event name=${frame.name} data=${frame.data}');
+          config.onLog?.call(LogLevel.debug, 'wire event name=${frame.name}');
         }
         _lastFrameAtMs = _nowMs(); // PRD-253 WS-0
         _framesController.add(frame);
@@ -1315,13 +1315,13 @@ class _PusherChannelsRuntimeRunner {
         _subscribed = true;
         _cancelSubscriptionAckTimer();
         final int released = _releaseSubscriptionWaiters();
-        config.onLog?.call(LogLevel.info, 'subscription succeeded for $channelName (released $released waiter(s))');
+        config.onLog?.call(LogLevel.info, 'subscription succeeded (released $released waiter(s))');
       }),
     );
 
     _channelSubscriptions.add(
       binding.subscriptionErrors.listen((String data) {
-        config.onLog?.call(LogLevel.error, 'subscription error: $data');
+        config.onLog?.call(LogLevel.error, 'subscription error: rejected');
         // PRD-253 WS-3/D3 — as above: a failed subscribe must not leave the
         // runner believing it is subscribed forever.
         _subscribed = false;
@@ -1356,7 +1356,7 @@ class _PusherChannelsRuntimeRunner {
   void _resubscribe({required String reason}) {
     final PusherChannelBinding? binding = _binding;
     if (binding == null) return;
-    config.onLog?.call(LogLevel.debug, 'subscribing to ${config.channelName} (reason=$reason)');
+    config.onLog?.call(LogLevel.debug, 'subscribing (reason=$reason)');
     binding.subscribe();
     _armSubscriptionAckTimer();
   }
@@ -1380,7 +1380,7 @@ class _PusherChannelsRuntimeRunner {
       final TimeoutException error = TimeoutException('subscription not acknowledged', ackTimeout);
       config.onLog?.call(
         LogLevel.error,
-        'subscription not acknowledged within ${ackTimeout.inSeconds}s for ${config.channelName} '
+        'subscription not acknowledged within ${ackTimeout.inSeconds}s '
         '(lifecycle=${_lastLifecycle?.name ?? 'none'}) — treating as a connection error',
       );
       _reconnect.onError(error);

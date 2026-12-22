@@ -401,7 +401,7 @@ class SecureMessengerImpl
     try {
       await _commPipe.clearStore();
     } catch (e) {
-      _onLog?.call(LogLevel.error, 'SecureMessengerImpl.wipeAllData: event store clear failed: $e');
+      _onLog?.call(LogLevel.error, 'SecureMessengerImpl.wipeAllData: event store clear failed: ${e.runtimeType}');
       rethrow;
     }
     final Future<void> Function()? wipeProtocolStore = _wipeProtocolStore;
@@ -412,7 +412,7 @@ class SecureMessengerImpl
     try {
       await wipeProtocolStore();
     } catch (e) {
-      _onLog?.call(LogLevel.error, 'SecureMessengerImpl.wipeAllData: protocol store clear failed: $e');
+      _onLog?.call(LogLevel.error, 'SecureMessengerImpl.wipeAllData: protocol store clear failed: ${e.runtimeType}');
       rethrow;
     }
   }
@@ -446,7 +446,7 @@ class SecureMessengerImpl
     try {
       await _replenishWithBackoff();
     } catch (e) {
-      _onLog?.call(LogLevel.error, 'SecureMessengerImpl._onLowPrekeys failed after retries: $e');
+      _onLog?.call(LogLevel.error, 'SecureMessengerImpl._onLowPrekeys failed after retries: ${e.runtimeType}');
     }
   }
 
@@ -470,7 +470,7 @@ class SecureMessengerImpl
       await _replenishWithBackoff();
       _onLog?.call(LogLevel.info, '[M235] opk_replenish {trigger: self_check}');
     } catch (e) {
-      _onLog?.call(LogLevel.error, 'SecureMessengerImpl._replenishIfLow failed: $e');
+      _onLog?.call(LogLevel.error, 'SecureMessengerImpl._replenishIfLow failed: ${e.runtimeType}');
     }
   }
 
@@ -497,7 +497,7 @@ class SecureMessengerImpl
       await _onPreKeyResyncComplete?.call();
       _onLog?.call(LogLevel.info, '[M235] opk_resync_done');
     } catch (e) {
-      _onLog?.call(LogLevel.error, 'SecureMessengerImpl._maybeResyncPreKeys failed (will retry next start): $e');
+      _onLog?.call(LogLevel.error, 'SecureMessengerImpl._maybeResyncPreKeys failed (will retry next start): ${e.runtimeType}');
     }
   }
 
@@ -553,7 +553,7 @@ class SecureMessengerImpl
         }
         _onLog?.call(
           LogLevel.warn,
-          'SecureMessengerImpl: prekey replenish attempt $attempt/$maxAttempts failed ($e) — retrying in ${delay.inMilliseconds}ms',
+          'SecureMessengerImpl: prekey replenish attempt $attempt/$maxAttempts failed (${e.runtimeType}) — retrying in ${delay.inMilliseconds}ms',
         );
         await Future<void>.delayed(delay);
         delay *= 2;

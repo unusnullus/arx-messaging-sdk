@@ -372,7 +372,7 @@ class InboundPipe {
         _log(LogLevel.info, 'requeued $requeued in-flight inbound event(s) from a previous session');
       }
     } catch (error) {
-      _log(LogLevel.error, 'requeueInFlight failed (continuing): $error');
+      _log(LogLevel.error, 'requeueInFlight failed (continuing): ${error.runtimeType}');
     }
 
     // PRD-235 IT-3 — cancel any prior subscriptions before re-listening. These
@@ -479,8 +479,8 @@ class InboundPipe {
           if (!catchUp.isCompleted) catchUp.complete();
         }),
       );
-    } catch (error, stackTrace) {
-      _log(LogLevel.error, 'transport.connect() failed: $error\n$stackTrace');
+    } catch (error) {
+      _log(LogLevel.error, 'transport.connect() failed: ${error.runtimeType}');
       if (!catchUp.isCompleted) catchUp.complete();
     }
 
@@ -844,7 +844,7 @@ class InboundPipe {
       // The signal was consumed before the pass — restore it so a store
       // error can never strand pending rows until the 30-tick forced pass.
       _maybeHasWork = true;
-      _log(LogLevel.warn, 'gated process tick failed (will retry next tick): $error');
+      _log(LogLevel.warn, 'gated process tick failed (will retry next tick): ${error.runtimeType}');
     }
   }
 
@@ -906,7 +906,7 @@ class InboundPipe {
       await _drainUntilIdle(reason: 'start-backlog');
     } catch (error) {
       _maybeHasWork = true;
-      _log(LogLevel.warn, 'start-time backlog drain failed (will retry on tick): $error');
+      _log(LogLevel.warn, 'start-time backlog drain failed (will retry on tick): ${error.runtimeType}');
     }
   }
 
@@ -985,7 +985,7 @@ class InboundPipe {
       try {
         await _store.deleteDispatched();
       } catch (error) {
-        _log(LogLevel.error, 'deleteDispatched sweep failed (continuing): $error');
+        _log(LogLevel.error, 'deleteDispatched sweep failed (continuing): ${error.runtimeType}');
       }
 
       // PRD-235 IT-2a — one clock read drives both the retry-eligibility filter
@@ -1000,7 +1000,7 @@ class InboundPipe {
         try {
           await _store.deleteQuarantinedBefore(nowMs - _quarantineTtlMs);
         } catch (error) {
-          _log(LogLevel.error, 'quarantine TTL sweep failed (continuing): $error');
+          _log(LogLevel.error, 'quarantine TTL sweep failed (continuing): ${error.runtimeType}');
         }
       }
 
@@ -1131,7 +1131,7 @@ class InboundPipe {
               _log(
                 LogLevel.warn,
                 'inbound seqno out of sequence (reorder/redelivery, expected on reconnect): '
-                'sender=${entry.senderAddr} eventId=${entry.eventId} '
+                'eventId=${entry.eventId} '
                 'expected=$expectedSeqno actual=${entry.seqno}',
               );
             }
@@ -1188,7 +1188,7 @@ class InboundPipe {
               // debug keeps it out of the default info-level stream.
               _logHeartbeat(LogLevel.debug, 'heartbeat echo: seq=${hb.seq} rttMs=$rttMs');
             } on FormatException catch (error) {
-              _logHeartbeat(LogLevel.warn, 'heartbeat echo with malformed payload: $error');
+              _logHeartbeat(LogLevel.warn, 'heartbeat echo with malformed payload: ${error.runtimeType}');
             }
             await _store.markProcessed(entry.eventId);
             continue;
@@ -1197,14 +1197,7 @@ class InboundPipe {
           final String clientUuid = const Uuid().v4();
           if (eventType == EventType.commPipeAck) {
             await _markDeliveredFromAckPayload(decoded, senderAddr: entry.senderAddr);
-            final ackedEventIds = decoded['acknowledgedEventUuids'];
-            // Acks are pure transport bookkeeping emitted for every event, so
-            // they log at debug to keep steady-state traffic (e.g. call
-            // keepalives) out of the default info-level stream.
-            _log(
-              LogLevel.debug,
-              'inbound ack: clientUuid=$clientUuid eventId=${entry.eventId} sender=${entry.senderAddr} ackedEventIds=$ackedEventIds',
-            );
+            _log(LogLevel.debug, 'inbound ack: clientUuid=$clientUuid eventId=${entry.eventId}');
           } else {
             // Do NOT log the decoded payload — it is decrypted plaintext (PII /
             // message content) and logging it on every inbound event is both a
@@ -1224,7 +1217,7 @@ class InboundPipe {
               // this line to the handler-side enqueue line and to every store
               // transition for the row. Both are kept: clientUuid stays for
               // continuity with older exports.
-              'inbound: clientUuid=$clientUuid eventId=${entry.eventId} eventName=${entry.eventName} sender=${entry.senderAddr}',
+              'inbound: clientUuid=$clientUuid eventId=${entry.eventId} eventName=${entry.eventName}',
             );
           }
 
@@ -1295,7 +1288,7 @@ class InboundPipe {
           _log(
             LogLevel.warn,
             'rejected inbound event (quarantined): eventId=${entry.eventId} eventName=${entry.eventName} '
-            'reason=${rejection.reason} eventType=${rejection.eventType}',
+            'error=${rejection.runtimeType}',
           );
           // PRD-235 IT-2a — a genuine protocol rejection will never decode; keep
           // it quarantined (TTL-swept) for forensics instead of hard-deleting.
@@ -1303,7 +1296,10 @@ class InboundPipe {
         } on CodecDecryptFailure catch (failure) {
           await _handleDecryptFailure(entry, failure);
         } catch (error) {
-          _log(LogLevel.error, 'failed to process inbound event: eventId=${entry.eventId} eventName=${entry.eventName} error=$error');
+          _log(
+            LogLevel.error,
+            'failed to process inbound event: eventId=${entry.eventId} eventName=${entry.eventName} error=${error.runtimeType}',
+          );
           // PRD-235 IT-2a — an unexpected (non-decrypt) error: retry a bounded
           // number of times, then quarantine. Never hard-delete a live message.
           await _retryOrQuarantine(entry, reason: 'error: $error');
@@ -1332,14 +1328,14 @@ class InboundPipe {
           // strand the whole pass in `processing` for the rest of the session
           // (such rows are invisible to getPendingInbound until the next
           // start()'s requeueInFlight).
-          _log(LogLevel.warn, 'batched markDispatched failed (falling back to per-row): $error');
+          _log(LogLevel.warn, 'batched markDispatched failed (falling back to per-row): ${error.runtimeType}');
           for (final String eventId in dispatchedEventIds) {
             try {
               await _store.markDispatched(eventId);
             } catch (rowError) {
               // This row stays `processing`; requeueInFlight re-delivers it on
               // next start and handlers are idempotent, so nothing is lost.
-              _log(LogLevel.error, 'markDispatched fallback failed (row stays processing): eventId=$eventId error=$rowError');
+              _log(LogLevel.error, 'markDispatched fallback failed (row stays processing): eventId=$eventId error=${rowError.runtimeType}');
             }
           }
         }
@@ -1359,7 +1355,7 @@ class InboundPipe {
     try {
       return await _acquireDecodeLease!();
     } catch (error) {
-      _log(LogLevel.warn, 'decode lease request failed (pass skipped): $error');
+      _log(LogLevel.warn, 'decode lease request failed (pass skipped): ${error.runtimeType}');
       return null;
     }
   }
@@ -1369,7 +1365,7 @@ class InboundPipe {
     try {
       release();
     } catch (error) {
-      _log(LogLevel.error, 'decode lease release failed: $error');
+      _log(LogLevel.error, 'decode lease release failed: ${error.runtimeType}');
     }
   }
 
@@ -1403,7 +1399,7 @@ class InboundPipe {
       _log(LogLevel.info, 'parked $parked of ${envelopes.length} decoded inbound envelope(s) for redelivery without decode');
       return parked;
     } catch (error) {
-      _log(LogLevel.error, 'parkDecoded failed: ${envelopes.length} decoded envelope(s) not parked: $error');
+      _log(LogLevel.error, 'parkDecoded failed: ${envelopes.length} decoded envelope(s) not parked: ${error.runtimeType}');
       return 0;
     }
   }
@@ -1483,7 +1479,7 @@ class InboundPipe {
         _maybeHasWork = true;
       }
     } catch (error) {
-      _log(LogLevel.error, 'parked redelivery failed (entries stay parked): $error');
+      _log(LogLevel.error, 'parked redelivery failed (entries stay parked): ${error.runtimeType}');
     }
   }
 
@@ -1496,7 +1492,7 @@ class InboundPipe {
       try {
         await _store.markRetryable(entry.eventId, attempts: entry.attempts, nextAttemptAt: nowMs, lastError: 'halted-for-suspend');
       } catch (error) {
-        _log(LogLevel.warn, 'could not release a halted claim (stays processing): eventId=${entry.eventId} error=$error');
+        _log(LogLevel.warn, 'could not release a halted claim (stays processing): eventId=${entry.eventId} error=${error.runtimeType}');
       }
     }
   }
@@ -1513,7 +1509,7 @@ class InboundPipe {
         _log(
           LogLevel.warn,
           'quarantine inbound event: eventId=${entry.eventId} eventName=${entry.eventName} '
-          'class=${failure.retryClass.name} reason=${failure.reason}',
+          'class=${failure.retryClass.name}',
         );
         // PRD-235 IT-8 — surface a genuine decrypt-quarantine (missingPreKey /
         // noSession / malformed) so the app can show a "couldn't decrypt"
@@ -1579,7 +1575,7 @@ class InboundPipe {
       await persist(hole);
       return true;
     } catch (error) {
-      _log(LogLevel.warn, 'beforeQuarantine failed → row kept for retry: eventId=${hole.eventId} error=$error');
+      _log(LogLevel.warn, 'beforeQuarantine failed → row kept for retry: eventId=${hole.eventId} error=${error.runtimeType}');
       return false;
     }
   }
@@ -1614,7 +1610,7 @@ class InboundPipe {
   Future<void> _retryOrQuarantine(InboundEntry entry, {required String reason, String? groupId}) async {
     final int nextAttempts = entry.attempts + 1;
     if (nextAttempts >= _maxInboundAttempts) {
-      _log(LogLevel.warn, 'inbound retries exhausted → quarantine: eventId=${entry.eventId} attempts=$nextAttempts reason=$reason');
+      _log(LogLevel.warn, 'inbound retries exhausted → quarantine: eventId=${entry.eventId} attempts=$nextAttempts');
       // PRD-235D IT-1 — a retryable failure that exhausts its budget is a terminal
       // hole too, so surface it as a placeholder + nack (Layer B) instead of a
       // silent drop — the same visibility the direct `case quarantine` gives. The
@@ -1651,10 +1647,7 @@ class InboundPipe {
   Future<void> _reschedule(InboundEntry entry, {required int attempts, required String reason}) async {
     final int nowMs = (await _clock.now()).millisecondsSinceEpoch;
     final int nextAttemptAt = nowMs + _inboundBackoffMs(attempts);
-    _log(
-      LogLevel.info,
-      'inbound retryable → rescheduled: eventId=${entry.eventId} attempt=$attempts nextAttemptAt=$nextAttemptAt reason=$reason',
-    );
+    _log(LogLevel.info, 'inbound retryable → rescheduled: eventId=${entry.eventId} attempt=$attempts nextAttemptAt=$nextAttemptAt');
     await _store.markRetryable(entry.eventId, attempts: attempts, nextAttemptAt: nextAttemptAt, lastError: reason);
   }
 
@@ -1744,7 +1737,7 @@ class InboundPipe {
     // now fills in ~1.9 days at the ~1.1k entries/hour measured from a real
     // session, over which this line contributes ~5.2k of the 50k — the same
     // ~10% share it held of 200k over 7.5 days.
-    _log(LogLevel.info, 'stored inbound raw: eventId=${raw.id} eventName=${raw.name} sender=${raw.senderAddr} ts=${raw.timestamp}');
+    _log(LogLevel.info, 'stored inbound raw: eventId=${raw.id} eventName=${raw.name} ts=${raw.timestamp}');
   }
 
   /// AM-4509 (PRD-329) — asks the host whether it already took [eventId]. A host that cannot answer is treated as "no": the
@@ -1757,7 +1750,7 @@ class InboundPipe {
     try {
       return await probe(eventId);
     } catch (error) {
-      _log(LogLevel.warn, 'host handled-event probe failed (treated as not handled): eventId=$eventId error=$error');
+      _log(LogLevel.warn, 'host handled-event probe failed (treated as not handled): eventId=$eventId error=${error.runtimeType}');
       return false;
     }
   }
@@ -1778,12 +1771,12 @@ class InboundPipe {
   Future<void> _confirmTransportAccepted(RawInboundEvent raw) async {
     try {
       await _transport.confirmAccepted(raw);
-    } catch (error, stackTrace) {
+    } catch (error) {
       // The comm_pipe row is already durable at this point. A journal-backed
       // transport keeps its copy and retries it; dedup will recognize that
       // replay and confirm it later. Never let a platform-channel failure stop
       // this newly stored row from waking the processing loop.
-      _log(LogLevel.warn, 'transport receipt confirmation failed (retaining transport copy): eventId=${raw.id} error=$error\n$stackTrace');
+      _log(LogLevel.warn, 'transport receipt confirmation failed (retaining transport copy): eventId=${raw.id} error=${error.runtimeType}');
     }
   }
 
@@ -1807,7 +1800,7 @@ class InboundPipe {
       await _dedup.record(eventId);
       await _store.markCommitted(eventId);
     } catch (error) {
-      _log(LogLevel.error, 'confirmCommitted failed: eventId=$eventId error=$error');
+      _log(LogLevel.error, 'confirmCommitted failed: eventId=$eventId error=${error.runtimeType}');
     }
   }
 
@@ -1853,7 +1846,7 @@ class InboundPipe {
       _log(
         LogLevel.warn,
         'downstream commit failed → quarantine (kept): eventId=$eventId '
-        'eventName=${entry?.eventName ?? 'unknown'} reason=$reason',
+        'eventName=${entry?.eventName ?? 'unknown'}',
       );
       // AM-2611 — a hole this report will surface (see the two guards below)
       // goes to the host's [_beforeQuarantine] FIRST. A failure keeps the row:
@@ -1902,7 +1895,7 @@ class InboundPipe {
       // never decoded at all.
       _onQuarantined?.call(_downstreamHole(entry, reason));
     } catch (error) {
-      _log(LogLevel.error, 'confirmFailed failed: eventId=$eventId error=$error');
+      _log(LogLevel.error, 'confirmFailed failed: eventId=$eventId error=${error.runtimeType}');
     }
   }
 
@@ -1981,7 +1974,7 @@ class InboundPipe {
       );
       await _ackOutbound.flush();
     } catch (error) {
-      _log(LogLevel.error, 'failed to ack inbound event: eventId=$eventId sender=$senderAddr error=$error');
+      _log(LogLevel.error, 'failed to ack inbound event: eventId=$eventId error=${error.runtimeType}');
     }
   }
 
@@ -2013,12 +2006,9 @@ class InboundPipe {
       // Normal-flow probe send — debug keeps the periodic tick out of
       // the default info-level stream; the watchdog lines below stay
       // at info/error because they signal an anomaly.
-      _logHeartbeat(
-        LogLevel.debug,
-        'heartbeat probe enqueued: seq=${hb.seq} to=$selfAddr sentAtMs=$sentAtMs (awaiting echo over realtime transport)',
-      );
+      _logHeartbeat(LogLevel.debug, 'heartbeat probe enqueued: seq=${hb.seq} sentAtMs=$sentAtMs (awaiting echo over realtime transport)');
     } catch (error) {
-      _logHeartbeat(LogLevel.warn, 'heartbeat send failed: $error');
+      _logHeartbeat(LogLevel.warn, 'heartbeat send failed: ${error.runtimeType}');
     }
   }
 
@@ -2090,8 +2080,8 @@ class InboundPipe {
       if (!_stopping) {
         unawaited(_maybeDrainFetchTransport(reason: reason));
       }
-    } catch (error, stackTrace) {
-      _logHeartbeat(LogLevel.error, 'forced reconnect ($reason) failed: $error\n$stackTrace');
+    } catch (error) {
+      _logHeartbeat(LogLevel.error, 'forced reconnect ($reason) failed: ${error.runtimeType}');
     }
   }
 
@@ -2111,8 +2101,8 @@ class InboundPipe {
     try {
       await _transport.rebuild();
       _logHeartbeat(LogLevel.info, 'heartbeat floor: transport rebuilt (isConnected=${_transport.isConnected})');
-    } catch (error, stackTrace) {
-      _logHeartbeat(LogLevel.error, 'heartbeat floor: transport rebuild failed: $error\n$stackTrace');
+    } catch (error) {
+      _logHeartbeat(LogLevel.error, 'heartbeat floor: transport rebuild failed: ${error.runtimeType}');
     }
     if (!_stopping) {
       // A rebuilt transport is a connection edge like any other, so the PRD-87
@@ -2127,7 +2117,7 @@ class InboundPipe {
     try {
       ackMessage = AckMessage.fromMap(payload);
     } on FormatException {
-      _log(LogLevel.error, 'message_ack payload did not contain acknowledgedEventUuids list: payload=$payload');
+      _log(LogLevel.error, 'message_ack payload did not contain acknowledgedEventUuids list');
       return;
     }
 
@@ -2146,12 +2136,9 @@ class InboundPipe {
       await _ackOutbound.onDelivered(eventId, recipientAddr: senderAddr);
     }
     if (stale > 0) {
-      // The sender is named here because the companion `inbound ack:` line that
-      // carries it logs at debug, below the release level — without it this
-      // line is uncorrelatable in a real report.
       _log(
         LogLevel.info,
-        'message_ack from $senderAddr: $stale of ${ackMessage.acknowledgedEventUuids.length} id(s) '
+        'message_ack: $stale of ${ackMessage.acknowledgedEventUuids.length} id(s) '
         'no longer persisted (already delivered or TTL-swept)',
       );
     }
@@ -2252,8 +2239,8 @@ class InboundPipe {
       }
       _reportDrain(result, reason);
       return result.emitted;
-    } catch (error, stackTrace) {
-      _log(LogLevel.error, 'fetch drain failed: reason=$reason error=$error\n$stackTrace');
+    } catch (error) {
+      _log(LogLevel.error, 'fetch drain failed: reason=$reason error=${error.runtimeType}');
       _reportDrain(FetchDrainResult(outcome: FetchDrainOutcome.transportError, errorKind: error.runtimeType.toString()), reason);
       return 0;
     }

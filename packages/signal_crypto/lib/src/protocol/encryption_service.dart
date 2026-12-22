@@ -33,12 +33,12 @@ class SignalEncryptionService {
 
   Future<Uint8List> _encryptBytesLocked(Uint8List plaintext, SignalProtocolAddress recipient) async {
     final String recipientTag = '${recipient.getName()}:${recipient.getDeviceId()}';
-    _onLog?.call(LogLevel.debug, 'encryptBytes: start recipient=$recipientTag plaintextBytes=${plaintext.length}');
+    _onLog?.call(LogLevel.debug, 'encryptBytes: start plaintextBytes=${plaintext.length}');
 
     final bool sessionExists = await _protocolStore.containsSession(recipient);
 
     if (!sessionExists) {
-      _onLog?.call(LogLevel.warn, 'encryptBytes: no session for $recipientTag');
+      _onLog?.call(LogLevel.warn, 'encryptBytes: no session');
       throw NoSessionException('No session for $recipientTag');
     }
 
@@ -46,12 +46,12 @@ class SignalEncryptionService {
       final SignalCiphertext ciphertext = await _engine.encrypt(_protocolStore, recipient, plaintext);
       _onLog?.call(
         LogLevel.debug,
-        'encryptBytes: success recipient=$recipientTag plaintextBytes=${plaintext.length} '
+        'encryptBytes: success plaintextBytes=${plaintext.length} '
         'cipherBytes=${ciphertext.bytes.length} preKey=${ciphertext.isPreKey} version=${ciphertext.messageVersion}',
       );
       return ciphertext.bytes;
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'encryptBytes: encrypt failed recipient=$recipientTag error=$e');
+      _onLog?.call(LogLevel.warn, 'encryptBytes: encrypt failed error=${e.runtimeType}');
       rethrow;
     }
   }

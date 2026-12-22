@@ -47,17 +47,17 @@ class InternalSessionManager {
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     if (await _sessionService.hasUsableSession(address)) {
-      _onLog?.call(LogLevel.debug, 'ensureSession: session already exists peerId=$peerId');
+      _onLog?.call(LogLevel.debug, 'ensureSession: session already exists');
       return;
     }
 
     final Future<void>? existing = _inflight[peerId];
     if (existing != null) {
-      _onLog?.call(LogLevel.debug, 'ensureSession: awaiting in-flight build peerId=$peerId');
+      _onLog?.call(LogLevel.debug, 'ensureSession: awaiting in-flight build');
       return existing;
     }
 
-    _onLog?.call(LogLevel.info, 'ensureSession: building new session peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'ensureSession: building new session');
     final Future<void> build = _buildSession(peerId);
     _inflight[peerId] = build;
 
@@ -78,7 +78,7 @@ class InternalSessionManager {
   Future<void> resetPeerSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     await _sessionService.deleteSession(address);
-    _onLog?.call(LogLevel.info, 'resetPeerSession: deleted session (identity kept) peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'resetPeerSession: deleted session (identity kept)');
     _eventSink.add(PeerSecureChannelReset(peerId));
   }
 
@@ -95,7 +95,7 @@ class InternalSessionManager {
   Future<void> resetSessionKeepIdentity(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     await _sessionService.deleteSession(address);
-    _onLog?.call(LogLevel.info, 'resetSessionKeepIdentity: deleted session (identity kept) peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'resetSessionKeepIdentity: deleted session (identity kept)');
     _eventSink.add(PeerSecureChannelReset(peerId));
   }
 
@@ -109,18 +109,18 @@ class InternalSessionManager {
   /// This does not make the underlying store writes crash-atomic; cross-process
   /// coordination and durable trust enforcement remain AM-3192 prerequisites.
   Future<void> rebuildSession(String peerId) async {
-    _onLog?.call(LogLevel.info, 'rebuildSession: fetching bundle before reset peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'rebuildSession: fetching bundle before reset');
     final RemotePreKeyData bundle;
     try {
       bundle = await _preKeyProvider.fetchPreKeys(peerId);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'rebuildSession: pre-key fetch failed — leaving existing session intact peerId=$peerId error=$e');
+      _onLog?.call(LogLevel.warn, 'rebuildSession: pre-key fetch failed — leaving existing session intact error=${e.runtimeType}');
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());
     }
 
     await _buildSessionFromBundle(peerId, bundle, allowIdentityRotation: false);
     _eventSink.add(PeerSecureChannelReset(peerId));
-    _onLog?.call(LogLevel.info, 'rebuildSession: success peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'rebuildSession: success');
   }
 
   /// Establishes a session for [peerId] from an already-fetched [bundle]
@@ -135,17 +135,17 @@ class InternalSessionManager {
   Future<void> ensureSessionWithBundle(String peerId, RemotePreKeyData bundle) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     if (await _sessionService.hasUsableSession(address)) {
-      _onLog?.call(LogLevel.debug, 'ensureSessionWithBundle: session already exists peerId=$peerId');
+      _onLog?.call(LogLevel.debug, 'ensureSessionWithBundle: session already exists');
       return;
     }
 
     final Future<void>? existing = _inflight[peerId];
     if (existing != null) {
-      _onLog?.call(LogLevel.debug, 'ensureSessionWithBundle: awaiting in-flight build peerId=$peerId');
+      _onLog?.call(LogLevel.debug, 'ensureSessionWithBundle: awaiting in-flight build');
       return existing;
     }
 
-    _onLog?.call(LogLevel.info, 'ensureSessionWithBundle: building new session peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'ensureSessionWithBundle: building new session');
     final Future<void> build = _buildSessionFromBundle(peerId, bundle);
     _inflight[peerId] = build;
 
@@ -163,7 +163,7 @@ class InternalSessionManager {
   Future<void> deleteSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     await _sessionService.deleteSession(address);
-    _onLog?.call(LogLevel.info, 'deleteSession: removed session (identity kept) peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'deleteSession: removed session (identity kept)');
   }
 
   /// AM-1720 Phase 1a — [allowIdentityRotation] is forwarded verbatim to
@@ -175,7 +175,7 @@ class InternalSessionManager {
       final SignalProtocolAddress address = _addressParser.parse(peerId);
       final PreKeyBundle preKeyBundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: bundle);
       await _sessionService.buildSession(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
-      _onLog?.call(LogLevel.info, '_buildSessionFromBundle: success peerId=$peerId');
+      _onLog?.call(LogLevel.info, '_buildSessionFromBundle: success');
     } on UntrustedIdentityException {
       // The bundle's identity differs from the pinned one. WHY we ended up here
       // depends on the path, and the two cases must not be conflated:
@@ -188,30 +188,29 @@ class InternalSessionManager {
       //    policy decision, and reporting it as "rotation not permitted" would
       //    send whoever reads the log looking for a gate that was never closed.
       //
-      // Either way: peer id only, never key material, and callers still see the
-      // normal SessionNotEstablished contract.
+      // Log the policy outcome only. Callers still receive the peer in SessionNotEstablished.
       final String reason = allowIdentityRotation
           ? 'untrusted identity (rotation permitted, but the retry after rotation also failed)'
           : 'untrusted identity (rotation not permitted on this path)';
       _onLog?.call(
         LogLevel.warn,
         '[identityRotation] _buildSessionFromBundle: bundle identity differs from the pinned identity — '
-        '$reason, session NOT rebuilt peerId=$peerId',
+        '$reason, session NOT rebuilt',
       );
       throw SessionNotEstablished(peerId: peerId, reason: reason);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, '_buildSessionFromBundle: failed peerId=$peerId error=$e');
+      _onLog?.call(LogLevel.warn, '_buildSessionFromBundle: failed error=${e.runtimeType}');
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());
     }
   }
 
   Future<void> _buildSession(String peerId) async {
     try {
-      _onLog?.call(LogLevel.debug, '_buildSession: fetching remote pre-keys peerId=$peerId');
+      _onLog?.call(LogLevel.debug, '_buildSession: fetching remote pre-keys');
       final RemotePreKeyData remoteKeys = await _preKeyProvider.fetchPreKeys(peerId);
       _onLog?.call(
         LogLevel.debug,
-        '_buildSession: remote pre-keys received peerId=$peerId '
+        '_buildSession: remote pre-keys received '
         'signedPreKeyId=${remoteKeys.signedPreKeyId} '
         'oneTimePreKeyId=${remoteKeys.oneTimePreKeyId ?? 'none'} '
         'hasOneTimePreKey=${remoteKeys.publicOneTimePreKey != null}',
@@ -219,9 +218,9 @@ class InternalSessionManager {
       final SignalProtocolAddress address = _addressParser.parse(peerId);
       final PreKeyBundle bundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: remoteKeys);
       await _sessionService.buildSession(address, bundle);
-      _onLog?.call(LogLevel.info, '_buildSession: success peerId=$peerId');
+      _onLog?.call(LogLevel.info, '_buildSession: success');
     } catch (e) {
-      _onLog?.call(LogLevel.warn, '_buildSession: failed peerId=$peerId error=$e');
+      _onLog?.call(LogLevel.warn, '_buildSession: failed error=${e.runtimeType}');
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());
     }
   }

@@ -145,7 +145,7 @@ class HttpBatchOutboundTransport implements OutboundTransport {
           LogLevel.error,
           'event rejected locally: payload length ${event.encodedPayload.length} > '
           '$maxPayloadChars eventId=${event.eventId} '
-          'type=${event.type} recipient=${event.recipientAddr}',
+          'type=${event.type}',
         );
         localRejects.add(EventResult(eventId: event.eventId, disposition: EventDisposition.rejected));
       } else {
@@ -199,20 +199,12 @@ class HttpBatchOutboundTransport implements OutboundTransport {
         );
       }
 
-      for (final OutboundEnvelope event in sendEvents) {
-        _config.onLog?.call(LogLevel.debug, 'outgoing envelope=${jsonEncode(_toPayload(event))}');
-      }
-
       final Map<String, String> headers = await _resolveHeaders();
       final String requestBodyJson = pack.bodyJson;
       final HttpBatchPost post = _config.post ?? defaultBatchPost;
 
-      _config.onLog?.call(
-        LogLevel.debug,
-        'sending batch to ${_config.endpoint} with ${sendEvents.length} event(s), ${pack.bodyBytes} byte(s)',
-      );
+      _config.onLog?.call(LogLevel.debug, 'sending batch with ${sendEvents.length} event(s), ${pack.bodyBytes} byte(s)');
       _config.onLog?.call(LogLevel.debug, 'request headers=${headerNamesForLog(headers)}');
-      _config.onLog?.call(LogLevel.debug, 'request body=$requestBodyJson');
       final HttpBatchPostResponse response = await post(
         uri: _config.endpoint,
         headers: headers,
@@ -307,67 +299,22 @@ class HttpBatchOutboundTransport implements OutboundTransport {
         final bool isUnrecognised = er.disposition == EventDisposition.unknown;
         if (!isRejected && !isUnrecognised) continue;
 
-        // PRD-251C (AM-1596) — this used to log `jsonEncode(_toPayload(envelope))`,
-        // the whole outbound envelope. The `payload` field itself is ciphertext
-        // and was ends-masked, but `to` (peer registration id), `into` (chatId),
-        // `message_id` and `type` are metadata — and for PRD-251's stated threat
-        // model, a metadata observer, "who talks to whom" IS the payload.
-        //
-        // This line is `warn` and the slot defaults to `info`, so unlike the
-        // debug envelope dumps above it was never filtered in a store build.
-        // The size is what diagnostics actually used it for.
+        // Correlate via event ID and report only the size of the envelope.
         final OutboundEnvelope? envelope = sendEvents.where((OutboundEnvelope e) => e.eventId == er.eventId).firstOrNull;
         // `String.length` counts UTF-16 code units, not bytes — it under- or
         // over-reports for any non-ASCII metadata. This file already encodes
         // its HTTP bodies with `utf8.encode`, so measure the same way.
         final String payloadSize = envelope != null ? '${utf8.encode(jsonEncode(_toPayload(envelope))).length}B' : 'n/a';
 
-        // AM-1936 — `payloadSize` alone could never explain a rejection (the
-        // production case that opened the ticket was 260 B), so the line named
-        // a failure nobody could trace. `eventName` says WHICH KIND of send
-        // died; `eventId` says which one, and is now joinable — see below.
-        //
-        // The peer addr is deliberately NOT logged here, and that is a
-        // reversal of this ticket's own first draft. The addr was stripped
-        // from this line on purpose: it is `warn`, the slot defaults to
-        // `info`, so unlike the debug envelope dumps it is never filtered out
-        // of a store build, and for a metadata observer who talks to whom IS
-        // the payload. Re-adding it bought nothing anyway — `outbound:` in
-        // `outbound_pipe.dart` already records the recipient for every
-        // non-steady-state send at `info`. What was actually broken is that
-        // the two lines could not be joined: `outbound:` labelled itself with
-        // a `Uuid().v4()` minted inside the log call and stored nowhere, so
-        // the real `eventId` this line quotes matched nothing in the export
-        // (the production case appeared exactly once in 3047 lines). That id
-        // is now the entry's own `eventId`, so a rejection is traced back to
-        // the send — and to the recipient the send already names — without
-        // widening what this line discloses.
-        //
-        // On WHY: today's batch API answers with a bare status string per
-        // event and puts no reason on the wire, so `serverReason` /
-        // `serverMessage` parse correctly but are empty in production. Rather
-        // than let the line look like it captured a cause it never had, the
-        // absence is stated: `serverReason=<not-sent-by-server>` tells a
-        // triager the gap is upstream and stops them hunting for a
-        // client-side drop. A backend that starts attaching a reason is
-        // picked up with no client change.
-        final String reasonSuffix;
-        if (er.reason != null) {
-          reasonSuffix = ' serverReason=${er.reason}';
-        } else if (serverMessage == null) {
-          reasonSuffix = ' serverReason=<not-sent-by-server>';
-        } else {
-          reasonSuffix = '';
-        }
-        final String messageSuffix = serverMessage != null ? ' serverMessage=$serverMessage' : '';
-        // `serverStatus` is only worth printing on the unrecognised branch,
-        // where it is the whole point. On the rejected branch it is a
-        // tautology — `disposition == rejected` holds only when `rawStatus`
-        // was exactly `'rejected'` — and a constant dressed up as a
-        // server-reported fact misleads a triager worse than an absent field.
-        // `httpStatus` is likewise always 2xx here (the non-2xx path returned
-        // above and logs its own status), so it is not repeated either.
-        final String statusSuffix = isUnrecognised ? ' serverStatus=${er.rawStatus ?? 'n/a'}' : '';
+        // The server can echo the original message in any of these fields.
+        // Keep recognised codes, and distinguish absent from withheld details.
+        final String reasonSuffix = switch (er.reason) {
+          null when serverMessage == null => ' serverReason=<not-sent-by-server>',
+          null => '',
+          final reason => ' serverReason=${_diagnosticCode(reason)}',
+        };
+        final String messageSuffix = serverMessage == null ? '' : ' serverMessage=<redacted>';
+        final String statusSuffix = isUnrecognised ? ' serverStatus=${_diagnosticCode(er.rawStatus)}' : '';
         final String prefix = isRejected
             ? 'event rejected by server'
             : 'event disposition not recognised (not treated as a rejection, event advances as sent)';
@@ -378,12 +325,6 @@ class HttpBatchOutboundTransport implements OutboundTransport {
           'payloadSize=$payloadSize'
           '$statusSuffix$reasonSuffix$messageSuffix',
         );
-      }
-
-      for (final RecipientResult rr in recipients) {
-        if (!rr.isOnline) {
-          _config.onLog?.call(LogLevel.debug, 'recipient offline: addr=${rr.recipientAddr}');
-        }
       }
 
       return BatchResult(
@@ -403,7 +344,7 @@ class HttpBatchOutboundTransport implements OutboundTransport {
         error: 'Batch request timed out',
       );
     } catch (e) {
-      _config.onLog?.call(LogLevel.error, 'batch failed: $e');
+      _config.onLog?.call(LogLevel.error, 'batch failed: ${e.runtimeType}');
       return BatchResult(
         serverTimestamp: 0,
         recipientResults: const <RecipientResult>[],
@@ -453,7 +394,7 @@ class HttpBatchOutboundTransport implements OutboundTransport {
       _config.onLog?.call(
         LogLevel.error,
         'event rejected locally: serialized size exceeds body limit $_maxBodyBytes '
-        'eventId=${event.eventId} type=${event.type} recipient=${event.recipientAddr}',
+        'eventId=${event.eventId} type=${event.type}',
       );
     }
     final String bodyJson = jsonEncode(_buildRequestBody(send));
@@ -478,7 +419,7 @@ class HttpBatchOutboundTransport implements OutboundTransport {
       _config.onLog?.call(
         LogLevel.error,
         'batch 413: single event of $bodyBytes bytes refused as too large, rejecting '
-        'eventId=${event.eventId} type=${event.type} recipient=${event.recipientAddr}',
+        'eventId=${event.eventId} type=${event.type}',
       );
       return BatchResult(
         serverTimestamp: 0,
@@ -865,10 +806,22 @@ class HttpBatchOutboundTransport implements OutboundTransport {
     }).toList();
   }
 
-  /// AM-1936 — batch-level explanation, for the case where the server rejects
-  /// individual events but only explains itself once for the whole response.
-  /// Truncated: this is a diagnostic breadcrumb, not a place to spill a
-  /// response body into the log ring.
+  static String _diagnosticCode(String? value) {
+    const codes = {
+      'invalid_input',
+      'unknown_recipient',
+      'unknown_device',
+      'unknown_recipient_device',
+      'unauthorized',
+      'rate_limited',
+      'throttled',
+      'conflict',
+      'unavailable',
+    };
+    if (value == null) return 'n/a';
+    return codes.contains(value) ? value : '<redacted>';
+  }
+
   static String? _extractResponseMessage(Map<String, dynamic> response) {
     return _firstNonEmpty(<Object?>[response['message'], response['error'], response['errors']]);
   }
@@ -884,7 +837,7 @@ class HttpBatchOutboundTransport implements OutboundTransport {
   }
 }
 
-/// AM-1936 — cap on server-supplied text copied into a log line.
+/// AM-1936 — preserve the existing limit on parsed server explanations.
 const int _kMaxLoggedServerReasonChars = 200;
 
 int _defaultNowMs() => DateTime.now().millisecondsSinceEpoch;

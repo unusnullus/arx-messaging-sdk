@@ -19,7 +19,7 @@ class SignalFileCryptoService implements FileCryptoService {
   Future<EncryptedFileResult> encryptFile(String inputPath, String outputPath) async {
     final File input = File(inputPath);
     final int? inputSize = await _safeLength(input);
-    _onLog?.call(LogLevel.info, 'encryptFile: start in=$inputPath out=$outputPath inputBytes=${inputSize ?? 'unknown'}');
+    _onLog?.call(LogLevel.info, 'encryptFile: start inputBytes=${inputSize ?? 'unknown'}');
     final Stopwatch sw = Stopwatch()..start();
 
     try {
@@ -33,12 +33,12 @@ class SignalFileCryptoService implements FileCryptoService {
 
       _onLog?.call(
         LogLevel.info,
-        'encryptFile: done out=${result.encryptedFile.path} '
+        'encryptFile: done '
         'outputBytes=${outSize ?? 'unknown'} authTagLen=${result.authTag.length} elapsedMs=${sw.elapsedMilliseconds}',
       );
       return EncryptedFileResult(outputPath: result.encryptedFile.path, key: key, iv: iv, authTag: result.authTag);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'encryptFile: failed in=$inputPath out=$outputPath error=$e');
+      _onLog?.call(LogLevel.warn, 'encryptFile: failed error=${e.runtimeType}');
       rethrow;
     }
   }
@@ -49,7 +49,7 @@ class SignalFileCryptoService implements FileCryptoService {
     final int? inputSize = await _safeLength(input);
     _onLog?.call(
       LogLevel.info,
-      'decryptFile: start in=$inputPath out=$outputPath inputBytes=${inputSize ?? 'unknown'} '
+      'decryptFile: start inputBytes=${inputSize ?? 'unknown'} '
       'keyLen=${keyMaterial.key.length} ivLen=${keyMaterial.iv.length} authTagLen=${keyMaterial.authTag.length}',
     );
     final Stopwatch sw = Stopwatch()..start();
@@ -58,13 +58,10 @@ class SignalFileCryptoService implements FileCryptoService {
       final File file = await _symmetric.decryptFile(input, outputPath, keyMaterial.key, keyMaterial.iv, keyMaterial.authTag);
       final int? outSize = await _safeLength(file);
       sw.stop();
-      _onLog?.call(
-        LogLevel.info,
-        'decryptFile: done out=$outputPath outputBytes=${outSize ?? 'unknown'} elapsedMs=${sw.elapsedMilliseconds}',
-      );
+      _onLog?.call(LogLevel.info, 'decryptFile: done outputBytes=${outSize ?? 'unknown'} elapsedMs=${sw.elapsedMilliseconds}');
       return file.path;
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'decryptFile: failed in=$inputPath out=$outputPath error=$e');
+      _onLog?.call(LogLevel.warn, 'decryptFile: failed error=${e.runtimeType}');
       rethrow;
     }
   }

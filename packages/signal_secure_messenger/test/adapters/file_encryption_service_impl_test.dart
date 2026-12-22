@@ -218,15 +218,18 @@ void main() {
           onLog: (LogLevel l, String m) => captured.add((level: l, message: m)),
         );
 
-        await loggingService.encryptFile(file: File('/tmp/t.bin'), messageId: 'log-1');
-
-        expect(
-          captured.where(
-            (({LogLevel level, String message}) c) =>
-                c.level == LogLevel.info && c.message.contains('FileEncryptionServiceImpl.encryptFile messageId=log-1'),
-          ),
-          hasLength(1),
+        final FileEncryptionResult encrypted = await loggingService.encryptFile(file: File('/tmp/private.bin'), messageId: 'private-id');
+        final File restored = await loggingService.decryptFile(
+          encryptedFile: encrypted.encryptedFile,
+          outputPath: '/tmp/private-output.bin',
+          fileEncryptionKey: encrypted.fileEncryptionKey,
         );
+        expect(encrypted.encryptedFile.path, '/tmp/encrypted_private-id');
+        expect(restored.path, '/tmp/private-output.bin');
+        expect(captured, <({LogLevel level, String message})>[
+          (level: LogLevel.info, message: 'FileEncryptionServiceImpl.encryptFile'),
+          (level: LogLevel.info, message: 'FileEncryptionServiceImpl.decryptFile'),
+        ]);
       });
     });
   });

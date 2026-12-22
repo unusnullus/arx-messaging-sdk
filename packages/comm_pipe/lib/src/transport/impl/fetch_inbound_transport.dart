@@ -122,7 +122,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
       final Map<String, String> headers = await _resolveHeaders();
       final HttpFetchGet get = _config.get ?? defaultFetchGet;
 
-      _config.onLog?.call(LogLevel.debug, 'fetch GET ${_config.endpoint} timeout=${effectiveTimeout.inMilliseconds}ms');
+      _config.onLog?.call(LogLevel.debug, 'fetch GET timeout=${effectiveTimeout.inMilliseconds}ms');
       _config.onLog?.call(LogLevel.debug, 'request headers=${headerNamesForLog(headers)}');
 
       final HttpFetchGetResponse response = await get(
@@ -208,12 +208,10 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
       _config.onLog?.call(LogLevel.warn, 'fetch failed: request timed out');
       return FetchDrainResult(outcome: FetchDrainOutcome.timedOut, elapsedMs: elapsed.elapsedMilliseconds);
     } catch (e) {
-      _config.onLog?.call(LogLevel.error, 'fetch failed: $e');
+      _config.onLog?.call(LogLevel.error, 'fetch failed: ${e.runtimeType}');
       return FetchDrainResult(
         outcome: FetchDrainOutcome.transportError,
-        // AM-3269 — the TYPE only. `$e` goes to the log sink (redacted there);
-        // it must not ride into a metric, where a thrown HTTP error can carry
-        // a URL with a bearer token.
+        // An exception may include a URL with a bearer token. Keep only its type.
         errorKind: e.runtimeType.toString(),
         elapsedMs: elapsed.elapsedMilliseconds,
       );
@@ -238,7 +236,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
       final HttpFetchGet get = _config.get ?? defaultFetchGet;
       final Uri singleUri = _config.endpoint.replace(pathSegments: <String>[..._config.endpoint.pathSegments, uuid]);
 
-      _config.onLog?.call(LogLevel.debug, 'fetchSingle GET $singleUri timeout=${effectiveTimeout.inMilliseconds}ms');
+      _config.onLog?.call(LogLevel.debug, 'fetchSingle GET timeout=${effectiveTimeout.inMilliseconds}ms');
 
       final HttpFetchGetResponse response = await get(
         uri: singleUri,
@@ -256,7 +254,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
       _config.onLog?.call(LogLevel.warn, 'fetchSingle: timeout for uuid=$uuid');
       return null;
     } catch (error) {
-      _config.onLog?.call(LogLevel.error, 'fetchSingle: failed for uuid=$uuid: $error');
+      _config.onLog?.call(LogLevel.error, 'fetchSingle: failed for uuid=$uuid: ${error.runtimeType}');
       return null;
     }
   }
@@ -301,7 +299,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
     try {
       decoded = jsonDecode(body);
     } catch (e) {
-      _config.onLog?.call(LogLevel.warn, 'fetch failed: response is not JSON: $e');
+      _config.onLog?.call(LogLevel.warn, 'fetch failed: response is not JSON: ${e.runtimeType}');
       return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: 'notJson', emptyKind: null);
     }
     if (decoded is! Map<String, dynamic>) {
@@ -326,7 +324,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
     int skipped = 0;
     for (final dynamic raw in events) {
       if (raw is! Map<String, dynamic>) {
-        _config.onLog?.call(LogLevel.warn, 'fetch entry skipped — not a JSON object: $raw');
+        _config.onLog?.call(LogLevel.warn, 'fetch entry skipped — not a JSON object');
         skipped++;
         continue;
       }
@@ -346,7 +344,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
     final String? sender = _asString(entry['sender']);
     final String? data = _asString(entry['payload']);
     if (id == null || id.isEmpty || name == null || name.isEmpty || sender == null || data == null) {
-      _config.onLog?.call(LogLevel.warn, 'fetch entry skipped — missing required field: $entry');
+      _config.onLog?.call(LogLevel.warn, 'fetch entry skipped — missing required field');
       return null;
     }
     final String Function(String, Map<String, dynamic>)? resolver = _config.senderAddrResolver;

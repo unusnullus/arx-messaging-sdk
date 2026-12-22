@@ -480,7 +480,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
     } catch (e) {
       // Best-effort — drain and checkpoint still run. Logged because a failure
       // here leaves store-owned reclaim ON for the whole suspension.
-      config.inboundOnLog?.call(LogLevel.warn, 'quiesceForSuspend: configureAutoReclaim(false) failed: $e');
+      config.inboundOnLog?.call(LogLevel.warn, 'quiesceForSuspend: configureAutoReclaim(false) failed: ${e.runtimeType}');
     }
     if (stopTransports) {
       stop();
@@ -506,7 +506,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
         // against a 4 KB main database, i.e. never reclaimed — on an App Group
         // file the NSE opens too, which is the shape `0xdead10cc` kills for.
         checkpointed = false;
-        config.inboundOnLog?.call(LogLevel.warn, 'quiesceForSuspend: store checkpoint failed: $e');
+        config.inboundOnLog?.call(LogLevel.warn, 'quiesceForSuspend: store checkpoint failed: ${e.runtimeType}');
       }
     }
     watch.stop();
@@ -675,7 +675,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       if (_inbound.isConnected) {
         config.inboundOnLog?.call(
           LogLevel.warn,
-          'waitForConnection: waiter failed ($error) but the inbound transport reports connected — '
+          'waitForConnection: waiter failed (${error.runtimeType}) but the inbound transport reports connected — '
           'treating as connected, not failed (AM-2324)',
         );
         _setConnectionState(CommPipeConnectionState.connected);

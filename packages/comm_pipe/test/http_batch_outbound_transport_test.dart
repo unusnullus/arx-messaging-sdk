@@ -1319,6 +1319,7 @@ void main() {
     // id), `into` (chatId), `message_id` and `type` are metadata — and for
     // PRD-251's threat model, a metadata observer, that IS the payload.
     test('logs a payload size, not the envelope', () async {
+      late String sentBody;
       final logs = <String>[];
       final transport = HttpBatchOutboundTransport(
         config: HttpBatchOutboundTransportConfig(
@@ -1326,6 +1327,7 @@ void main() {
           registry: kTestEventTypeRegistry,
           onLog: (LogLevel _, String msg) => logs.add(msg),
           post: ({required uri, required headers, required body, required timeout}) async {
+            sentBody = body;
             return const HttpBatchPostResponse(
               statusCode: 200,
               body: '{"success":false,"timestamp":1000,"events":{"leaky-id":"rejected"}}',
@@ -1348,54 +1350,17 @@ void main() {
         ),
       ]);
 
-      // Scoped to THIS line deliberately. The batch-body dump earlier in the
-      // stream still carries the addr, but it is emitted at `debug`, which
-      // `dynamicLogFn` filters against the slot's `info` default before it ever
-      // reaches the host Logger — that difference is the whole reason the
-      // `warn` line here mattered and those do not. Asserting across the joined
-      // stream would fail on a line production never sees. Tightening the debug
-      // dumps is tracked separately on AM-1596.
       final rejected = logs.singleWhere((String l) => l.startsWith('event rejected by server'));
-
-      expect(rejected, contains('payloadSize='), reason: 'the size is what the envelope dump was actually used for');
-      expect(rejected, isNot(contains('encoded-leaky-id')), reason: 'no part of the envelope belongs in a shipped log line');
-      // AM-1596's clause stands, and AM-1936 does NOT narrow it: the addr
-      // stays out. AM-1936's first draft did put it back; that was reverted
-      // once it turned out `outbound:` in `outbound_pipe.dart` already logs
-      // the recipient at `info` for every non-steady-state send, so the
-      // diagnostic gap was joinability, not disclosure. The rest of what
-      // AM-1596 protected stays out too. These assert the *values* off the
-      // envelope's metadata, not a `foo=` label — a label test would pass
-      // against `chat=$chatId` and guard nothing.
-      expect(
-        rejected,
-        isNot(contains('peer-registration-90210')),
-        reason: 'the recipient addr is the metadata leak; `outbound:` already carries it at info, joined by eventId',
-      );
-      expect(rejected, isNot(contains('leaky-chat-31337')), reason: 'chatId still does not belong on a shipped log line');
-      expect(rejected, isNot(contains('leaky-call-msg-42')), reason: 'the call/message id still does not belong here');
+      expect(rejected, contains('payloadSize='));
+      for (final value in ['encoded-leaky-id', 'peer-registration-90210', 'leaky-chat-31337', 'leaky-call-msg-42']) {
+        expect(sentBody, contains(value));
+        expect(logs.join(), isNot(contains(value)));
+      }
     });
   });
 
   group('AM-1936 — a rejected event must be diagnosable', () {
-    // The production line that opened the ticket read, in full:
-    //   `event rejected by server: eventId=#u557 payloadSize=260B`
-    // `#u557` appeared nowhere else in a 3047-line export, and 260 B is
-    // obviously not why a send was refused — the one field logged was the one
-    // that could not explain anything.
-    //
-    // On the recipient: AM-1596 stripped the addr from this line on purpose
-    // (this line is `warn`, the slot defaults to `info`, so it is never
-    // filtered out of a store build, and for a metadata observer who talks to
-    // whom IS the payload). AM-1936's first draft asked for it back. That was
-    // wrong twice over: `outbound:` in `outbound_pipe.dart` already records
-    // the recipient at `info` for every non-steady-state send, so re-adding
-    // it here disclosed nothing new — and the real defect was that the two
-    // lines could not be joined, because `outbound:` labelled itself with a
-    // throwaway `Uuid().v4()` instead of the entry's `eventId`. That is fixed
-    // in `outbound_pipe.dart` and pinned by
-    // `test/outbound_pipe_event_id_correlation_test.dart`; this line stays
-    // free of the addr.
+    // Correlate sends by their wire ID without disclosing the recipient.
     Future<List<String>> logsForResponse(String responseBody, {String recipient = 'peer-registration-90210'}) async {
       final logs = <String>[];
       final transport = HttpBatchOutboundTransport(
@@ -1421,11 +1386,7 @@ void main() {
 
       expect(rejected, contains('eventId=u557'));
       expect(rejected, contains('eventName=direct_message'), reason: 'which kind of send died');
-      expect(
-        rejected,
-        isNot(contains('peer-registration-90210')),
-        reason: 'the conversation is reached by joining eventId to the `outbound:` line, not by repeating the addr',
-      );
+      expect(rejected, isNot(contains('peer-registration-90210')), reason: 'only the wire ID is needed to join a rejection to its send');
       // This is what today's backend actually sends: a bare `"rejected"` with
       // no reason anywhere in the body. The line has to SAY that, otherwise a
       // triager cannot tell "the server explained nothing" from "the client
@@ -1450,23 +1411,24 @@ void main() {
       expect(rejected, isNot(contains('<not-sent-by-server>')), reason: 'a real reason must replace the absence marker');
     });
 
-    test('carries a batch-level message when the reject is only explained once', () async {
+    test('indicates a batch-level message without quoting it', () async {
       final logs = await logsForResponse(
         '{"success":false,"timestamp":1000,"message":"sender is rate limited","events":{"u557":"rejected"}}',
       );
 
       final rejected = logs.singleWhere((String l) => l.startsWith('event rejected by server'));
 
-      expect(rejected, contains('serverMessage=sender is rate limited'));
+      expect(rejected, contains('serverMessage=<redacted>'));
+      expect(logs.join(), isNot(contains('sender is rate limited')));
     });
 
-    test('truncates an over-long server message instead of spilling a body', () async {
-      final logs = await logsForResponse('{"success":false,"timestamp":1000,"message":"${'x' * 400}","events":{"u557":"rejected"}}');
-
-      final rejected = logs.singleWhere((String l) => l.startsWith('event rejected by server'));
-
-      expect(rejected, contains('serverMessage=${'x' * 200}…'));
-      expect(rejected, isNot(contains('x' * 201)));
+    test('does not echo arbitrary reasons or unrecognised status text', () async {
+      final logs = await logsForResponse(
+        '{"success":false,"timestamp":1000,"events":{"u557":{"status":"private-status","reason":"private-reason"}}}',
+      );
+      expect(logs.join(), contains('serverReason=<redacted>'));
+      expect(logs.join(), contains('serverStatus=<redacted>'));
+      expect(logs.join(), isNot(contains('private-')));
     });
 
     // The worst case in the whole ticket. `throttled` is not `rejected`, so
