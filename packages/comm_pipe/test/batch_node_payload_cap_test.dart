@@ -50,11 +50,16 @@ List<String> _rejectedIds(BatchResult result) => <String>[
 ];
 
 void main() {
-  test('only sync.secure_items and the group-call ring and signal have a cap of their own', () {
+  test('only sync.secure_items, the group-call ring and signal and four encrypted 1:1 call nodes have a cap of their own', () {
     expect(kBatchApiMaxInnerPayloadCharsByNode, <String, int>{
       'sync.secure_items': 65536,
       'calls.group.ring': 49152,
       'calls.group.signal': 24576,
+      // AM-5007 (PRD-336 §9.3), see e2e_call_batch_nodes_test.dart.
+      'calls.e2e.offer': 49152,
+      'calls.e2e.accept': 49152,
+      'calls.e2e.renegotiate': 49152,
+      'calls.e2e.candidates': 49152,
     });
     expect(batchApiMaxInnerPayloadCharsFor('sync.secure_items'), 65536);
     expect(batchApiMaxInnerPayloadCharsFor('messages.send'), kBatchApiMaxInnerPayloadChars);
@@ -104,7 +109,7 @@ void main() {
   test('every other node still refuses 16 001 characters and takes 16 000', () async {
     final List<EventType> others = <EventType>[
       for (final EventType type in TestEventTypes.values)
-        if (type.batchNode.isNotEmpty) type,
+        if (type.batchNode.isNotEmpty && !kBatchApiMaxInnerPayloadCharsByNode.containsKey(type.batchNode)) type,
     ];
     expect(others, isNotEmpty);
     for (final EventType type in others) {

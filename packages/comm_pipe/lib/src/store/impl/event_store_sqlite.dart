@@ -191,7 +191,20 @@ class EventStoreSqlite
   /// being re-delivered forever. Bounds the commit_ledger permanent-failure loop.
   static const int _maxInboundRequeues = 5;
 
-  static const List<String> _callPriorityTypes = <String>['incoming_call', 'accepted_call', 'renegotiate_call', 'call_candidate_add'];
+  /// Tier 1 of [dequeueReady]: the call signalling that keeps a ring alive. AM-5007 (PRD-336 §9.3) adds
+  /// the five encrypted 1:1 types that replace the four plaintext ones (`call_e2e_keepalive` is today's
+  /// keepalive, a `renegotiate_call`); reject, end and recording stay in the normal order, as before.
+  static const List<String> _callPriorityTypes = <String>[
+    'incoming_call',
+    'accepted_call',
+    'renegotiate_call',
+    'call_candidate_add',
+    'call_e2e_offer',
+    'call_e2e_accept',
+    'call_e2e_renegotiate',
+    'call_e2e_keepalive',
+    'call_e2e_candidates',
+  ];
 
   static const String _reactionType = 'message_reaction';
 
