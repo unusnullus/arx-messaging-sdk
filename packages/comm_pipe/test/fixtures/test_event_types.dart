@@ -195,6 +195,17 @@ abstract final class TestEventTypes {
     batchNode: 'calls.scheduled.delivery',
     encrypt: true,
   );
+  // AM-5007 (PRD-336 §3.1) — the 1:1 call signalling that travels Signal-encrypted, one batch node per type;
+  // mirror `AppEventTypes.callE2e*`: `encrypt: true` and `ack` are the defaults, the body is base64.
+  static const EventType callE2eOffer = EventType('call_e2e_offer', EventChannel.call, batchNode: 'calls.e2e.offer', b64encode: true);
+  static const EventType callE2eAccept = EventType('call_e2e_accept', EventChannel.call, batchNode: 'calls.e2e.accept', b64encode: true);
+  static const EventType callE2eCandidates = EventType('call_e2e_candidates', EventChannel.call, batchNode: 'calls.e2e.candidates', b64encode: true);
+  static const EventType callE2eRenegotiate = EventType('call_e2e_renegotiate', EventChannel.call, batchNode: 'calls.e2e.renegotiate', b64encode: true);
+  static const EventType callE2eKeepalive = EventType('call_e2e_keepalive', EventChannel.call, batchNode: 'calls.e2e.keepalive', b64encode: true);
+  static const EventType callE2eReject = EventType('call_e2e_reject', EventChannel.call, batchNode: 'calls.e2e.reject', b64encode: true);
+  static const EventType callE2eEnd = EventType('call_e2e_end', EventChannel.call, batchNode: 'calls.e2e.end', b64encode: true);
+  static const EventType callE2eRecordingStarted = EventType('call_e2e_recording_started', EventChannel.call, batchNode: 'calls.e2e.recording.started', b64encode: true);
+  static const EventType callE2eRecordingStopped = EventType('call_e2e_recording_stopped', EventChannel.call, batchNode: 'calls.e2e.recording.stopped', b64encode: true);
 
   // ── Presence ────────────────────────────────────────────────────
 
@@ -498,6 +509,15 @@ abstract final class TestEventTypes {
     callRecordingStarted,
     callRecordingStopped,
     scheduledCallDelivery,
+    callE2eOffer,
+    callE2eAccept,
+    callE2eCandidates,
+    callE2eRenegotiate,
+    callE2eKeepalive,
+    callE2eReject,
+    callE2eEnd,
+    callE2eRecordingStarted,
+    callE2eRecordingStopped,
   ];
 
   /// Subset historically known as `EventType.userDriven`.

@@ -1377,9 +1377,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "source_sha256": "39fc1725dd517fb58cc05c1d682d770f71d08765c25d68dd97f2c56fc677cf39",
-      "candidate_sha256": "eb6ba221331a194f0b2ba1f8ed87223d5c1b087a6bdfff052d3a4b685c30fec7",
+      "candidate_sha256": "8b60131727b19b9a172021dfdda436d75089f522b5b5d47e0b8e49a6c757d866",
       "adaptation": null,
-      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes."
+      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes. AM-5007 (PRD-336): the same cap, 49152, for the four encrypted 1:1 call nodes that carry an SDP or a candidate list (calls.e2e.offer, accept, renegotiate, candidates)."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
@@ -1421,15 +1421,17 @@
       "source_path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "source_sha256": "9c7dda2cc7640e14c9d122a7473d883e19c6c782b2b93576d3d7e1f64fbf5a37",
-      "candidate_sha256": "9c7dda2cc7640e14c9d122a7473d883e19c6c782b2b93576d3d7e1f64fbf5a37",
-      "adaptation": null
+      "candidate_sha256": "6d55d140a0dbec6ff5d51f4c797146d8af2a53699b7e48ea09ee713d3caff336",
+      "adaptation": null,
+      "sdk_change": "AM-5007 (PRD-336): the doc comment of dequeueReady names the encrypted 1:1 call types served in tier 1."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "adaptation": null
+      "candidate_sha256": "e6413d4fdb35bc7ffb2f307f5ad0cfd2764cfbadb073caf5870a9f35f58360da",
+      "adaptation": null,
+      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
@@ -1533,9 +1535,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "source_sha256": "876ff2ed26b5c5cd05cb8ee40eeff07db97494ed8c7b64fae1070ff42cc10d0b",
-      "candidate_sha256": "04be2a0396de8db33057ba9d45b8044cf77ba486401b93a1c0754a8afe34d0f1",
+      "candidate_sha256": "df4ef83f1ab57963518280736487de0de075554615e799d72292977966cdd491",
       "adaptation": null,
-      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test."
+      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test. AM-5007 (PRD-336): the calls.e2e.* nodes of the encrypted 1:1 call types in the batch template, and the timedOut metadata key sent as timed_out on the envelope, with their transport tests."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_additional_channels.dart",
@@ -1718,9 +1720,9 @@
       "source_path": "packages/comm_pipe/test/batch_node_payload_cap_test.dart",
       "path": "packages/comm_pipe/test/batch_node_payload_cap_test.dart",
       "source_sha256": "b8df16c19b8502bfe9df02cd2ee48e8ab0eeb3f07f0937b66a343f458c34d7a7",
-      "candidate_sha256": "fe8eff0ec6f2815e3f188a367209c7c6af04337118afafed40e09e8fbe4eae17",
+      "candidate_sha256": "151381d97cb5cfffab3fb5f2f344ef126edd8acfdaf18d79c43b6884462aceb6",
       "adaptation": null,
-      "sdk_change": "Expect the group-call ring and signal caps in the per-node cap map."
+      "sdk_change": "Expect the group-call ring and signal caps in the per-node cap map. AM-5007 (PRD-336): and the four encrypted 1:1 call node caps; the 16000-character check skips every node with a cap of its own."
     },
     {
       "source_path": "packages/comm_pipe/test/batcher_test.dart",
@@ -1810,17 +1812,17 @@
       "source_path": "packages/comm_pipe/test/event_type_test.dart",
       "path": "packages/comm_pipe/test/event_type_test.dart",
       "source_sha256": "3b15366a580855cbba9da7000575ba9dab7437f1edd616caae421d53c472a84a",
-      "candidate_sha256": "895763b26ceebb385c1b6a886eb744f757ffe35a1ddef3c3d2b2b704c236b27c",
+      "candidate_sha256": "b8ffdc63f9d87c7cd2cee8ca71e1eed2ff72242bb7fca9ebb1a0ec840c86fb2e",
       "adaptation": null,
-      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery type counts in the event type tests."
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery type counts in the event type tests. AM-5007 (PRD-336): the nine call_e2e_* types count too."
     },
     {
       "source_path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
       "path": "packages/comm_pipe/test/fixtures/test_event_types.dart",
       "source_sha256": "68d09a2ad6e9d64a124e8d973b9499365738af17f7c02c15427ef8634bd65589",
-      "candidate_sha256": "8dabda84f70a641b6eb8fbfaf3ccf61c86e3c3628571328f43e2ea0907311f1b",
+      "candidate_sha256": "d96036acc31b2b19c489026db88b2fe5583db429946d010aff526f225833c34a",
       "adaptation": null,
-      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test."
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test. AM-5007 (PRD-336): the nine call_e2e_* types and their calls.e2e.* nodes."
     },
     {
       "source_path": "packages/comm_pipe/test/heartbeat/heartbeat_controller_test.dart",
@@ -2010,8 +2012,9 @@
       "source_path": "packages/comm_pipe/test/store/event_store_sqlite_test.dart",
       "path": "packages/comm_pipe/test/store/event_store_sqlite_test.dart",
       "source_sha256": "4654a80197d3b23105572c7b4de6314f6d4d0ae95eb371c09e5d928796669192",
-      "candidate_sha256": "4654a80197d3b23105572c7b4de6314f6d4d0ae95eb371c09e5d928796669192",
-      "adaptation": null
+      "candidate_sha256": "2a6a70363fd5d8722c3af4922dfb2fcadfa6deed0baf59c3defbe0092ed92fae",
+      "adaptation": null,
+      "sdk_change": "AM-5007 (PRD-336): the encrypted 1:1 call types are served in tier 1 of the outbound dequeue; the tier 3 exclusion list holds ten types."
     },
     {
       "source_path": "packages/comm_pipe/test/store/requeue_poison_cap_test.dart",

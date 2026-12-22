@@ -31,10 +31,19 @@ const int kBatchApiMaxInnerPayloadChars = 16000;
 /// leave room above those floors. A ring cancel (`calls.group.ring_cancel`, a
 /// body of up to 4 KiB, 6 488 characters) fits the global cap and has no entry.
 /// batch-ingest holds the same two nodes to the same numbers.
+///
+/// AM-5007 (PRD-336 §9.3): the 1:1 call nodes that carry an SDP or a candidate list
+/// (`calls.e2e.offer`, `.accept`, `.renegotiate`, `.candidates`) sit at 49152 as the group ring does.
+/// A Signal-encrypted, base64 payload is about a third larger than the plaintext one, and today's 1:1
+/// nodes sit at the 16000 default. The other `calls.e2e` nodes carry a small body and keep the default.
 const Map<String, int> kBatchApiMaxInnerPayloadCharsByNode = <String, int>{
   'sync.secure_items': 65536,
   'calls.group.ring': 49152,
   'calls.group.signal': 24576,
+  'calls.e2e.offer': 49152,
+  'calls.e2e.accept': 49152,
+  'calls.e2e.renegotiate': 49152,
+  'calls.e2e.candidates': 49152,
 };
 
 /// The `payload` cap of an event placed under [batchNode]: its entry in

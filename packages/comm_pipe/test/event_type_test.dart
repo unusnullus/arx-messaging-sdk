@@ -10,7 +10,8 @@ void main() {
       // PRD-273: +2 for pollMessage, pollVote
       // AM-4322: +2 for callRecordingStarted, callRecordingStopped
       // AM-4950: +1 for scheduledCallDelivery
-      expect(TestEventTypes.values.length, 57);
+      // AM-5007: +9 for the call_e2e_* types
+      expect(TestEventTypes.values.length, 66);
     });
 
     test('all wire values are unique', () {
@@ -60,7 +61,8 @@ void main() {
 
     test('call channel types', () {
       final callTypes = TestEventTypes.values.where((t) => t.channel == EventChannel.call).toList();
-      expect(callTypes.length, 8);
+      // AM-5007: +9 for the call_e2e_* types
+      expect(callTypes.length, 17);
       expect(callTypes, contains(TestEventTypes.incomingCall));
       expect(callTypes, contains(TestEventTypes.renegotiateCall));
       expect(callTypes, contains(TestEventTypes.acceptedCall));
@@ -69,6 +71,15 @@ void main() {
       expect(callTypes, contains(TestEventTypes.rejectCall));
       expect(callTypes, contains(TestEventTypes.callRecordingStarted));
       expect(callTypes, contains(TestEventTypes.callRecordingStopped));
+      expect(callTypes, contains(TestEventTypes.callE2eOffer));
+      expect(callTypes, contains(TestEventTypes.callE2eAccept));
+      expect(callTypes, contains(TestEventTypes.callE2eCandidates));
+      expect(callTypes, contains(TestEventTypes.callE2eRenegotiate));
+      expect(callTypes, contains(TestEventTypes.callE2eKeepalive));
+      expect(callTypes, contains(TestEventTypes.callE2eReject));
+      expect(callTypes, contains(TestEventTypes.callE2eEnd));
+      expect(callTypes, contains(TestEventTypes.callE2eRecordingStarted));
+      expect(callTypes, contains(TestEventTypes.callE2eRecordingStopped));
     });
 
     test('presence channel types', () {
