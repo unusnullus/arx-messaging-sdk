@@ -1,4 +1,4 @@
-"""Exercise a private Git SHA from an empty Pub cache on a clean Linux consumer or a macOS simulator runner."""
+"""Test a pinned SDK revision with an empty Pub cache on Linux or macOS."""
 import base64
 import hashlib
 import json
@@ -135,7 +135,7 @@ def checkout_and_platform_test(tmp, revision, token):
     run([*simulator, 'install', device, bundle], app, env)
     if MARKER not in run([*simulator, 'launch', '--console', device, bundle_id], app, env, capture=True, timeout=120):
         raise RuntimeError('Mobile app did not complete the Signal operation')
-    print(f'Cold private Git consumer verified {revision}, 13 files and a Signal signature on desktop and mobile.')
+    print(f'Consumer with an empty Pub cache verified {revision}, 13 files and a Signal signature on desktop and mobile.')
 
 
 if __name__ == '__main__':

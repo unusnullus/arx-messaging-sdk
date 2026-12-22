@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main, develop, am-4190-standalone-messaging-sdk]
+    branches: [main, develop]
 
 permissions:
   contents: read

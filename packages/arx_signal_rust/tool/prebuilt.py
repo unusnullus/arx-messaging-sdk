@@ -1,4 +1,4 @@
-"""Produce private SDK assets with the pinned source builder, or assemble verified shards."""
+"""Build SDK artifacts with the pinned toolchain or assemble verified shards."""
 import argparse
 import hashlib
 import json
