@@ -765,7 +765,7 @@ void main() {
         errorsSinceStartup: 1,
       );
       expect(log, contains('runtimeType=SocketException'));
-      expect(log, contains('Bad file descriptor'));
+      expect(log, isNot(contains('Bad file descriptor')));
     });
 
     test('T1-b: includes osErrorCode for SocketException(osError: OSError(errorCode: 9))', () {
@@ -776,7 +776,7 @@ void main() {
         errorsSinceStartup: 3,
       );
       expect(log, contains('osErrorCode=9'));
-      expect(log, contains('osErrorMessage=Bad file descriptor'));
+      expect(log, isNot(contains('Bad file descriptor')));
     });
 
     test('T1-c: includes lastLifecycle name when supplied', () {
@@ -812,11 +812,12 @@ void main() {
       // Asserts the dynamic `osError` access does not crash for an
       // error type that does not have such a property.
       final String log = formatInboundConnectionError(
-        error: const FormatException('bad'),
+        error: const FormatException('private-error'),
         lastLifecycle: 'connecting',
         errorsSinceStartup: 1,
       );
       expect(log, contains('runtimeType=FormatException'));
+      expect(log, isNot(contains('private-error')));
       expect(log, isNot(contains('osErrorCode')));
     });
 

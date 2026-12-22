@@ -1,23 +1,43 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:signal_crypto/signal_crypto.dart' show LogLevel;
+import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 import 'package:test/test.dart';
 
 import 'helpers/codec_test_env.dart';
-import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
 void main() {
   setUpAll(ensureSignalRustLoaded);
   late CodecTestEnv env;
+  final List<String> logs = <String>[];
 
   setUp(() async {
     env = CodecTestEnv();
-    await env.setUp();
+    logs.clear();
+    await env.setUp(onLog: (LogLevel level, String message) => logs.add(message));
   });
 
   tearDown(() => env.tearDown());
 
   group('SignalCodec.encode', () {
+    test('encrypted round trip preserves data without logging either peer or the message', () async {
+      final Map<String, dynamic> payload = <String, dynamic>{'text': 'private-text'};
+      final String encoded = await env.aliceCodec.encode(payload, recipientId: kBobPeerId, eventTypeWireValue: kEncryptedWireValue);
+      final Map<String, dynamic> decoded = await env.bobCodec.decode(
+        encoded,
+        senderId: kAlicePeerId,
+        eventTypeWireValue: kEncryptedWireValue,
+      );
+      expect(decoded, payload);
+      final String diagnostics = logs.join();
+      expect(diagnostics, contains('encode: done'));
+      expect(diagnostics, contains('decode: done'));
+      for (final String value in <String>[kAlicePeerId, kBobPeerId, 'private-text', encoded]) {
+        expect(diagnostics, isNot(contains(value)));
+      }
+    });
+
     test('encrypted event type produces base64 ciphertext', () async {
       final Map<String, dynamic> payload = <String, dynamic>{'text': 'hello'};
 

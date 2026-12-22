@@ -329,7 +329,7 @@ class OutboundPipe {
       // The signal was consumed before the flush — restore it so a store
       // error can never strand queued work until the next enqueue.
       _maybeHasWork = true;
-      _log(LogLevel.warn, 'batch tick failed (will retry next tick): $error');
+      _log(LogLevel.warn, 'batch tick failed (will retry next tick): ${error.runtimeType}');
     }
   }
 
@@ -420,7 +420,7 @@ class OutboundPipe {
       _lastSubmittedSweepAt = null;
       await _store.checkpoint();
     } catch (error) {
-      _log(LogLevel.warn, 'submitted-row sweep failed (will retry): $error');
+      _log(LogLevel.warn, 'submitted-row sweep failed (will retry): ${error.runtimeType}');
     } finally {
       _submittedSweepInFlight = false;
     }
@@ -511,7 +511,7 @@ class OutboundPipe {
       try {
         stop();
       } catch (error) {
-        _log(LogLevel.warn, 'outbound shutdown cleanup failed (shutdown still completes): $error');
+        _log(LogLevel.warn, 'outbound shutdown cleanup failed (shutdown still completes): ${error.runtimeType}');
       }
     } finally {
       _lifecycle = OutboundPipeLifecycle.shutdown;
@@ -665,7 +665,7 @@ class OutboundPipe {
         if (releaseEncodeLease == null) {
           _log(
             LogLevel.warn,
-            'outbound encode skipped: the host lease is unavailable → recipient marked failed (fan-out continues): recipient=$recipient type=${type.wireValue}',
+            'outbound encode skipped: the host lease is unavailable → recipient marked failed (fan-out continues): eventId=$resolvedEventId type=${type.wireValue}',
           );
           _statusTracker.advance(storedId, EventStatus.failed);
           continue;
@@ -687,7 +687,7 @@ class OutboundPipe {
           // continue, so every other recipient still gets the message.
           _log(
             LogLevel.warn,
-            'outbound encode failed → recipient marked failed (fan-out continues): recipient=$recipient type=${type.wireValue} error=$error',
+            'outbound encode failed → recipient marked failed (fan-out continues): eventId=$resolvedEventId type=${type.wireValue} error=${error.runtimeType}',
           );
           _statusTracker.advance(storedId, EventStatus.failed);
           continue;
@@ -715,7 +715,7 @@ class OutboundPipe {
           for (final String id in removableIds) {
             _statusTracker.cancel(id);
           }
-          _log(LogLevel.info, 'outbound superseded ${removableIds.length} queued entry(ies): replaceKey=$replaceKey recipient=$recipient');
+          _log(LogLevel.info, 'outbound superseded ${removableIds.length} queued entry(ies)');
         }
       }
 
@@ -740,39 +740,13 @@ class OutboundPipe {
         rethrow;
       }
       _maybeHasWork = true;
-      // AM-1936 — this used to label itself with a `Uuid().v4()` minted right
-      // here and stored nowhere, so the id in the shipped log matched no row,
-      // no server response and no other line: a rejection reported by
-      // `HttpBatchOutboundTransport` quotes the entry's real `eventId`, which
-      // meant the two could never be joined (the production case appeared
-      // exactly once in a 3047-line export). Logging the entry's own id makes
-      // a send, its rejection and its persisted row one traceable chain — and
-      // is why the rejection line does not need to repeat the recipient this
-      // line already carries.
+      // Correlate sends and rejections by wire ID (AM-1936). Never format
+      // payloads, recipient addresses or ACK contents for diagnostics.
       if (type == EventType.commPipeAck) {
-        final ackedEventIds = payload['acknowledgedEventUuids'];
-        // Acks are pure transport bookkeeping emitted for every event, so
-        // they log at debug to keep steady-state traffic (e.g. call
-        // keepalives) out of the default info-level stream.
-        _log(LogLevel.debug, 'outbound ack: eventId=$resolvedEventId recipient=$recipient ackedEventIds=$ackedEventIds');
+        _log(LogLevel.debug, 'outbound ack: eventId=$resolvedEventId');
       } else {
-        // Log-size reduction (2026-07-03):
-        // - Callers can mark periodic steady-state traffic with
-        //   `metadata: {'keepalive': true}` (e.g. the 5 s call keepalive
-        //   ticks) so it logs at debug instead of flooding the default
-        //   info-level stream.
-        // - Self-heartbeat probes (PRD-CP-43) fire every idle interval
-        //   as pure liveness plumbing, so they also log at debug.
-        // - The payload is truncated to a bounded preview — full call
-        //   offers embed the entire SDP (tens of kilobytes per line).
-        //   The preview keeps the correlating ids (messageId /
-        //   call_message_id lead most payloads) while the event name +
-        //   recipient carry the routing signal.
         final bool isSteadyState = metadata['keepalive'] == true || type == EventType.commPipeHeartbeat;
-        _log(
-          isSteadyState ? LogLevel.debug : LogLevel.info,
-          'outbound: eventId=$resolvedEventId eventName=${type.wireValue} recipient=$recipient payload=${_payloadPreview(payload)}',
-        );
+        _log(isSteadyState ? LogLevel.debug : LogLevel.info, 'outbound: eventId=$resolvedEventId eventName=${type.wireValue}');
       }
     }
 
@@ -785,7 +759,7 @@ class OutboundPipe {
     try {
       return await _acquireEncodeLease!();
     } catch (error) {
-      _log(LogLevel.warn, 'encode lease request failed: $error');
+      _log(LogLevel.warn, 'encode lease request failed: ${error.runtimeType}');
       return null;
     }
   }
@@ -795,7 +769,7 @@ class OutboundPipe {
     try {
       release();
     } catch (error) {
-      _log(LogLevel.error, 'encode lease release failed: $error');
+      _log(LogLevel.error, 'encode lease release failed: ${error.runtimeType}');
     }
   }
 
@@ -821,7 +795,7 @@ class OutboundPipe {
     for (final String id in removable) {
       _statusTracker.cancel(id);
     }
-    _log(LogLevel.info, 'outbound cancelled ${removable.length} queued entry(ies): $metadataKey=$metadataValue');
+    _log(LogLevel.info, 'outbound cancelled ${removable.length} queued entry(ies)');
     return removable.length;
   }
 
@@ -886,7 +860,7 @@ class OutboundPipe {
           error: 'sendBatch timed out after ${_sendTimeout.inSeconds}s',
         );
       } catch (e) {
-        _log(LogLevel.warn, 'outbound transport threw on sendBatch; treating as whole-batch failure: $e');
+        _log(LogLevel.warn, 'outbound transport threw on sendBatch; treating as whole-batch failure: ${e.runtimeType}');
         result = BatchResult(serverTimestamp: 0, recipientResults: const <RecipientResult>[], success: false, error: e.toString());
       }
 
@@ -948,17 +922,11 @@ class OutboundPipe {
           if (deferredIds.contains(envelope.eventId)) continue;
           final int newAttempts = await _store.incrementSendAttempts(envelope.outboxId);
           if (newAttempts >= maxAttempts) {
-            _log(
-              LogLevel.warn,
-              'outbound permanently failed after $newAttempts attempt(s): eventId=${envelope.eventId} recipient=${envelope.recipientAddr}',
-            );
+            _log(LogLevel.warn, 'outbound permanently failed after $newAttempts attempt(s): eventId=${envelope.eventId}');
             await _store.removeCompleted(<String>[envelope.outboxId]);
             _statusTracker.advance(envelope.outboxId, EventStatus.failed);
           } else {
-            _log(
-              LogLevel.info,
-              'outbound transient failure attempt=$newAttempts: eventId=${envelope.eventId} recipient=${envelope.recipientAddr}',
-            );
+            _log(LogLevel.info, 'outbound transient failure attempt=$newAttempts: eventId=${envelope.eventId}');
             // Re-queue: keep the ticket alive so the next attempt can advance
             // it through `sending` → `sent` (or `failed` once the budget is
             // exhausted). Emitting `EventStatus.failed` here would be terminal
@@ -1078,16 +1046,5 @@ class OutboundPipe {
       // Intentionally swallowed: see above. There is nowhere to report a
       // failing logger to except the logger.
     }
-  }
-
-  /// Bounded string preview of an outbound payload for logging.
-  ///
-  /// Call offers (`incoming_call`) embed a full serialized SDP —
-  /// logging them verbatim produced single log lines of tens of
-  /// kilobytes. Payloads under the cap are logged unchanged.
-  static String _payloadPreview(Map<String, dynamic> payload, {int maxChars = 512}) {
-    final String full = payload.toString();
-    if (full.length <= maxChars) return full;
-    return '${full.substring(0, maxChars)}… (truncated, ${full.length} chars total)';
   }
 }

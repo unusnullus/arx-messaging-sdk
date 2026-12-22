@@ -14,7 +14,7 @@ class CryptoSessionAdapter {
   /// Discards the session but preserves its identity pin and trust decision.
   /// The next message attempts establishment under the existing trust policy.
   Future<void> onPeerRestored(String peerId) {
-    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.onPeerRestored peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.onPeerRestored');
     return _codec.resetPeerSession(peerId);
   }
 
@@ -23,7 +23,7 @@ class CryptoSessionAdapter {
   /// resetting if that succeeds. Used by the recipient-side heal so a failed
   /// rebuild never strands the peer with a deleted session it cannot rebuild.
   Future<void> rebuildPeerSession(String peerId) {
-    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.rebuildPeerSession peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.rebuildPeerSession');
     return _codec.rebuildPeerSession(peerId);
   }
 
@@ -40,7 +40,7 @@ class CryptoSessionAdapter {
     String? oneTimePreKey,
     int? oneTimePreKeyId,
   }) {
-    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.ensureSessionWithBundle peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.ensureSessionWithBundle');
     return _codec.ensureSessionWithBundle(
       peerId,
       RemotePreKeyData(
@@ -56,7 +56,7 @@ class CryptoSessionAdapter {
 
   /// Removes a sibling device session, preserving its identity pin and decision.
   Future<void> removeSession(String peerId) {
-    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.removeSession peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.removeSession');
     return _codec.removeSession(peerId);
   }
 }

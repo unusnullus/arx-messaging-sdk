@@ -80,7 +80,7 @@ class SignalCodec {
     final bool willEncrypt = _encryptionPolicy.shouldEncrypt(eventTypeWireValue);
     _onLog?.call(
       LogLevel.debug,
-      'encode: start eventType=$eventTypeWireValue recipientId=$recipientId '
+      'encode: start eventType=$eventTypeWireValue '
       'fieldCount=${payload.length} willEncrypt=$willEncrypt',
     );
 
@@ -90,7 +90,7 @@ class SignalCodec {
       final Uint8List compressed = _compressionService.compress(jsonBytes);
       _onLog?.call(
         LogLevel.debug,
-        'encode: compressed eventType=$eventTypeWireValue recipientId=$recipientId '
+        'encode: compressed eventType=$eventTypeWireValue '
         'jsonBytes=${jsonBytes.length} compressedBytes=${compressed.length}',
       );
 
@@ -101,23 +101,23 @@ class SignalCodec {
         wireBytes = await _encryptionService.encryptBytes(compressed, address);
         _onLog?.call(
           LogLevel.debug,
-          'encode: encrypted eventType=$eventTypeWireValue recipientId=$recipientId '
+          'encode: encrypted eventType=$eventTypeWireValue '
           'compressedBytes=${compressed.length} cipherBytes=${wireBytes.length}',
         );
       } else {
         wireBytes = compressed;
-        _onLog?.call(LogLevel.debug, 'encode: plaintext (policy) eventType=$eventTypeWireValue recipientId=$recipientId');
+        _onLog?.call(LogLevel.debug, 'encode: plaintext (policy) eventType=$eventTypeWireValue');
       }
 
       final String encoded = base64Encode(wireBytes);
       _onLog?.call(
         LogLevel.debug,
-        'encode: done eventType=$eventTypeWireValue recipientId=$recipientId '
+        'encode: done eventType=$eventTypeWireValue '
         'wireBytes=${wireBytes.length} base64Length=${encoded.length}',
       );
       return encoded;
     } catch (e, st) {
-      _onLog?.call(LogLevel.warn, 'encode: failed eventType=$eventTypeWireValue recipientId=$recipientId error=$e');
+      _onLog?.call(LogLevel.warn, 'encode: failed eventType=$eventTypeWireValue error=${e.runtimeType}');
       Error.throwWithStackTrace(e, st);
     }
   }
@@ -130,7 +130,7 @@ class SignalCodec {
     final bool willDecrypt = _encryptionPolicy.shouldEncrypt(eventTypeWireValue);
     _onLog?.call(
       LogLevel.debug,
-      'decode: start eventType=$eventTypeWireValue senderId=$senderId '
+      'decode: start eventType=$eventTypeWireValue '
       'encodedLength=${encodedPayload.length} willDecrypt=$willDecrypt',
     );
 
@@ -140,19 +140,19 @@ class SignalCodec {
       // Encrypted types must never accept a leading `{` or `[` — policy gates that.
       final String trimmed = encodedPayload.trimLeft();
       if (trimmed.isEmpty) {
-        _onLog?.call(LogLevel.warn, 'decode: empty wire payload eventType=$eventTypeWireValue senderId=$senderId');
+        _onLog?.call(LogLevel.warn, 'decode: empty wire payload eventType=$eventTypeWireValue');
         throw EventDecodeRejected(reason: DecodeRejectionReason.emptyPayload, eventType: eventTypeWireValue);
       }
       if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
         if (willDecrypt) {
-          _onLog?.call(LogLevel.warn, 'decode: refused plaintext payload on encrypted event type=$eventTypeWireValue senderId=$senderId');
+          _onLog?.call(LogLevel.warn, 'decode: refused plaintext payload on encrypted event type=$eventTypeWireValue');
           throw EventDecodeRejected(reason: DecodeRejectionReason.plaintextOnEncryptedType, eventType: eventTypeWireValue);
         }
         return _decodePlaintextJson(encodedPayload, eventTypeWireValue: eventTypeWireValue, senderId: senderId);
       }
 
       final Uint8List wireBytes = base64Decode(encodedPayload);
-      _onLog?.call(LogLevel.debug, 'decode: base64 decoded eventType=$eventTypeWireValue senderId=$senderId wireBytes=${wireBytes.length}');
+      _onLog?.call(LogLevel.debug, 'decode: base64 decoded eventType=$eventTypeWireValue wireBytes=${wireBytes.length}');
 
       Uint8List decompressInput;
       if (willDecrypt) {
@@ -162,7 +162,7 @@ class SignalCodec {
           decompressInput = result.bytes;
           _onLog?.call(
             LogLevel.debug,
-            'decode: decrypted eventType=$eventTypeWireValue senderId=$senderId '
+            'decode: decrypted eventType=$eventTypeWireValue '
             'cipherBytes=${wireBytes.length} compressedBytes=${result.bytes.length} '
             'sessionRegenerated=${result.sessionRegenerated}',
           );
@@ -172,7 +172,7 @@ class SignalCodec {
         }
       } else {
         decompressInput = wireBytes;
-        _onLog?.call(LogLevel.debug, 'decode: plaintext (policy) eventType=$eventTypeWireValue senderId=$senderId');
+        _onLog?.call(LogLevel.debug, 'decode: plaintext (policy) eventType=$eventTypeWireValue');
       }
 
       // PRD-141 Phase D2 — the decrypt above stays on the calling (UI) isolate
@@ -187,7 +187,7 @@ class SignalCodec {
         result = decodeUncompressedJson(decompressInput);
         _onLog?.call(
           LogLevel.info,
-          'decode: non-gzip payload accepted (AM-1809 fallback) eventType=$eventTypeWireValue senderId=$senderId '
+          'decode: non-gzip payload accepted (AM-1809 fallback) eventType=$eventTypeWireValue '
           'bytes=${decompressInput.length}',
         );
       } else {
@@ -197,7 +197,7 @@ class SignalCodec {
       }
       _onLog?.call(
         LogLevel.debug,
-        'decode: done eventType=$eventTypeWireValue senderId=$senderId '
+        'decode: done eventType=$eventTypeWireValue '
         'compressedBytes=${decompressInput.length} fieldCount=${result.length}',
       );
       return result;
@@ -205,9 +205,9 @@ class SignalCodec {
       rethrow;
     } catch (e, st) {
       if (e is DecryptionFailure) {
-        _onLog?.call(LogLevel.warn, 'decode: decryption failure senderId=$senderId reason=${e.reason}');
+        _onLog?.call(LogLevel.warn, 'decode: decryption failure kind=${e.kind.name}');
       } else {
-        _onLog?.call(LogLevel.warn, 'decode: failed senderId=$senderId error=$e');
+        _onLog?.call(LogLevel.warn, 'decode: failed error=${e.runtimeType}');
       }
       Error.throwWithStackTrace(e, st);
     }
@@ -216,13 +216,13 @@ class SignalCodec {
   Map<String, dynamic> _decodePlaintextJson(String encodedPayload, {required String eventTypeWireValue, required String senderId}) {
     if (encodedPayload.trimLeft().startsWith('[')) {
       final Object? parsed = jsonDecode(encodedPayload);
-      _onLog?.call(LogLevel.debug, 'decode: raw JSON list eventType=$eventTypeWireValue senderId=$senderId');
+      _onLog?.call(LogLevel.debug, 'decode: raw JSON list eventType=$eventTypeWireValue');
       return <String, dynamic>{'items': parsed};
     }
 
     final Object? parsed = jsonDecode(encodedPayload);
     if (parsed is Map<String, dynamic>) {
-      _onLog?.call(LogLevel.debug, 'decode: raw JSON map eventType=$eventTypeWireValue senderId=$senderId');
+      _onLog?.call(LogLevel.debug, 'decode: raw JSON map eventType=$eventTypeWireValue');
       return parsed;
     }
     if (parsed is Map) {
@@ -237,14 +237,11 @@ class SignalCodec {
   /// no JSON serialization, no compression, no base64 encoding.
   /// Auto-establishes a session if one does not exist.
   Future<Uint8List> encryptRawBytes(Uint8List plaintext, {required String recipientId}) async {
-    _onLog?.call(LogLevel.debug, 'encryptRawBytes: start recipientId=$recipientId plaintextBytes=${plaintext.length}');
+    _onLog?.call(LogLevel.debug, 'encryptRawBytes: start plaintextBytes=${plaintext.length}');
     await _sessionManager.ensureSession(recipientId);
     final SignalProtocolAddress address = _addressParser.parse(recipientId);
     final Uint8List cipher = await _encryptionService.encryptBytes(plaintext, address);
-    _onLog?.call(
-      LogLevel.debug,
-      'encryptRawBytes: done recipientId=$recipientId plaintextBytes=${plaintext.length} cipherBytes=${cipher.length}',
-    );
+    _onLog?.call(LogLevel.debug, 'encryptRawBytes: done plaintextBytes=${plaintext.length} cipherBytes=${cipher.length}');
     return cipher;
   }
 
@@ -253,12 +250,12 @@ class SignalCodec {
   /// Unlike [decode], this performs ONLY Signal Protocol decryption —
   /// no base64 decoding, no decompression, no JSON parsing.
   Future<Uint8List> decryptRawBytes(Uint8List ciphertext, {required String senderId}) async {
-    _onLog?.call(LogLevel.debug, 'decryptRawBytes: start senderId=$senderId cipherBytes=${ciphertext.length}');
+    _onLog?.call(LogLevel.debug, 'decryptRawBytes: start cipherBytes=${ciphertext.length}');
     final SignalProtocolAddress address = _addressParser.parse(senderId);
     final DecryptionResult result = await _decryptionService.decryptBytes(ciphertext, address);
     _onLog?.call(
       LogLevel.debug,
-      'decryptRawBytes: done senderId=$senderId cipherBytes=${ciphertext.length} '
+      'decryptRawBytes: done cipherBytes=${ciphertext.length} '
       'plaintextBytes=${result.bytes.length} sessionRegenerated=${result.sessionRegenerated}',
     );
     return result.bytes;
@@ -303,7 +300,7 @@ class SignalCodec {
     } catch (_) {
       groupId = null;
     }
-    _onLog?.call(LogLevel.warn, 'decode: Sender-Key message is no longer supported senderId=$senderId groupId=${groupId ?? ''}');
+    _onLog?.call(LogLevel.warn, 'decode: Sender-Key message is no longer supported');
     throw DecryptionFailure(
       peerId: senderId,
       reason: 'Sender-Key group messages are no longer supported',
@@ -322,7 +319,7 @@ class SignalCodec {
   /// This is NOT called on decode failure. Decode failures leave the
   /// session intact — the Double Ratchet is self-healing.
   Future<void> resetPeerSession(String peerId) {
-    _onLog?.call(LogLevel.info, 'resetPeerSession: peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'resetPeerSession');
     return _sessionManager.resetPeerSession(peerId);
   }
 
@@ -334,7 +331,7 @@ class SignalCodec {
   /// strands the peer with a deleted session. Emits [PeerSecureChannelReset]
   /// only on the success path.
   Future<void> rebuildPeerSession(String peerId) {
-    _onLog?.call(LogLevel.info, 'rebuildPeerSession: peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'rebuildPeerSession');
     return _sessionManager.rebuildSession(peerId);
   }
 
@@ -342,14 +339,14 @@ class SignalCodec {
   /// fetched [bundle] (a sibling device's `signal_identities` entry). Idempotent
   /// (no-op if a session exists). See [InternalSessionManager.ensureSessionWithBundle].
   Future<void> ensureSessionWithBundle(String peerId, RemotePreKeyData bundle) {
-    _onLog?.call(LogLevel.info, 'ensureSessionWithBundle: peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'ensureSessionWithBundle');
     return _sessionManager.ensureSessionWithBundle(peerId, bundle);
   }
 
   /// Removes a sibling device session while retaining its identity pin and
   /// durable decision. See [InternalSessionManager.deleteSession].
   Future<void> removeSession(String peerId) {
-    _onLog?.call(LogLevel.info, 'removeSession: peerId=$peerId');
+    _onLog?.call(LogLevel.info, 'removeSession');
     return _sessionManager.deleteSession(peerId);
   }
 }

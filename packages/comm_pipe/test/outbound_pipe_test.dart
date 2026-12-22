@@ -14,6 +14,7 @@ void main() {
     late StatusTracker tracker;
     late OutboundPipe pipe;
     late Clock clock;
+    late List<String> logs;
 
     setUp(() {
       store = InMemoryEventStore();
@@ -21,6 +22,7 @@ void main() {
       codecs = CodecRegistry();
       tracker = StatusTracker();
       clock = SystemClock();
+      logs = <String>[];
       pipe = OutboundPipe(
         store: store,
         transport: transport,
@@ -29,6 +31,7 @@ void main() {
         batchInterval: const Duration(milliseconds: 9999),
         clock: clock,
         registry: kTestEventTypeRegistry,
+        onLog: (level, message) => logs.add(message),
       );
     });
 
@@ -71,6 +74,10 @@ void main() {
       // (which the app bridges to markRecipientFailed).
       expect(statusEvents.where((StatusChangeEvent e) => e.recipientAddr == 'r2' && e.status == EventStatus.failed), hasLength(1));
       expect(tickets['r2']!.currentStatus, EventStatus.failed);
+      final failure = logs.singleWhere((line) => line.startsWith('outbound encode failed'));
+      expect(failure, contains('StateError'));
+      expect(failure, isNot(contains('r2')));
+      expect(failure, isNot(contains('simulated')));
       expect(tickets.keys.toSet(), <String>{'r1', 'r2', 'r3'}, reason: 'every recipient still gets a ticket');
     });
 

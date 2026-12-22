@@ -87,10 +87,11 @@ void main() {
       await adapter.onPeerRestored('alice');
 
       final Iterable<({LogLevel level, String message})> info = captured.where(
-        (({LogLevel level, String message}) c) =>
-            c.level == LogLevel.info && c.message.contains('CryptoSessionAdapter.onPeerRestored peerId=alice'),
+        (({LogLevel level, String message}) c) => c.level == LogLevel.info && c.message.contains('CryptoSessionAdapter.onPeerRestored'),
       );
       expect(info, hasLength(1));
+      expect(codec.resetCalls, <String>['alice']);
+      expect(captured.toString(), isNot(contains('alice')));
     });
 
     test('emits no log line when no onLog callback is wired', () async {

@@ -135,6 +135,7 @@ class CodecTestEnv {
     PreKeyProvider? alicePreKeyProviderOverride,
     PreKeyProvider? bobPreKeyProviderOverride,
     bool bobAcceptUncompressedPayloads = false,
+    LogFn? onLog,
   }) async {
     aliceKeys = ParticipantKeys.generate();
     bobKeys = ParticipantKeys.generate();
@@ -165,11 +166,11 @@ class CodecTestEnv {
       ),
     );
 
-    aliceEventStream = SignalCryptoEventStreamImpl();
-    bobEventStream = SignalCryptoEventStreamImpl();
+    aliceEventStream = SignalCryptoEventStreamImpl(onLog: onLog);
+    bobEventStream = SignalCryptoEventStreamImpl(onLog: onLog);
 
-    aliceSessionService = SignalSessionService(protocolStore: aliceStore);
-    bobSessionService = SignalSessionService(protocolStore: bobStore);
+    aliceSessionService = SignalSessionService(protocolStore: aliceStore, onLog: onLog);
+    bobSessionService = SignalSessionService(protocolStore: bobStore, onLog: onLog);
 
     aliceProvider = bobKeys.buildProvider();
     bobProvider = aliceKeys.buildProvider();
@@ -177,8 +178,9 @@ class CodecTestEnv {
     final EncryptionPolicy effectivePolicy = policy ?? kTestPolicy;
 
     aliceCodec = SignalCodec(
-      encryptionService: SignalEncryptionService(protocolStore: aliceStore),
-      decryptionService: SignalDecryptionService(protocolStore: aliceStore, eventSink: aliceEventStream),
+      onLog: onLog,
+      encryptionService: SignalEncryptionService(protocolStore: aliceStore, onLog: onLog),
+      decryptionService: SignalDecryptionService(protocolStore: aliceStore, eventSink: aliceEventStream, onLog: onLog),
       compressionService: CompressionService(),
       preKeyProvider: alicePreKeyProviderOverride ?? aliceProvider,
       encryptionPolicy: effectivePolicy,
@@ -187,8 +189,9 @@ class CodecTestEnv {
     );
 
     bobCodec = SignalCodec(
-      encryptionService: SignalEncryptionService(protocolStore: bobStore),
-      decryptionService: SignalDecryptionService(protocolStore: bobStore, eventSink: bobEventStream),
+      onLog: onLog,
+      encryptionService: SignalEncryptionService(protocolStore: bobStore, onLog: onLog),
+      decryptionService: SignalDecryptionService(protocolStore: bobStore, eventSink: bobEventStream, onLog: onLog),
       compressionService: CompressionService(),
       preKeyProvider: bobPreKeyProviderOverride ?? bobProvider,
       encryptionPolicy: effectivePolicy,

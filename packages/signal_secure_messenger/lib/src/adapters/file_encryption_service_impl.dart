@@ -19,7 +19,7 @@ class FileEncryptionServiceImpl {
 
   /// Encrypts [file] for secure transfer.
   Future<FileEncryptionResult> encryptFile({required File file, required String messageId}) async {
-    _onLog?.call(LogLevel.info, 'FileEncryptionServiceImpl.encryptFile messageId=$messageId');
+    _onLog?.call(LogLevel.info, 'FileEncryptionServiceImpl.encryptFile');
     final String outputPath = '${file.parent.path}/encrypted_$messageId';
     final EncryptedFileResult result = await _fileCrypto.encryptFile(file.path, outputPath);
     final String opaqueKey = _serializeKeyMaterial(result);
@@ -28,7 +28,7 @@ class FileEncryptionServiceImpl {
 
   /// Decrypts a file using the opaque key string from the sender.
   Future<File> decryptFile({required File encryptedFile, required String outputPath, required String fileEncryptionKey}) async {
-    _onLog?.call(LogLevel.info, 'FileEncryptionServiceImpl.decryptFile out=$outputPath');
+    _onLog?.call(LogLevel.info, 'FileEncryptionServiceImpl.decryptFile');
     final EncryptedFileResult keyMaterial = _deserializeKeyMaterial(fileEncryptionKey);
     final String path = await _fileCrypto.decryptFile(encryptedFile.path, outputPath, keyMaterial);
     return File(path);

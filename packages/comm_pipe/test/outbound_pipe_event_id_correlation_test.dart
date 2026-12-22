@@ -1,35 +1,23 @@
+import 'dart:convert';
+
 import 'package:comm_pipe/comm_pipe.dart';
 import 'package:test/test.dart';
 
 import 'fixtures/test_event_types.dart';
 import 'helpers.dart';
 
-/// AM-1936 — a rejected send must be traceable back to the send that made it.
-///
-/// The production line that opened the ticket read, in full:
-///   `event rejected by server: eventId=#u557 payloadSize=260B`
-/// and `#u557` appeared **exactly once** in a 3047-line export. The reason was
-/// not that the export was short on lines: `OutboundPipe` logs an `outbound:`
-/// line at `info` for every non-steady-state send, carrying the event name,
-/// the recipient and a payload preview. It just labelled that line with a
-/// `Uuid().v4()` minted inside the log call and stored nowhere, so it shared no
-/// identifier with the entry, the store row, or the server's per-event
-/// response. Two lines about the same send, no way to join them.
-///
-/// AM-1936's first draft closed the gap by copying the recipient addr onto the
-/// reject line instead. That was the wrong half to fix — the addr had been
-/// deliberately stripped from that `warn` line (AM-1596), and it was already
-/// present on `outbound:` anyway. These tests pin the join instead, so the
-/// reject line can stay free of the peer address.
+/// AM-1936 — correlate a rejected send by wire event ID without logging the peer or payload.
 void main() {
   group('AM-1936 — the outbound log line is joinable to the entry it describes', () {
     late InMemoryEventStore store;
     late OutboundPipe pipe;
     late List<String> logs;
+    late List<LogLevel> levels;
 
     setUp(() {
       store = InMemoryEventStore();
       logs = <String>[];
+      levels = <LogLevel>[];
       pipe = OutboundPipe(
         store: store,
         transport: MockOutboundTransport(),
@@ -38,7 +26,10 @@ void main() {
         batchInterval: const Duration(milliseconds: 9999),
         clock: SystemClock(),
         registry: kTestEventTypeRegistry,
-        onLog: (LogLevel _, String message) => logs.add(message),
+        onLog: (LogLevel level, String message) {
+          levels.add(level);
+          logs.add(message);
+        },
       );
     });
 
@@ -58,7 +49,44 @@ void main() {
       expect(outboundLine(), isNot(contains('clientUuid=')), reason: 'the old label named a value that existed nowhere else');
     });
 
-    test('a fan-out logs each recipient under that recipient own entry id', () async {
+    for (final (type, payload, keepalive, expectedLevel) in [
+      (TestEventTypes.directMessage, {'text': 'private-text'}, false, LogLevel.info),
+      (
+        TestEventTypes.directMessage,
+        {
+          'group_call': {'key': 'private-key', 'capability': 'private-capability'},
+        },
+        false,
+        LogLevel.info,
+      ),
+      (TestEventTypes.incomingCall, {'sdp': 'private-offer${'x' * 2048}'}, false, LogLevel.info),
+      (TestEventTypes.renegotiateCall, {'kind': 'private-keepalive'}, true, LogLevel.debug),
+      (
+        EventType.commPipeAck,
+        {
+          'acknowledgedEventUuids': ['private-ack'],
+        },
+        false,
+        LogLevel.debug,
+      ),
+    ]) {
+      test('${type.wireValue} (${payload.keys.single}) retains its wire data but logs only diagnostics', () async {
+        await pipe.enqueue(
+          type: type,
+          payload: payload,
+          recipients: ['private-recipient'],
+          metadata: {'keepalive': keepalive, 'chatId': 'private-chat'},
+        );
+        final entry = store.outbound.single;
+        expect(entry.recipientAddr, 'private-recipient');
+        expect(jsonDecode(entry.encodedPayload), payload);
+        expect(levels.single, expectedLevel);
+        expect(logs.single, contains('eventId=${entry.eventId}'));
+        expect(logs.single, isNot(contains('private-')));
+      });
+    }
+
+    test('a fan-out logs each entry ID without recipient details', () async {
       await pipe.enqueue(
         type: TestEventTypes.directMessage,
         payload: <String, dynamic>{'text': 'group'},
@@ -68,13 +96,8 @@ void main() {
       final List<String> lines = logs.where((String l) => l.startsWith('outbound: ')).toList(growable: false);
       expect(lines.length, 3);
 
-      // Each line must pair ITS recipient with ITS entry id. A single shared
-      // id across the fan-out would still satisfy "the id is in the store" but
-      // would make a per-recipient rejection untraceable — which is exactly
-      // the group-message case the ticket cares about.
       for (final OutboundEntry entry in store.outbound) {
-        final String line = lines.singleWhere((String l) => l.contains('eventId=${entry.eventId}'));
-        expect(line, contains('recipient=${entry.recipientAddr}'));
+        expect(lines, contains('outbound: eventId=${entry.eventId} eventName=${entry.type.wireValue}'));
       }
     });
 

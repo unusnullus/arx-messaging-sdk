@@ -11,7 +11,7 @@ import 'package:pipe_log/pipe_log.dart';
 /// its `connectionErrorHandler` so every observed error log includes:
 ///
 /// * `error.runtimeType` (e.g. `SocketException`, `HttpException`);
-/// * `OSError.errorCode` and `osError.message` when the error wraps a
+/// * `OSError.errorCode` when the error wraps a
 ///   `SocketException` with a non-null `osError` — `errorCode=9` is
 ///   the EBADF case observed in the 2026-05-13 production capture;
 /// * the most-recent observed lifecycle state name (or `none` if no
@@ -20,26 +20,15 @@ import 'package:pipe_log/pipe_log.dart';
 ///   error waves are easy to correlate.
 String formatInboundConnectionError({required Object? error, required String? lastLifecycle, required int errorsSinceStartup}) {
   final StringBuffer buffer = StringBuffer('connection error: ');
-  if (error == null) {
-    buffer.write('null');
-  } else {
-    final dynamic dyn = error;
-    try {
-      final dynamic message = dyn.message;
-      buffer.write(message ?? error);
-    } catch (_) {
-      buffer.write(error);
-    }
-  }
-  buffer.write(' runtimeType=${error?.runtimeType}');
-  final dynamic dyn = error;
+  if (error == null) buffer.write('null ');
+  buffer.write('runtimeType=${error?.runtimeType}');
+  // Keep the numeric code without logging messages, addresses or URLs.
   try {
-    final dynamic osError = dyn.osError;
-    if (osError != null) {
-      buffer.write(' osErrorCode=${osError.errorCode} osErrorMessage=${osError.message}');
-    }
+    final dynamic dyn = error;
+    final Object? code = dyn.osError?.errorCode;
+    if (code is int) buffer.write(' osErrorCode=$code');
   } catch (_) {
-    // No osError property — non-SocketException error, ignore.
+    // Not all errors have an osError property.
   }
   buffer.write(' lastLifecycle=${lastLifecycle ?? 'none'}');
   buffer.write(' errorsSinceStartup=$errorsSinceStartup');
@@ -408,8 +397,8 @@ class PusherInboundReconnectController {
           onRefresh();
         }
       });
-    } catch (error, stackTrace) {
-      onLog?.call(LogLevel.error, 'reconnect action failed: kind=${kind.name} error=$error\n$stackTrace');
+    } catch (error) {
+      onLog?.call(LogLevel.error, 'reconnect action failed: kind=${kind.name} error=${error.runtimeType}');
     } finally {
       _actionInFlight = false;
     }

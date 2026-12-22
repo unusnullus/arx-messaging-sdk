@@ -52,7 +52,7 @@ class DedupTracker {
     try {
       await _store.evictProcessedBefore(cutoff);
     } catch (error) {
-      _onLog?.call(LogLevel.warn, 'failed to evict old dedup rows: cutoff=$cutoff error=$error');
+      _onLog?.call(LogLevel.warn, 'failed to evict old dedup rows: cutoff=$cutoff error=${error.runtimeType}');
     }
   }
 }

@@ -148,10 +148,7 @@ class SignalDecryptionService {
     bool? allowIdentityRotation,
   }) async {
     final String senderRegistrationId = sender.getName();
-    _onLog?.call(
-      LogLevel.debug,
-      'decryptBytes: start sender=$senderRegistrationId:${sender.getDeviceId()} cipherBytes=${ciphertext.length}',
-    );
+    _onLog?.call(LogLevel.debug, 'decryptBytes: start cipherBytes=${ciphertext.length}');
 
     // AM-1809 — the message type comes from the bytes, before any crypto runs
     // and without reading a session. Bytes that are neither type are malformed;
@@ -160,7 +157,7 @@ class SignalDecryptionService {
     try {
       info = await _engine.inspect(ciphertext);
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'decryptBytes: unreadable payload sender=$senderRegistrationId error=$e');
+      _onLog?.call(LogLevel.warn, 'decryptBytes: unreadable payload error=${e.runtimeType}');
       events.add(PeerSecureChannelDecryptFailed(senderRegistrationId, kind: classifyDecryptFailure(e)));
       rethrow;
     }
@@ -173,7 +170,7 @@ class SignalDecryptionService {
       if (info.isPreKey) {
         _onLog?.call(
           LogLevel.info,
-          'decryptBytes: PreKeySignalMessage sender=$senderRegistrationId cipherBytes=${ciphertext.length} '
+          'decryptBytes: PreKeySignalMessage cipherBytes=${ciphertext.length} '
           'version=${info.messageVersion} kyber=${info.kyberPreKeyId != null}',
         );
         bytes = await _decryptPreKeyWithIdentityRotation(
@@ -188,15 +185,12 @@ class SignalDecryptionService {
       }
       _onLog?.call(
         LogLevel.debug,
-        'decryptBytes: decoded sender=$senderRegistrationId preKey=${info.isPreKey} version=${info.messageVersion} '
+        'decryptBytes: decoded preKey=${info.isPreKey} version=${info.messageVersion} '
         'cipherBytes=${ciphertext.length} plaintextBytes=${bytes.length}',
       );
       return DecryptionResult(bytes: bytes, sessionRegenerated: info.isPreKey, senderRegistrationId: senderRegistrationId);
     } catch (e, st) {
-      _onLog?.call(
-        LogLevel.warn,
-        'decryptBytes: failed sender=$senderRegistrationId preKey=${info.isPreKey} hadSession=$hadSession error=$e',
-      );
+      _onLog?.call(LogLevel.warn, 'decryptBytes: failed preKey=${info.isPreKey} hadSession=$hadSession error=${e.runtimeType}');
       final Object effective = _effectiveFailure(e, info: info, hadSession: hadSession);
       // PRD-235 IT-1 — a DuplicateMessageException is a benign replay (a requeued
       // message whose key was already consumed), NOT a broken session. Emitting a
@@ -275,18 +269,14 @@ class SignalDecryptionService {
       _onLog?.call(
         LogLevel.warn,
         '[identityRotation] decryptBytes: PreKeySignalMessage carries a changed peer identity '
-        'sender=${sender.getName()}:${sender.getDeviceId()} — auto-accepting (inbound PreKey path) and retrying',
+        '— auto-accepting (inbound PreKey path) and retrying',
       );
       await _protocolStore.saveIdentity(sender, e.key);
       if (await _protocolStore.containsSession(sender)) {
         await _protocolStore.deleteSession(sender);
       }
       final Uint8List bytes = await _engine.decrypt(_protocolStore, sender, info, ciphertext);
-      _onLog?.call(
-        LogLevel.info,
-        '[identityRotation] decryptBytes: PreKeySignalMessage decoded after auto-accepted identity change '
-        'sender=${sender.getName()}:${sender.getDeviceId()}',
-      );
+      _onLog?.call(LogLevel.info, '[identityRotation] decryptBytes: PreKeySignalMessage decoded after auto-accepted identity change');
       return bytes;
     }
   }

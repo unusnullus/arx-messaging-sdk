@@ -32,9 +32,9 @@ class SignalCryptoEventStreamImpl implements CryptoEventStream, CryptoEventSink 
 
   String _describe(CryptoEvent event) {
     return switch (event) {
-      PeerSecureChannelRefreshed() => 'PeerSecureChannelRefreshed(peerId=${event.peerId})',
-      PeerSecureChannelReset() => 'PeerSecureChannelReset(peerId=${event.peerId})',
-      PeerSecureChannelDecryptFailed() => 'PeerSecureChannelDecryptFailed(peerId=${event.peerId}, kind=${event.kind.name})',
+      PeerSecureChannelRefreshed() => 'PeerSecureChannelRefreshed',
+      PeerSecureChannelReset() => 'PeerSecureChannelReset',
+      PeerSecureChannelDecryptFailed() => 'PeerSecureChannelDecryptFailed(kind=${event.kind.name})',
     };
   }
 }

@@ -86,7 +86,7 @@ class SignalKeyDatabase {
     factory.verifyKey(readOnly: readOnly);
     final SqliteDatabase database = SqliteDatabase.withFactory(factory, maxReaders: kSignalKeyDbMaxReaders);
     final SignalKeyDatabase instance = SignalKeyDatabase._(database, onLog: onLog);
-    onLog?.call(LogLevel.debug, 'SignalKeyDatabase.open ${_basename(path)} readOnly=$readOnly encrypted=${encryptionKey != null}');
+    onLog?.call(LogLevel.debug, 'SignalKeyDatabase.open readOnly=$readOnly encrypted=${encryptionKey != null}');
     if (!readOnly) {
       try {
         await instance._migrate();
@@ -98,7 +98,7 @@ class SignalKeyDatabase {
     instance.dao = CypherKeyDao(database);
     instance.identityChanges = SqliteIdentityChangeStore(database);
     if (!readOnly) {
-      onLog?.call(LogLevel.info, 'SignalKeyDatabase schema ready ${_basename(path)}');
+      onLog?.call(LogLevel.info, 'SignalKeyDatabase schema ready');
     }
     instance._register();
     return instance;
@@ -293,15 +293,7 @@ CREATE TABLE SignalKeyMigration (
     // Unregister FIRST so a throwing/hanging close cannot leave a dead handle in
     // [_live] for [quiesceAllForSuspend] to walk on every later suspend.
     _unregister();
-    _onLog?.call(LogLevel.info, 'SignalKeyDatabase.close ${_basename(path)}');
+    _onLog?.call(LogLevel.info, 'SignalKeyDatabase.close');
     await _database.close();
   }
-}
-
-String _basename(String path) {
-  if (path.isEmpty) {
-    return '(empty)';
-  }
-  final int slash = path.lastIndexOf('/');
-  return slash < 0 ? path : path.substring(slash + 1);
 }

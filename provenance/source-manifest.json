@@ -1302,10 +1302,10 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "096c001326392878d0b37e6e876725d485f2174749f19e810b86609d1fe67c37",
+      "candidate_sha256": "5c8414daddac4e991e2a64ec1c32a865c76c5432efe84253dda88c9db2094d9f",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
@@ -1319,15 +1319,17 @@
       "source_path": "packages/comm_pipe/lib/src/heartbeat/heartbeat_controller.dart",
       "path": "packages/comm_pipe/lib/src/heartbeat/heartbeat_controller.dart",
       "source_sha256": "9d73cb62a83797ae6f243479f3d1cc463f5d0380b521a4aa3263d91394e5be27",
-      "candidate_sha256": "9d73cb62a83797ae6f243479f3d1cc463f5d0380b521a4aa3263d91394e5be27",
-      "adaptation": null
+      "candidate_sha256": "9a8350a4e227d63f49f0ddec53a6a77c3a98675aea3175f64b4f5140c7364716",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/dedup_tracker.dart",
       "path": "packages/comm_pipe/lib/src/inbound/dedup_tracker.dart",
       "source_sha256": "03b5dc1c12805359ed603f2d0767b7a1b041bb0b4c5aeecb168f6666635f81be",
-      "candidate_sha256": "03b5dc1c12805359ed603f2d0767b7a1b041bb0b4c5aeecb168f6666635f81be",
-      "adaptation": null
+      "candidate_sha256": "287d6dfeada95d7ef18c7c533d8b73ac4ff08284bee2d9c3a87260c547471ba0",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/dispatcher.dart",
@@ -1340,10 +1342,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "cbe057ed865a1e3d7ba091e2d57e9dfc6321718d3cbd5b2baa677be5d75864df",
+      "candidate_sha256": "be89b1ea62ccd691efef03be6408d2edd2a1263fb779fa2a599c15a07e24d3f7",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it)."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1385,9 +1387,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "546852ff80822aa6ea82939aaebd9244f7e5a2ea3720c968ed2c179050e2294a",
+      "candidate_sha256": "cfafb27d445c09abdeb35b2430deb806a417bc4eeb06251c3bc900c150251f54",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -1429,9 +1431,9 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "e6413d4fdb35bc7ffb2f307f5ad0cfd2764cfbadb073caf5870a9f35f58360da",
+      "candidate_sha256": "38ad312223a6fa2ad5675f0ea3d7c3832607b0b59677358497db812532247e8e",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first."
+      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
@@ -1486,8 +1488,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/fetch_inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/fetch_inbound_transport.dart",
       "source_sha256": "199df1c78cff9d7165c2221aee032e1f489a0946df1bec9aa28e41396a7a98f8",
-      "candidate_sha256": "199df1c78cff9d7165c2221aee032e1f489a0946df1bec9aa28e41396a7a98f8",
-      "adaptation": null
+      "candidate_sha256": "78235745b3e33d62a189ca486991cc3b8888724d37e92cb32f84a68ac543878d",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/http/default_http.dart",
@@ -1521,23 +1524,25 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "source_sha256": "27d8a30ab0a2d18301cf4f8d483cdad7f6709a8e345fb93f3ec26171939d4935",
-      "candidate_sha256": "27d8a30ab0a2d18301cf4f8d483cdad7f6709a8e345fb93f3ec26171939d4935",
-      "adaptation": null
+      "candidate_sha256": "3c7366ab395d42c0b25da436c5399e4e34a063cb55e83dea118b54622c8c8aaa",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "source_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "candidate_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "adaptation": null
+      "candidate_sha256": "b9cabe42696dae11af6fc0364ea835b134e0cd4c90cb793a39bfa354b409ee41",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "source_sha256": "876ff2ed26b5c5cd05cb8ee40eeff07db97494ed8c7b64fae1070ff42cc10d0b",
-      "candidate_sha256": "df4ef83f1ab57963518280736487de0de075554615e799d72292977966cdd491",
+      "candidate_sha256": "adc79099ec3cc4272ee4271b4737e54c10e728b686b3631a71ae207e5f3cfb9d",
       "adaptation": null,
-      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test. AM-5007 (PRD-336): the calls.e2e.* nodes of the encrypted 1:1 call types in the batch template, and the timedOut metadata key sent as timed_out on the envelope, with their transport tests."
+      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test. AM-5007 (PRD-336): the calls.e2e.* nodes of the encrypted 1:1 call types in the batch template, and the timedOut metadata key sent as timed_out on the envelope, with their transport tests. AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_additional_channels.dart",
@@ -1606,8 +1611,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/outbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/outbound_transport.dart",
       "source_sha256": "db1258215c6547f6813154cee18f93ea0147bb293a2a1a0aa8f1478a206ae28d",
-      "candidate_sha256": "db1258215c6547f6813154cee18f93ea0147bb293a2a1a0aa8f1478a206ae28d",
-      "adaptation": null
+      "candidate_sha256": "c520cbd27bfc4bf65694ad00f7971c8b346ae5f5f1abafc7ef24751a07701723",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Clarify the distinction between server results and safe log output."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/single_event_fetcher.dart",
@@ -1863,9 +1869,9 @@
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
       "path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
       "source_sha256": "b4ca2b17355dcb2093aa47bef1ea091361c9bf5a9d2fa5366b5a88bded8f0f09",
-      "candidate_sha256": "f4727fb00e19d3701209645fa93111dcda1bae5692d98523f346315f8f953788",
+      "candidate_sha256": "485b50fa6a30c6015a0ea6fddfdf9c69d8196bbe61e4ae4d1a7ef509edf5cffc",
       "adaptation": null,
-      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test."
+      "sdk_change": "Add call-recording events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test. AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_initial_subscription_test.dart",
@@ -1899,9 +1905,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
+      "candidate_sha256": "5563ca24821b7c4a775c8167f2de493e0e3bb734fa9342e06f0dd4da56490f08",
       "adaptation": null,
-      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7"
+      "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -1914,8 +1921,9 @@
       "source_path": "packages/comm_pipe/test/outbound_pipe_event_id_correlation_test.dart",
       "path": "packages/comm_pipe/test/outbound_pipe_event_id_correlation_test.dart",
       "source_sha256": "aaa25179c17a1b963b53399d3cc29f8e23c24f2fb856d7a10b6001cfd8e1e3f5",
-      "candidate_sha256": "aaa25179c17a1b963b53399d3cc29f8e23c24f2fb856d7a10b6001cfd8e1e3f5",
-      "adaptation": null
+      "candidate_sha256": "f9b871f080a8dbc454233736d4a86b6245b154b19313912598e31a5f966ebb62",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_pipe_shutdown_test.dart",
@@ -1928,8 +1936,9 @@
       "source_path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "source_sha256": "fed6d09328660777966f2d9e89e14f714f5eeaf1b56d589f4399b73a1e85196a",
-      "candidate_sha256": "fed6d09328660777966f2d9e89e14f714f5eeaf1b56d589f4399b73a1e85196a",
-      "adaptation": null
+      "candidate_sha256": "e87286f26363d7be536c0435c96e26e62a7ed51e2666bcdadb3f855445d7e05a",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_stall_test.dart",
@@ -1949,8 +1958,9 @@
       "source_path": "packages/comm_pipe/test/pusher_protocol_inbound_transport_test.dart",
       "path": "packages/comm_pipe/test/pusher_protocol_inbound_transport_test.dart",
       "source_sha256": "62880443c2dfc73ff374ea49217455fe35611929cad0ebc9a89170bbeaf73227",
-      "candidate_sha256": "62880443c2dfc73ff374ea49217455fe35611929cad0ebc9a89170bbeaf73227",
-      "adaptation": null
+      "candidate_sha256": "daf29a7248afac530b29b52b5db4fef2ab2e9d53cc8b25e7b1b26603cd2a6db4",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/comm_pipe/test/receive_context_binding_test.dart",
@@ -2063,8 +2073,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/fetch_inbound_transport_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/fetch_inbound_transport_test.dart",
       "source_sha256": "24b0137ad7dc6deb5a8a4d4482b2fa8041aa603c7ce703a932378dc312d286cd",
-      "candidate_sha256": "24b0137ad7dc6deb5a8a4d4482b2fa8041aa603c7ce703a932378dc312d286cd",
-      "adaptation": null
+      "candidate_sha256": "e9ac89dd0c34c1dcbea2f557b43c4ee8a8ae82f97e9884e90b5ba8ef88b247e1",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_additional_channels_test.dart",
@@ -2091,8 +2102,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "source_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "candidate_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "adaptation": null
+      "candidate_sha256": "bab2bb0ab3283013bbe906d620de73afa6cd1ec09a8e9fd6976f651b8153c36c",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
@@ -2455,9 +2467,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "source_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "candidate_sha256": "dd955608f1bbe70536c53fe366a9dead559693751c49b76dc464f9889fed237e",
+      "candidate_sha256": "e821087e84c450fafd8c7ce01e41400a69340bc3192cc4c0f70102f5c56e6e3d",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode.dart",
@@ -2491,9 +2503,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "c8fb6a98a6762a4ccf153394b082c612dbb11b2629165747d548ee93754533db",
+      "candidate_sha256": "1922d027529338f4bea318c36a8609936f5dc1be3457f1aaf06e6545dd79a86c",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_message_type.dart",
@@ -2612,30 +2624,33 @@
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_event_stream.dart",
       "path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_event_stream.dart",
       "source_sha256": "93c313f78697978825b0c0120186c51fd5e041665d75d156c118e8d7284fbc21",
-      "candidate_sha256": "93c313f78697978825b0c0120186c51fd5e041665d75d156c118e8d7284fbc21",
-      "adaptation": null
+      "candidate_sha256": "b03ad26f03b7c8ad30b78a577880d444a71e87e8a2f2cf1fbd0a13d3ed15bc07",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "source_sha256": "ef164d756e91985d2c18c4a83f5f898a9a540905db3c94686180e5f593f883e8",
-      "candidate_sha256": "96a987cd37fc3745b94199a487f632268f2a8631d7b8b20b552f6f8bb00ae638",
+      "candidate_sha256": "a9ccde06935a301ad3327fb2620ab611c785d6c97b0ad1380a5875e553ff4061",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_file_crypto_service.dart",
       "path": "packages/signal_crypto/lib/src/facade_impl/signal_file_crypto_service.dart",
       "source_sha256": "7fc8c7bf425865285d8ed5e4c4bf910d49f97a82e435c0e766d6b3eac3f283cc",
-      "candidate_sha256": "7fc8c7bf425865285d8ed5e4c4bf910d49f97a82e435c0e766d6b3eac3f283cc",
-      "adaptation": null
+      "candidate_sha256": "5ae858b403cdd8163e847b45c5554599d135c0849ae1f234b1f4081f487f7594",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/file_crypto/aes_gcm_impl.dart",
       "path": "packages/signal_crypto/lib/src/file_crypto/aes_gcm_impl.dart",
       "source_sha256": "b096b62f432eb1de71c6fc722a4cd6236ecf0ce70f8bf58a2564ba4aeff028f8",
-      "candidate_sha256": "b096b62f432eb1de71c6fc722a4cd6236ecf0ce70f8bf58a2564ba4aeff028f8",
-      "adaptation": null
+      "candidate_sha256": "e29d6730552d568678dd06434815c13a6a482864f2f3f095cdfb3c8234bea81d",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/file_crypto/aes_gcm_isolate_payloads.dart",
@@ -2714,9 +2729,9 @@
       "source_path": "packages/signal_crypto/lib/src/keys/pre_key_bundle_builder.dart",
       "path": "packages/signal_crypto/lib/src/keys/pre_key_bundle_builder.dart",
       "source_sha256": "56a793ed53dc3acafa29bdb44740f755da4546bf90a3cc37920437c82d30b531",
-      "candidate_sha256": "b05ce484d6194b1025826d650ecd161f5830002a69f9401e0a5a21f20d024bb0",
+      "candidate_sha256": "773abbcc4421f0318586ff9d3627076a0556311a73cf079175f62f110ad3ab9c",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/keys/registration_keys.dart",
@@ -2804,8 +2819,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "source_sha256": "d1a4a91c8fdd0c6ce28eca8924b618788d9379a8e114feeeee79cdee1340a95c",
-      "candidate_sha256": "d1a4a91c8fdd0c6ce28eca8924b618788d9379a8e114feeeee79cdee1340a95c",
-      "adaptation": null
+      "candidate_sha256": "388db7cf85b6dd6469ca20fec8d9f8946e4a6fab3877e64639d1a1590c1a2bd5",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
@@ -2878,17 +2894,17 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "source_sha256": "b3d0e8b1c6b4e2ab78202fdec90dfa16edc815e7b5240a906521411d314f38d4",
-      "candidate_sha256": "21a9c5d7340de23b2afac8b4ef67c6059fe585dbb9cd5415312bdb2204978c88",
+      "candidate_sha256": "6d6469b04a411fff8a37a6348ee425dffa5b968af1b741ef94272a752b1abc5e",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/encryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/encryption_service.dart",
       "source_sha256": "a4da31e3027b98aee6fcd548b7fa0d593d4cc1be7268208f2a496d51ee5d361c",
-      "candidate_sha256": "03020b978318e786343f56be5dbee687da29477b00f8bfd1b25d2738028a2f00",
+      "candidate_sha256": "f731d815998cd2ee68ce0a99d09dd27343617fbe8d51d36b93d85d2ac40bf358",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/group_decryption_service.dart",
@@ -2944,9 +2960,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "source_sha256": "be393cce3110d560960c9fda13930a6506bd8802fd8387cbbabe21cf60191595",
-      "candidate_sha256": "770e4b3976cc3f9fea5368b0476213cd9aa996489443299e3077a6df18b72661",
+      "candidate_sha256": "d16ff92040418de29da846259027d41d26a203a9279994c6a379933b2d8c37b2",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/skdm_service.dart",
@@ -3021,9 +3037,9 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_identity_key_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_identity_key_store.dart",
       "source_sha256": "e18302a0df8ae55f2f44fad66ddb0a5dba0cd3d1481cb4e3217380340e48f1fe",
-      "candidate_sha256": "e58ae2b88e6a17fcaf3e65b4cf391e54dde58f99cbfb62a376accbafabcccff1",
+      "candidate_sha256": "aa2b0716d3fee0e3123815efdfd576bacc4bcee37190ddac1b6a16380255d288",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_pre_key_store.dart",
@@ -3052,9 +3068,9 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_session_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_session_store.dart",
       "source_sha256": "2f41864416994d1df23da567f4e29c72a7586f04260b89a3aeb20b3a0286eb90",
-      "candidate_sha256": "c2403c0895a4a43fac54b712cc22c41a8dd057c1814cd1ca8fd47492e0bb2951",
+      "candidate_sha256": "bc92f18697a32122e45111fcb9d494e0d8bf749482c5c43f15c97dd33c60d73a",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_signed_pre_key_store.dart",
@@ -3153,9 +3169,9 @@
       "source_path": "packages/signal_crypto/test/codec/helpers/codec_test_env.dart",
       "path": "packages/signal_crypto/test/codec/helpers/codec_test_env.dart",
       "source_sha256": "9e0f020f77014ad82efa9e2efdab88d45e3eeb9c5e0ffd437df4d137d5e456be",
-      "candidate_sha256": "6816b03782cbd6e666a7604b98bd79cbc8a70ba1641b368f4a5c50d1bf57d755",
+      "candidate_sha256": "717e86f95030cc7b78ed2f4da488a7f49087cd6fd2da24829f50e3d915ce8b05",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
@@ -3200,9 +3216,9 @@
       "source_path": "packages/signal_crypto/test/codec/signal_codec_encode_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_encode_test.dart",
       "source_sha256": "796d374156af5b111bfa895aa3d7289dd0ece93a73a0e13dceeac0ded56e415d",
-      "candidate_sha256": "1929a509702cdc0f34a8602264db392aaedfc051641462341ec38314420c0061",
+      "candidate_sha256": "b787d18b44c6ed3db48168fd33614b33c6a91833e85a6f19bd0895925f37ccd8",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_group_test.dart",
@@ -3294,8 +3310,9 @@
       "source_path": "packages/signal_crypto/test/facade/crypto_event_stream_test.dart",
       "path": "packages/signal_crypto/test/facade/crypto_event_stream_test.dart",
       "source_sha256": "956ac5f6c063f18d4731a01d39eddd5ba9bccc56fd700c234055054ba7997392",
-      "candidate_sha256": "956ac5f6c063f18d4731a01d39eddd5ba9bccc56fd700c234055054ba7997392",
-      "adaptation": null
+      "candidate_sha256": "5e98271de9cabcd24a91328b7d77b95a21763adc1937a46c6c72df08082aeac4",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart",
@@ -3856,15 +3873,17 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/crypto_session_adapter.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/crypto_session_adapter.dart",
       "source_sha256": "1a623725fdb9816c370d3310ca8da6933ee982d3a53071e7e17d575e62a8b457",
-      "candidate_sha256": "1a623725fdb9816c370d3310ca8da6933ee982d3a53071e7e17d575e62a8b457",
-      "adaptation": null
+      "candidate_sha256": "e36d33fc91a01de6d21c7ded49b77fdc092d491574c3f8d2bccb92cdcde59934",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/file_encryption_service_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/file_encryption_service_impl.dart",
       "source_sha256": "236efa9f670ac4cf5fa1edadcf010f836d094def1599ff08599708fe69f1b0dd",
-      "candidate_sha256": "236efa9f670ac4cf5fa1edadcf010f836d094def1599ff08599708fe69f1b0dd",
-      "adaptation": null
+      "candidate_sha256": "52123893a11eda505ad8a504be6f953cc194c2d8735618ca90afeee17063684d",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
@@ -3967,9 +3986,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "source_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "candidate_sha256": "1e867006310555897ea41d7066ff2612a1ec68616274dd2a073c8ae0ca289354",
+      "candidate_sha256": "d6aff086135b0e16a337a8c7ed858c32f381862918a97d82c9a31852f0474cee",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/file_encryption_result.dart",
@@ -4075,16 +4094,17 @@
       "source_path": "packages/signal_secure_messenger/test/adapters/crypto_session_adapter_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/crypto_session_adapter_test.dart",
       "source_sha256": "a60c97cfb1cc622a6e091f050b909a1ea1933dc797b97f3d1b997439178c3b54",
-      "candidate_sha256": "4bba5ab19dfaaefe2beaae31ea341f2b2294efacae2b33af85914e8c0490b7a9",
+      "candidate_sha256": "2a2afe1d75f5af690b32710cf3413457857965060243fa6aaf3fd4ff766b648f",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/adapters/file_encryption_service_impl_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/file_encryption_service_impl_test.dart",
       "source_sha256": "babe17df7ddaa05070d7051c83d47d97be225be6199dd6c36458474f267669bb",
-      "candidate_sha256": "babe17df7ddaa05070d7051c83d47d97be225be6199dd6c36458474f267669bb",
-      "adaptation": null
+      "candidate_sha256": "91108c31562314947f0b9483e7293245b31cbba9dc0c35024cd79412434dcfbb",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
@@ -4201,8 +4221,9 @@
       "source_path": "packages/signal_secure_messenger/test/secure_messenger_impl_test.dart",
       "path": "packages/signal_secure_messenger/test/secure_messenger_impl_test.dart",
       "source_sha256": "f79f39c8a5d09f1a48adadd3be323a9a14789eec7de2dda0d538098860296163",
-      "candidate_sha256": "f79f39c8a5d09f1a48adadd3be323a9a14789eec7de2dda0d538098860296163",
-      "adaptation": null
+      "candidate_sha256": "b1dabca170d581d509029326d9ee8296932acac87f5e24bd8607b1dbecdd413a",
+      "adaptation": null,
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/types/file_encryption_result_test.dart",

@@ -52,17 +52,16 @@ class SignalSessionService {
   }
 
   Future<void> _buildSessionLocked(SignalProtocolAddress address, PreKeyBundle preKeyBundle, {required bool allowIdentityRotation}) async {
-    final String addressTag = '${address.getName()}:${address.getDeviceId()}';
     _onLog?.call(
       LogLevel.info,
-      'buildSession: start address=$addressTag '
+      'buildSession: start '
       'preKeyId=${preKeyBundle.getPreKeyId()} signedPreKeyId=${preKeyBundle.getSignedPreKeyId()} '
-      'remoteRegistrationId=${preKeyBundle.getRegistrationId()} deviceId=${preKeyBundle.getDeviceId()}',
+      'deviceId=${preKeyBundle.getDeviceId()}',
     );
 
     try {
       await _engine.processPreKeyBundle(_protocolStore, address, preKeyBundle);
-      _onLog?.call(LogLevel.info, 'buildSession: success address=$addressTag');
+      _onLog?.call(LogLevel.info, 'buildSession: success');
     } on UntrustedIdentityException catch (e) {
       // AM-1720 Phase 1a — the unauthenticated (heal) path must not rotate.
       // Rethrow BEFORE touching the identity store: the pin survives, and the
@@ -71,27 +70,24 @@ class SignalSessionService {
         _onLog?.call(
           LogLevel.warn,
           '[identityRotation] buildSession: REFUSED — peer identity changed on an unauthenticated path, '
-          'pinned identity kept address=$addressTag',
+          'pinned identity kept',
         );
         rethrow;
       }
       // Observability for the deferred block-vs-warn decision: count how often a
       // changed peer identity is auto-accepted in the field. Address tag only —
       // never key bytes, fingerprints, or handles.
-      _onLog?.call(
-        LogLevel.warn,
-        '[identityRotation] buildSession: auto-accepting changed peer identity address=$addressTag — saving and retrying',
-      );
+      _onLog?.call(LogLevel.warn, '[identityRotation] buildSession: auto-accepting changed peer identity — saving and retrying');
       await _protocolStore.saveIdentity(address, e.key);
       try {
         await _engine.processPreKeyBundle(_protocolStore, address, preKeyBundle);
-        _onLog?.call(LogLevel.info, '[identityRotation] buildSession: success after identity rotation address=$addressTag');
+        _onLog?.call(LogLevel.info, '[identityRotation] buildSession: success after identity rotation');
       } catch (retryError) {
-        _onLog?.call(LogLevel.warn, 'buildSession: retry failed address=$addressTag error=$retryError');
+        _onLog?.call(LogLevel.warn, 'buildSession: retry failed error=${retryError.runtimeType}');
         rethrow;
       }
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'buildSession: failed address=$addressTag error=$e');
+      _onLog?.call(LogLevel.warn, 'buildSession: failed error=${e.runtimeType}');
       rethrow;
     }
   }
@@ -107,17 +103,13 @@ class SignalSessionService {
   }
 
   Future<void> _processPreKeyMessageLocked(SignalProtocolAddress address, Uint8List bytes) async {
-    final String addressTag = '${address.getName()}:${address.getDeviceId()}';
     try {
       final SignalCiphertextInfo info = await _engine.inspect(bytes);
-      _onLog?.call(
-        LogLevel.info,
-        'processPreKeyMessage: address=$addressTag preKeyId=${info.preKeyId ?? 'none'} signedPreKeyId=${info.signedPreKeyId}',
-      );
+      _onLog?.call(LogLevel.info, 'processPreKeyMessage: preKeyId=${info.preKeyId ?? 'none'} signedPreKeyId=${info.signedPreKeyId}');
       await _engine.decrypt(_protocolStore, address, info, bytes);
-      _onLog?.call(LogLevel.info, 'processPreKeyMessage: success address=$addressTag');
+      _onLog?.call(LogLevel.info, 'processPreKeyMessage: success');
     } catch (e) {
-      _onLog?.call(LogLevel.warn, 'processPreKeyMessage: failed address=$addressTag error=$e');
+      _onLog?.call(LogLevel.warn, 'processPreKeyMessage: failed error=${e.runtimeType}');
       rethrow;
     }
   }
@@ -132,7 +124,7 @@ class SignalSessionService {
     return sessionCryptoMutex.run(
       address.getName(),
       () => runProtocolTransaction(_protocolStore, () async {
-        _onLog?.call(LogLevel.info, 'deleteSession: address=${address.getName()}:${address.getDeviceId()}');
+        _onLog?.call(LogLevel.info, 'deleteSession');
         await _protocolStore.deleteSession(address);
         if (clearIdentity) {
           await _protocolStore.removeIdentity(address);
@@ -143,7 +135,7 @@ class SignalSessionService {
 
   /// Deletes all sessions for [name] (registration ID string).
   Future<void> deleteAllSessions(String name) {
-    _onLog?.call(LogLevel.info, 'deleteAllSessions: name=$name');
+    _onLog?.call(LogLevel.info, 'deleteAllSessions');
     return sessionCryptoMutex.run(name, () => runProtocolTransaction(_protocolStore, () => _protocolStore.deleteAllSessions(name)));
   }
 
@@ -159,10 +151,7 @@ class SignalSessionService {
     final SignalSessionInfo? info = await _engine.sessionInfo(_protocolStore, address);
     if (info == null) return false;
     if (!info.canEncrypt) {
-      _onLog?.call(
-        LogLevel.info,
-        'hasUsableSession: stored session cannot encrypt (unanswered and too old) address=${address.getName()}:${address.getDeviceId()}',
-      );
+      _onLog?.call(LogLevel.info, 'hasUsableSession: stored session cannot encrypt (unanswered and too old)');
     }
     return info.canEncrypt;
   }
@@ -176,7 +165,7 @@ class SignalSessionService {
   /// removal do not call this. Erasing a pin enables TOFU and is not approval
   /// of a changed identity. Account lifecycle/wipe policy owns such erasure.
   Future<void> removeIdentity(SignalProtocolAddress address) {
-    _onLog?.call(LogLevel.info, 'removeIdentity: address=${address.getName()}:${address.getDeviceId()}');
+    _onLog?.call(LogLevel.info, 'removeIdentity');
     return sessionCryptoMutex.run(
       address.getName(),
       () => runProtocolTransaction(_protocolStore, () => _protocolStore.removeIdentity(address)),

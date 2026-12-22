@@ -372,8 +372,8 @@ class HeartbeatController {
     unawaited(() async {
       try {
         await action();
-      } catch (error, stackTrace) {
-        _log(LogLevel.error, 'heartbeat: $label threw: $error\n$stackTrace');
+      } catch (error) {
+        _log(LogLevel.error, 'heartbeat: $label threw: ${error.runtimeType}');
       }
     }());
   }

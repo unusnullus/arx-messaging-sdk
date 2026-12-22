@@ -54,6 +54,28 @@ void main() {
       await transport.dispose();
     });
 
+    test('malformed fetch entries, JSON and transport errors stay out of logs', () async {
+      final logs = <String>[];
+      final fetch = HttpFetchInboundTransport(
+        config: HttpFetchInboundTransportConfig(
+          endpoint: Uri.parse('https://example.test/events?token=private-token'),
+          get: getter.call,
+          onLog: (level, message) => logs.add(message),
+        ),
+      );
+      addTearDown(fetch.dispose);
+      getter.respond = (_) =>
+          const HttpFetchGetResponse(statusCode: 200, body: '{"data":{"events":["private-raw",{"payload":"private-entry"}]}}');
+      expect((await fetch.drainPending()).emitted, 0);
+      getter.respond = (_) => const HttpFetchGetResponse(statusCode: 200, body: 'private-invalid-json');
+      expect((await fetch.drainPending()).emitted, 0);
+      getter.error = StateError('private-exception');
+      expect((await fetch.drainPending()).outcome, FetchDrainOutcome.transportError);
+      expect(logs.join(), contains('entry skipped'));
+      expect(logs.join(), contains('StateError'));
+      expect(logs.join(), isNot(contains('private-')));
+    });
+
     test('parses a fully-populated event into a RawInboundEvent', () async {
       getter.respond = (_) => _ok(<Map<String, dynamic>>[
         <String, dynamic>{

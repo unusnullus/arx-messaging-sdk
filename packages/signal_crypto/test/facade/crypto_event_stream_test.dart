@@ -76,10 +76,9 @@ void main() {
       expect(logs, hasLength(2));
       expect(logs[0].$1, equals(LogLevel.info));
       expect(logs[0].$2, contains('PeerSecureChannelRefreshed'));
-      expect(logs[0].$2, contains('peer-A'));
       expect(logs[1].$1, equals(LogLevel.info));
       expect(logs[1].$2, contains('PeerSecureChannelReset'));
-      expect(logs[1].$2, contains('peer-B'));
+      expect(logs.toString(), isNot(contains('peer-')));
 
       streamWithLog.dispose();
     });
