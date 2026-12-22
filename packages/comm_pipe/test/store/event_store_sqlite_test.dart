@@ -617,6 +617,62 @@ void main() {
       expect(ready.map((OutboundEntry e) => e.eventId).toList(), <String>['call1', 'reaction1', 'msg1']);
     });
 
+    // AM-5007 (PRD-336 §9.3): the encrypted 1:1 call types are served first, as the plaintext ones are.
+    test('dequeueReady serves a queued call_e2e_candidates before an older direct_message', () async {
+      store = await EventStoreSqlite.open(dbPath: dbPath, clock: clock, registry: kTestEventTypeRegistry);
+      await store!.enqueue(
+        const OutboundEntry(eventId: 'msg-old', type: TestEventTypes.directMessage, recipientAddr: 'r1', encodedPayload: '{}', createdAt: 1),
+      );
+      await store!.enqueue(
+        const OutboundEntry(
+          eventId: 'cand-new',
+          type: TestEventTypes.callE2eCandidates,
+          recipientAddr: 'r1',
+          encodedPayload: '{}',
+          createdAt: 2,
+        ),
+      );
+
+      final List<OutboundEntry> ready = await store!.dequeueReady(limit: 10);
+      expect(ready.map((OutboundEntry e) => e.eventId).toList(), <String>['cand-new', 'msg-old']);
+    });
+
+    test('dequeueReady: offer, accept, renegotiate, keepalive and candidates are tier 1; reject, end and recording keep their age', () async {
+      store = await EventStoreSqlite.open(dbPath: dbPath, clock: clock, registry: kTestEventTypeRegistry);
+      OutboundEntry entry(String id, EventType type, int createdAt) =>
+          OutboundEntry(eventId: id, type: type, recipientAddr: 'r1', encodedPayload: '{}', createdAt: createdAt);
+
+      // Enqueued in no particular order; tier 1 sorts by age, the rest by tier and then age.
+      for (final OutboundEntry e in <OutboundEntry>[
+        entry('reject', TestEventTypes.callE2eReject, 4),
+        entry('keepalive', TestEventTypes.callE2eKeepalive, 13),
+        entry('msg', TestEventTypes.directMessage, 2),
+        entry('candidates', TestEventTypes.callE2eCandidates, 14),
+        entry('rec-started', TestEventTypes.callE2eRecordingStarted, 5),
+        entry('offer', TestEventTypes.callE2eOffer, 10),
+        entry('reaction', TestEventTypes.messageReaction, 3),
+        entry('renegotiate', TestEventTypes.callE2eRenegotiate, 12),
+        entry('end', TestEventTypes.callE2eEnd, 1),
+        entry('accept', TestEventTypes.callE2eAccept, 11),
+      ]) {
+        await store!.enqueue(e);
+      }
+
+      final List<OutboundEntry> ready = await store!.dequeueReady(limit: 20);
+      expect(ready.map((OutboundEntry e) => e.eventId).toList(), <String>[
+        'offer',
+        'accept',
+        'renegotiate',
+        'keepalive',
+        'candidates',
+        'reaction',
+        'end',
+        'msg',
+        'reject',
+        'rec-started',
+      ]);
+    });
+
     test('dequeueReady skips SUBMITTED entries regardless of tier', () async {
       store = await EventStoreSqlite.open(dbPath: dbPath, clock: clock, registry: kTestEventTypeRegistry);
       final int now = DateTime.now().millisecondsSinceEpoch;
@@ -1403,7 +1459,8 @@ void main() {
         // The production shape: the real excluded list, bound as dequeueReady
         // binds it, in both maxAttempts forms.
         final List<String> excluded = EventStoreSqlite.tier3ExcludedTypes;
-        expect(excluded, hasLength(5));
+        // AM-5007: the four plaintext call types and the five encrypted ones, and the reaction.
+        expect(excluded, hasLength(10));
         for (final bool limitsAttempts in <bool>[false, true]) {
           final String tier3 = plan(
             EventStoreSqlite.readyOtherTypesSql(excludedTypeCount: excluded.length, limitsAttempts: limitsAttempts),

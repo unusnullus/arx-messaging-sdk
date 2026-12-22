@@ -629,6 +629,21 @@ class HttpBatchOutboundTransport implements OutboundTransport {
         'scheduled': <String, dynamic>{
           'delivery': <Map<String, dynamic>>[],
         },
+        // AM-5007 (PRD-336 §3.1): the 1:1 call signalling that travels Signal-encrypted, one node per
+        // event type (`call_e2e_*`). Missing here, the send throws StateError('Batch node
+        // "calls.e2e.offer" is not in batch schema') and fails the whole batch. batch-ingest drops a
+        // node it does not know, so the nodes must be in both places. offer, accept, renegotiate and
+        // candidates have a payload cap of their own in [kBatchApiMaxInnerPayloadCharsByNode].
+        'e2e': <String, dynamic>{
+          'offer': <Map<String, dynamic>>[],
+          'accept': <Map<String, dynamic>>[],
+          'candidates': <Map<String, dynamic>>[],
+          'renegotiate': <Map<String, dynamic>>[],
+          'keepalive': <Map<String, dynamic>>[],
+          'reject': <Map<String, dynamic>>[],
+          'end': <Map<String, dynamic>>[],
+          'recording': <String, dynamic>{'started': <Map<String, dynamic>>[], 'stopped': <Map<String, dynamic>>[]},
+        },
       },
       'chats': <String, dynamic>{
         'settings': <Map<String, dynamic>>[],
@@ -745,6 +760,10 @@ class HttpBatchOutboundTransport implements OutboundTransport {
       // diverges from the call identity; `message_id`/`messageId` keeps one stable
       // id across every fanned device (source metadata key stays `callMessageId`).
       if (event.metadata['callMessageId'] != null) 'message_id': event.metadata['callMessageId'],
+      // AM-5007 (PRD-336 §3.3) — an encrypted end or ring cancel says in the clear whether the call
+      // timed out, as `is_video` says whether it is a video call: the server reads it to write the
+      // missed-call row and the cancel push, and it can no longer read the body.
+      if (event.metadata['timedOut'] != null) 'timed_out': event.metadata['timedOut'],
       // AM-2478 — opaque push collapse hint. The sender decides which of its
       // own notifications should replace one another (a live-location share
       // reuses one value for every tick, a static pin sends a value unique to
