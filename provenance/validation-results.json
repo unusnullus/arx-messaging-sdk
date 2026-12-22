@@ -132,9 +132,10 @@
     "iOS simulator example build",
     "Firefox 160.0.1 WASM tests; baseline and candidate"
   ],
-  "platform_ci": "Hosted workflow: https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml. Acceptance requires all eight jobs to pass at the consumed commit; see docs/validation.md.",
+  "platform_ci": "Hosted workflow: https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml. The extraction workflow had eight jobs. See docs/building.md for the current checks.",
   "not_application_acceptance": true,
-  "clean_checkout_revision": "fac423ce3a6a2040933057fb07f2dbb0e4c58908",
+  "clean_checkout_tree": "cf19318ab8a8426099fe10adde5c9c49473a6596",
+  "equivalent_sdk_commit": "51f119de2418d9ccb1ceb592b5484bfbe90ae2fc",
   "clean_checkout_pub_cache": "Fresh empty cache; public hosted dependencies only; no private ARX checkout used",
   "runtime_changes_after_clean_checkout": "None; subsequent changes are documentation, CI tooling and stronger sender-ACK assertion in the example",
   "additional_checks": {

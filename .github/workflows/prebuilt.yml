@@ -123,7 +123,7 @@ jobs:
         with:
           name: reviewed-signal-matrix
           path: packages/arx_signal_rust
-      - name: Open a private refresh PR
+      - name: Open a draft PR for the rebuilt artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.ref_name }}
@@ -150,7 +150,7 @@ jobs:
         with:
           flutter-version: '3.41.6'
           cache: false
-      - name: Test the exact private Git revision from an empty consumer
+      - name: Test the PR revision with an empty Pub cache
         env:
           SDK_REVISION: ${{ github.event.pull_request.head.sha }}
           SDK_READ_TOKEN: ${{ github.token }}

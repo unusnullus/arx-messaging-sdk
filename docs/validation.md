@@ -42,4 +42,15 @@ The bridge regeneration also pins cargo-expand 1.0.127 and the Rust formatter.
 
 [Hosted validation](https://github.com/unusnullus/arx-messaging-sdk/actions/workflows/validate.yml) runs desktop and browser tests, unsigned mobile example builds, fixture compatibility, source scanning and binding regeneration. Consult the run for the exact SDK revision under review.
 
-The baseline counts and log digests are recorded in `provenance/validation-results.json`. Application upgrades, notifications, and other host-specific flows require testing in the consuming application.
+The [validation record](../provenance/validation-results.json) includes the
+test counts, log digests and Git tree ID of the checkout used for the tests.
+The commit listed as `equivalent_sdk_commit` has the same files and different
+commit metadata. To check the snapshot in a full clone, compare the output
+of this command with `clean_checkout_tree` in the record.
+
+```sh
+git rev-parse '51f119de2418d9ccb1ceb592b5484bfbe90ae2fc^{tree}'
+```
+
+Test upgrades, notifications and other application-specific flows in the
+consuming application.
