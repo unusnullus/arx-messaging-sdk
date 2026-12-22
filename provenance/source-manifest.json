@@ -1421,8 +1421,9 @@
       "source_path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "source_sha256": "9c7dda2cc7640e14c9d122a7473d883e19c6c782b2b93576d3d7e1f64fbf5a37",
-      "candidate_sha256": "9c7dda2cc7640e14c9d122a7473d883e19c6c782b2b93576d3d7e1f64fbf5a37",
-      "adaptation": null
+      "candidate_sha256": "6d55d140a0dbec6ff5d51f4c797146d8af2a53699b7e48ea09ee713d3caff336",
+      "adaptation": null,
+      "sdk_change": "AM-5007 (PRD-336): the doc comment of dequeueReady names the encrypted 1:1 call types served in tier 1."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",

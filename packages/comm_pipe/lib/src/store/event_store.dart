@@ -180,7 +180,10 @@ abstract class EventStore {
   ///
   /// **Tiers.** Rows are returned in three tiers, oldest first within each:
   /// the call-signaling wire types first (`incoming_call`, `accepted_call`,
-  /// `renegotiate_call`, `call_candidate_add` — not `end_call`), then
+  /// `renegotiate_call`, `call_candidate_add`, and since AM-5007 the encrypted
+  /// `call_e2e_offer`, `call_e2e_accept`, `call_e2e_renegotiate`,
+  /// `call_e2e_keepalive`, `call_e2e_candidates` — not `end_call`, nor any
+  /// `call_e2e_reject` / `call_e2e_end` / `call_e2e_recording_*`), then
   /// `message_reaction`, then everything else. The first two tiers are EXEMPT from the cooldown — call signaling
   /// is time-critical, and a reaction is cheap and idempotent — and only the
   /// third tier waits. [OutboundEntry.priority] is stored and round-tripped
