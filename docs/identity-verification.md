@@ -42,6 +42,9 @@ Otherwise the SDK asks again, and defers after three tries.
 | `refuse` | `PeerIdentityRefusedException`. No pin or session changes and no prekey is consumed. |
 | `defer` | `PeerIdentityDeferredException`. The same, and the caller retries. |
 
+A peer without a Kyber prekey is refused before the verifier is asked, with
+`MissingKyberPreKeyException`: no session could be started with its key anyway.
+
 A verifier that throws counts as `defer`. Without a verifier a first contact is pinned and
 a changed key is refused.
 

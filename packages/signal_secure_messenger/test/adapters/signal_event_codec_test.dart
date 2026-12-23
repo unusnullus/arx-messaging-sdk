@@ -27,12 +27,14 @@ class _ParticipantKeys {
   final ECKeyPair signedPreKeyPair;
   final Uint8List signedPreKeySignature;
   final ECKeyPair oneTimePreKeyPair;
+  final ({Uint8List record, SignalKyberPreKey public}) kyber;
 
   _ParticipantKeys._({
     required this.identity,
     required this.signedPreKeyPair,
     required this.signedPreKeySignature,
     required this.oneTimePreKeyPair,
+    required this.kyber,
   });
 
   factory _ParticipantKeys.generate() {
@@ -44,6 +46,7 @@ class _ParticipantKeys {
       signedPreKeyPair: signedPreKeyPair,
       signedPreKeySignature: signature,
       oneTimePreKeyPair: Curve.generateKeyPair(),
+      kyber: generateKyberPreKey(identity, 1),
     );
   }
 }
@@ -65,6 +68,9 @@ class _StaticPreKeyProvider implements PreKeyProvider {
       signedPreKeyId: _kSignedPreKeyId,
       publicOneTimePreKey: base64Encode(peer.oneTimePreKeyPair.publicKey.serialize()),
       oneTimePreKeyId: _kOneTimePreKeyId,
+      kyberPreKeyId: peer.kyber.public.id,
+      publicKyberPreKey: base64Encode(peer.kyber.public.publicKey),
+      kyberPreKeySignature: base64Encode(peer.kyber.public.signature),
     );
   }
 }
@@ -107,6 +113,9 @@ class _CodecPair {
         alice.signedPreKeySignature,
       ),
     );
+
+    await bobStore.storeKyberPreKey(bob.kyber.public.id, bob.kyber.record, lastResort: true);
+    await aliceStore.storeKyberPreKey(alice.kyber.public.id, alice.kyber.record, lastResort: true);
 
     final SignalCryptoEventStreamImpl aliceEvents = SignalCryptoEventStreamImpl();
     final SignalCryptoEventStreamImpl bobEvents = SignalCryptoEventStreamImpl();

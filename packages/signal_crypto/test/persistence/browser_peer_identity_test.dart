@@ -73,7 +73,10 @@ void main() {
       final IdentityKeyPair bob = generateIdentityKeyPair();
       final ECKeyPair signed = Curve.generateKeyPair();
       final Uint8List signature = Curve.calculateSignature(bob.getPrivateKey(), signed.publicKey.serialize());
-      final PreKeyBundle bundle = PreKeyBundle(9, 1, null, null, 22, signed.publicKey, signature, bob.getPublicKey());
+      final PreKeyBundle bundle = withKyberPreKey(
+        PreKeyBundle(9, 1, null, null, 22, signed.publicKey, signature, bob.getPublicKey()),
+        generateKyberPreKey(bob, 1).public,
+      );
       final FakeIdentityVerifier verifier = FakeIdentityVerifier(decision);
       final Future<void> build = SignalSessionService(
         protocolStore: store,

@@ -91,7 +91,7 @@ class SignalDecryptionService {
   }
 
   Future<DecryptionResult> _decryptJudged(PeerIdentityGate gate, Uint8List ciphertext, SignalProtocolAddress sender) async {
-    final IdentityKey? claimed = await _claimedIdentity(ciphertext);
+    final IdentityKey? claimed = await _claimedIdentity(ciphertext, sender);
     return _publishing((List<CryptoEvent> events) async {
       Future<DecryptionResult> apply() => _decryptBytesLocked(ciphertext, sender, events);
       if (claimed == null) {
@@ -114,16 +114,24 @@ class SignalDecryptionService {
     });
   }
 
-  /// The identity key a PreKey message claims; null for a whisper, and for
-  /// unreadable bytes, which the decrypt itself reports.
-  Future<IdentityKey?> _claimedIdentity(Uint8List ciphertext) async {
-    final Uint8List? key;
+  /// The identity key the verifier has to be asked about: the one a PreKey
+  /// message claims. Null for a whisper, for unreadable bytes and for a
+  /// message that cannot start a session for want of a Kyber prekey; the
+  /// decrypt itself reports the last two.
+  Future<IdentityKey?> _claimedIdentity(Uint8List ciphertext, SignalProtocolAddress sender) async {
+    final SignalCiphertextInfo info;
     try {
-      key = (await _engine.inspect(ciphertext)).identityKey;
+      info = await _engine.inspect(ciphertext);
     } on MalformedCiphertextException {
       return null;
     }
-    return key == null ? null : IdentityKey.fromBytes(key, 0);
+    final Uint8List? key = info.identityKey;
+    if (key == null) return null;
+    final bool refused = await sessionCryptoMutex.run(
+      sender.getName(),
+      () => _engine.needsMissingKyberPreKey(_protocolStore, sender, info),
+    );
+    return refused ? null : IdentityKey.fromBytes(key, 0);
   }
 
   Future<DecryptionResult> _publishing(Future<DecryptionResult> Function(List<CryptoEvent> events) decrypt) async {
@@ -215,7 +223,7 @@ class SignalDecryptionService {
   /// the network inside it). A changed key is not asked about: this path never
   /// replaces a pin. The returned check runs inside the scope.
   Future<Future<void> Function()?> _judgeBeforePreparing(PeerIdentityGate gate, Uint8List input, SignalProtocolAddress address) async {
-    final IdentityKey? claimed = await _claimedIdentity(input);
+    final IdentityKey? claimed = await _claimedIdentity(input, address);
     if (claimed == null) {
       return null;
     }

@@ -15,8 +15,8 @@ class SignalKyberPreKey {
 
 /// AM-1809 — a remote device's prekey bundle, with the Kyber prekey of a
 /// device on Rust libsignal. With [kyberPreKey] the session is PQXDH; without
-/// it (a Dart libsignal client 0.7.4 device, or PQXDH initiation switched
-/// off) it is X3DH.
+/// it (a Dart libsignal client 0.7.4 device) no session can be started
+/// (AM-5076).
 ///
 /// Extends the Dart library's [PreKeyBundle] so `SignalSessionService
 /// .buildSession` keeps its signature through Phase 1.

@@ -27,6 +27,7 @@ import '../support/signal_test_peer.dart';
 /// from plaintext instead of replaying the original ciphertext.
 void main() {
   setUpAll(ensureSignalRustLoaded);
+
   /// Alice ↔ Bob with the session established in both directions, so Alice's
   /// next message is an ordinary whisper rather than a PreKeySignalMessage.
   Future<({SignalSessionPair pair, SessionCipher aliceCipher})> establishedPair() async {
@@ -54,15 +55,18 @@ void main() {
       signedPreKeyId,
       SignedPreKeyRecord(signedPreKeyId, Int64(DateTime.now().millisecondsSinceEpoch), signedPreKey, signature),
     );
-    return PreKeyBundle(
-      await aliceStore.getLocalRegistrationId(),
-      kSignalDeviceId,
-      preKeyId,
-      preKey.publicKey,
-      signedPreKeyId,
-      signedPreKey.publicKey,
-      signature,
-      identity.getPublicKey(),
+    return withKyberPreKey(
+      PreKeyBundle(
+        await aliceStore.getLocalRegistrationId(),
+        kSignalDeviceId,
+        preKeyId,
+        preKey.publicKey,
+        signedPreKeyId,
+        signedPreKey.publicKey,
+        signature,
+        identity.getPublicKey(),
+      ),
+      await publishKyberPreKey(aliceStore),
     );
   }
 

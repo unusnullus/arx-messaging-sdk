@@ -33,7 +33,11 @@ DecryptFailureKind classifyDecryptFailure(Object error) {
   // heal-eligible instead of collapsing into the `noSession` arm below. It is
   // its own type rather than a subclass of `InvalidMessageException`, so this
   // arm's position is readability, not correctness — it sits beside its sibling.
-  if (error is BundleDesyncException) {
+  // AM-5076 — a classical first message is never readable here. It takes the
+  // repair of a failed first contact: quarantine, then a session rebuilt from
+  // the peer's bundle, on which the peer sends again. No kind of its own, so
+  // hosts' sets of repairable kinds keep covering it.
+  if (error is BundleDesyncException || error is MissingKyberPreKeyException) {
     return DecryptFailureKind.bundleDesync;
   }
   // AM-968 — the lost-session marker wraps the same raw protobuf error the

@@ -86,6 +86,7 @@ void main() {
         ),
       );
 
+      final SignalKyberPreKey kyber = await publishKyberPreKey(remoteStore);
       final RemotePreKeyData data = RemotePreKeyData(
         publicIdentityKey: base64Encode(remoteIdentity.getPublicKey().serialize()),
         publicSignedPreKey: base64Encode(remoteSignedPreKeyPair.publicKey.serialize()),
@@ -93,6 +94,9 @@ void main() {
         signedPreKeyId: signedPreKeyId,
         publicOneTimePreKey: base64Encode(remoteOneTimePreKeyPair.publicKey.serialize()),
         oneTimePreKeyId: oneTimePreKeyId,
+        kyberPreKeyId: kyber.id,
+        publicKyberPreKey: base64Encode(kyber.publicKey),
+        kyberPreKeySignature: base64Encode(kyber.signature),
       );
 
       final PreKeyBundle bundle = bundleBuilder.buildFromRemoteData(peerId: 'remote', data: data);

@@ -109,6 +109,7 @@ void main() {
     await receiver.setLocalIdentityKeyPair(await pair.bobStore.getIdentityKeyPair());
     await receiver.storePreKey(31337, await pair.bobStore.loadPreKey(31337));
     await receiver.storeSignedPreKey(22, await pair.bobStore.loadSignedPreKey(22));
+    await _copyKyberPreKey(pair.bobStore, receiver);
     final SignalEncryptionService encryptor = SignalEncryptionService(protocolStore: pair.aliceStore);
     final Uint8List first = await encryptor.encryptBytes(Uint8List.fromList(<int>[1]), pair.bobAddress);
     final Uint8List second = await encryptor.encryptBytes(Uint8List.fromList(<int>[2]), pair.bobAddress);
@@ -175,6 +176,7 @@ void main() {
       await receiver.setLocalIdentityKeyPair(await pair.bobStore.getIdentityKeyPair());
       await receiver.storePreKey(31337, await pair.bobStore.loadPreKey(31337));
       await receiver.storeSignedPreKey(22, await pair.bobStore.loadSignedPreKey(22));
+      await _copyKyberPreKey(pair.bobStore, receiver);
       final Uint8List ciphertext = await SignalEncryptionService(
         protocolStore: pair.aliceStore,
       ).encryptBytes(Uint8List.fromList(<int>[41, 42]), pair.bobAddress);
@@ -242,15 +244,18 @@ void main() {
     final IdentityKey pin = (await store.getIdentity(pair.bobAddress))!;
     final Uint8List before = (await store.loadSession(pair.bobAddress)).serialize();
     final PreKeyBundle valid = await _bundle(pair.bobStore);
-    final PreKeyBundle invalid = PreKeyBundle(
-      valid.getRegistrationId(),
-      valid.getDeviceId(),
-      valid.getPreKeyId(),
-      valid.getPreKey(),
-      valid.getSignedPreKeyId(),
-      valid.getSignedPreKey(),
-      Uint8List(64),
-      generateIdentityKeyPair().getPublicKey(),
+    final PreKeyBundle invalid = withKyberPreKey(
+      PreKeyBundle(
+        valid.getRegistrationId(),
+        valid.getDeviceId(),
+        valid.getPreKeyId(),
+        valid.getPreKey(),
+        valid.getSignedPreKeyId(),
+        valid.getSignedPreKey(),
+        Uint8List(64),
+        generateIdentityKeyPair().getPublicKey(),
+      ),
+      (valid as SignalPreKeyBundle).kyberPreKey!,
     );
     // The verifier accepts the new key, which then fails signature
     // verification. Neither write may survive the failure.
@@ -483,6 +488,7 @@ void main() {
     );
     await secondReceiver.storePreKey(31337, await pair.bobStore.loadPreKey(31337));
     await secondReceiver.storeSignedPreKey(22, await pair.bobStore.loadSignedPreKey(22));
+    await _copyKyberPreKey(pair.bobStore, secondReceiver);
     final String name = pair.aliceAddress.getName();
     final Completer<void> held = Completer<void>();
     final Completer<void> release = Completer<void>();
@@ -511,15 +517,18 @@ void main() {
 
   test('an invalid bundle releases the operation lock for the next mutation', () async {
     final PreKeyBundle valid = await _bundle(pair.bobStore);
-    final PreKeyBundle invalid = PreKeyBundle(
-      valid.getRegistrationId(),
-      valid.getDeviceId(),
-      valid.getPreKeyId(),
-      valid.getPreKey(),
-      valid.getSignedPreKeyId(),
-      valid.getSignedPreKey(),
-      Uint8List(64),
-      valid.getIdentityKey(),
+    final PreKeyBundle invalid = withKyberPreKey(
+      PreKeyBundle(
+        valid.getRegistrationId(),
+        valid.getDeviceId(),
+        valid.getPreKeyId(),
+        valid.getPreKey(),
+        valid.getSignedPreKeyId(),
+        valid.getSignedPreKey(),
+        Uint8List(64),
+        valid.getIdentityKey(),
+      ),
+      (valid as SignalPreKeyBundle).kyberPreKey!,
     );
     final Future<void> failure = expectLater(sessions.buildSession(pair.bobAddress, invalid), throwsA(isA<InvalidKeyException>()));
     final Future<void> deletion = sessions.deleteSession(pair.bobAddress);
@@ -536,16 +545,24 @@ Future<PreKeyBundle> _bundle(InMemoryProtocolStore store) async {
   final ECKeyPair signed = Curve.generateKeyPair();
   final IdentityKeyPair identity = await store.getIdentityKeyPair();
   final PreKeyRecord oneTime = await store.loadPreKey(31337);
-  return PreKeyBundle(
-    await store.getLocalRegistrationId(),
-    1,
-    31337,
-    oneTime.getKeyPair().publicKey,
-    22,
-    signed.publicKey,
-    Curve.calculateSignature(identity.getPrivateKey(), signed.publicKey.serialize()),
-    identity.getPublicKey(),
+  return withKyberPreKey(
+    PreKeyBundle(
+      await store.getLocalRegistrationId(),
+      1,
+      31337,
+      oneTime.getKeyPair().publicKey,
+      22,
+      signed.publicKey,
+      Curve.calculateSignature(identity.getPrivateKey(), signed.publicKey.serialize()),
+      identity.getPublicKey(),
+    ),
+    await publishKyberPreKey(store),
   );
+}
+
+Future<void> _copyKyberPreKey(SignalProtocolStore from, SignalProtocolStore to) async {
+  final int id = (await from.kyberLastResortPreKeyIds()).single;
+  await to.storeKyberPreKey(id, (await from.loadKyberPreKey(id))!, lastResort: true);
 }
 
 /// Pauses after loading a REAL serialized SQLite record, before cipher mutation.

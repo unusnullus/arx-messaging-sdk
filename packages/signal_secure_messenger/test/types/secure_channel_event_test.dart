@@ -35,6 +35,7 @@ void main() {
         SecureChannelRefreshed() => 'refreshed',
         SecureChannelReset() => 'reset',
         SecureChannelDecryptFailed() => 'decrypt_failed',
+        SecureChannelMissingKyberPreKey() => 'missing_kyber',
       };
       expect(label, 'refreshed');
     });

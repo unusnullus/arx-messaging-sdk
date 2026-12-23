@@ -112,6 +112,7 @@ void main() {
         PeerSecureChannelRefreshed(:final String peerId) => 'refreshed:$peerId',
         PeerSecureChannelReset(:final String peerId) => 'reset:$peerId',
         PeerSecureChannelDecryptFailed(:final String peerId) => 'decrypt_failed:$peerId',
+        PeerMissingKyberPreKey(:final String peerId) => 'missing_kyber:$peerId',
       };
       expect(result, equals('refreshed:a'));
 
@@ -119,6 +120,7 @@ void main() {
         PeerSecureChannelRefreshed(:final String peerId) => 'refreshed:$peerId',
         PeerSecureChannelReset(:final String peerId) => 'reset:$peerId',
         PeerSecureChannelDecryptFailed(:final String peerId) => 'decrypt_failed:$peerId',
+        PeerMissingKyberPreKey(:final String peerId) => 'missing_kyber:$peerId',
       };
       expect(result2, equals('reset:b'));
     });

@@ -9,6 +9,15 @@ import 'package:signal_crypto/src/codec/internal_session_manager.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
+typedef _Kyber = ({Uint8List record, SignalKyberPreKey public});
+
+final Map<String, _Kyber> _kyberByIdentity = <String, _Kyber>{};
+
+/// The Kyber prekey of [identity]; one per identity, so a store and the bundles
+/// served for it agree.
+_Kyber _kyberOf(IdentityKeyPair identity) =>
+    _kyberByIdentity.putIfAbsent(base64Encode(identity.getPublicKey().serialize()), () => generateKyberPreKey(identity, 1));
+
 /// A [PreKeyProvider] backed by a local [InMemoryProtocolStore] for testing.
 /// Returns pre-key data derived from the store's identity and key material.
 class _FakePreKeyProvider implements PreKeyProvider {
@@ -45,6 +54,9 @@ class _FakePreKeyProvider implements PreKeyProvider {
       signedPreKeyId: _signedPreKeyId,
       publicOneTimePreKey: base64Encode(_oneTimePreKeyPair.publicKey.serialize()),
       oneTimePreKeyId: _oneTimePreKeyId,
+      kyberPreKeyId: _kyberOf(_identity).public.id,
+      publicKyberPreKey: base64Encode(_kyberOf(_identity).public.publicKey),
+      kyberPreKeySignature: base64Encode(_kyberOf(_identity).public.signature),
     );
   }
 }
@@ -107,6 +119,8 @@ void main() {
       signedPreKeyId,
       SignedPreKeyRecord(signedPreKeyId, Int64(DateTime.now().millisecondsSinceEpoch), bobSignedPreKeyPair, bobSignedPreKeySignature),
     );
+
+    await bobStore.storeKyberPreKey(_kyberOf(bobIdentity).public.id, _kyberOf(bobIdentity).record, lastResort: true);
 
     sessionService = SignalSessionService(protocolStore: aliceStore);
     addressParser = SignalAddressParser();
@@ -540,6 +554,9 @@ void main() {
         signedPreKeyId: signedPreKeyId,
         publicOneTimePreKey: oneTimePreKeyPair == null ? null : base64Encode(oneTimePreKeyPair.publicKey.serialize()),
         oneTimePreKeyId: oneTimePreKeyId,
+        kyberPreKeyId: _kyberOf(bobIdentity).public.id,
+        publicKyberPreKey: base64Encode(_kyberOf(bobIdentity).public.publicKey),
+        kyberPreKeySignature: base64Encode(_kyberOf(bobIdentity).public.signature),
       );
     }
 

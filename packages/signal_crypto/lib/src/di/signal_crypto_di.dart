@@ -42,9 +42,9 @@ import '../codec/signal_codec.dart';
 /// final codec = locator<SignalCodec>();
 /// ```
 ///
-/// [postQuantumEnabled] is the AM-1809 rollout switch, read on every use:
-/// while it returns false (the default) no Kyber key is generated and every
-/// session this device starts is X3DH.
+/// [postQuantumEnabled] has no effect (AM-5076): every new session needs a
+/// Kyber prekey, so Kyber keys are always generated. It remains so that
+/// existing callers compile.
 abstract final class SignalCryptoDI {
   static void register(
     GetIt locator, {
@@ -82,7 +82,7 @@ abstract final class SignalCryptoDI {
         identityChanges: identityChanges,
         onLog: onLog,
       ),
-      bundleBuilder: PreKeyBundleBuilder(onLog: onLog, initiatePqxdh: postQuantumEnabled),
+      bundleBuilder: PreKeyBundleBuilder(onLog: onLog),
       onLog: onLog,
     );
     locator.registerSingleton<SignalCodec>(codec);
@@ -92,7 +92,6 @@ abstract final class SignalCryptoDI {
       keyGenerator: SignalKeyGenerator(),
       protocolStore: protocolStore,
       onLog: onLog,
-      kyberEnabled: postQuantumEnabled,
     );
     locator.registerSingleton<CryptoKeyManager>(keyManager);
 

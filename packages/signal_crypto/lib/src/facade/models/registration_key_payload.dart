@@ -24,8 +24,8 @@ class RegistrationKeyPayload {
 
   /// The same keys without the Kyber last-resort key: what to commit when the
   /// server did not take it (a backend that predates Kyber prekeys). The
-  /// device then registers as a classic X3DH device and becomes Kyber-capable
-  /// with a later signed-prekey rotation.
+  /// device then registers without Kyber keys: no new session can be started
+  /// with it until a later signed-prekey rotation publishes one.
   RegistrationKeyPayload withoutKyberLastResortPreKey() => RegistrationKeyPayload(
     publicIdentityKey: publicIdentityKey,
     publicSignedPreKey: publicSignedPreKey,

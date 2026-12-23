@@ -1,6 +1,6 @@
 // AM-1809 — PQXDH + SPQR between two devices on the Rust engine, through the
-// same services and stores production uses, and X3DH wherever a Kyber key is
-// missing or PQXDH initiation is switched off.
+// same services and stores production uses. Where a Kyber key is missing no
+// new session is started (AM-5076); established classical ones carry on.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,6 +9,7 @@ import 'package:signal_crypto/signal_crypto_messaging.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 import '../fixtures/dart_0_7_4_unanswered_session.dart';
+import '../support/fake_identity_verifier.dart';
 
 const SignalProtocolAddress _alice = SignalProtocolAddress('alice', kSignalDeviceId);
 const SignalProtocolAddress _bob = SignalProtocolAddress('bob', kSignalDeviceId);
@@ -112,30 +113,60 @@ void main() {
     expect(await bob.store.loadKyberPreKey(lastResort.single), isNotNull);
   });
 
-  test('a bundle without a Kyber prekey gives an X3DH session', () async {
+  test('a bundle without a Kyber prekey is refused and writes nothing', () async {
     final _Device alice = await _Device.create(kyber: true);
     final _Device bob = await _Device.create(kyber: false);
     expect(bob.registration!.kyberLastResortPreKey, isNull);
+    final FakeIdentityVerifier verifier = FakeIdentityVerifier();
 
-    await alice.sessions.buildSession(_bob, PreKeyBundleBuilder().buildFromRemoteData(peerId: 'bob', data: bob.nextBundle()));
-    await _converse(alice, bob);
+    await expectLater(
+      SignalSessionService(
+        protocolStore: alice.store,
+        identityVerifier: verifier,
+      ).buildSession(_bob, PreKeyBundleBuilder().buildFromRemoteData(peerId: 'bob', data: bob.nextBundle())),
+      throwsA(isA<MissingKyberPreKeyException>()),
+    );
 
-    expect((await alice.sessions.sessionInfo(_bob))!.sessionVersion, 3);
-    expect((await bob.sessions.sessionInfo(_alice))!.sessionVersion, 3);
+    expect(await alice.store.containsSession(_bob), isFalse);
+    expect(await alice.store.getIdentity(_bob), isNull);
+    expect(verifier.requests, isEmpty);
   });
 
-  test('with PQXDH initiation switched off a Kyber bundle still gives X3DH, and the switch is read per bundle', () async {
+  test('a bundle without a Kyber prekey leaves an existing session and pin, whoever signed it', () async {
     final _Device alice = await _Device.create(kyber: true);
     final _Device bob = await _Device.create(kyber: true);
-    bool initiate = false;
-    final PreKeyBundleBuilder builder = PreKeyBundleBuilder(initiatePqxdh: () => initiate);
+    await alice.sessions.buildSession(_bob, PreKeyBundleBuilder().buildFromRemoteData(peerId: 'bob', data: bob.nextBundle()));
+    final Uint8List session = (await alice.store.loadSessionBytes(_bob))!;
+    final IdentityKey pin = (await alice.store.getIdentity(_bob))!;
+    final FakeIdentityVerifier verifier = FakeIdentityVerifier();
+    final SignalSessionService service = SignalSessionService(protocolStore: alice.store, identityVerifier: verifier);
 
-    await alice.sessions.buildSession(_bob, builder.buildFromRemoteData(peerId: 'bob', data: bob.nextBundle()));
-    await _converse(alice, bob);
-    expect((await alice.sessions.sessionInfo(_bob))!.sessionVersion, 3);
-    expect(await bob.store.countKyberPreKeys(), 3, reason: 'no Kyber key was used');
+    for (final _Device peer in <_Device>[bob, await _Device.create(kyber: false)]) {
+      final RemotePreKeyData data = peer.nextBundle();
+      final RemotePreKeyData classical = RemotePreKeyData(
+        publicIdentityKey: data.publicIdentityKey,
+        publicSignedPreKey: data.publicSignedPreKey,
+        signedPreKeySignature: data.signedPreKeySignature,
+        signedPreKeyId: data.signedPreKeyId,
+        publicOneTimePreKey: data.publicOneTimePreKey,
+        oneTimePreKeyId: data.oneTimePreKeyId,
+      );
+      await expectLater(
+        service.buildSession(_bob, PreKeyBundleBuilder().buildFromRemoteData(peerId: 'bob', data: classical)),
+        throwsA(isA<MissingKyberPreKeyException>()),
+      );
+    }
 
-    initiate = true;
+    expect(verifier.requests, isEmpty);
+    expect(await alice.store.loadSessionBytes(_bob), session);
+    expect(await alice.store.getIdentity(_bob), pin);
+  });
+
+  test('the retired PQXDH switch changes nothing: a Kyber bundle always gives PQXDH', () async {
+    final _Device alice = await _Device.create(kyber: true);
+    final _Device bob = await _Device.create(kyber: true);
+    final PreKeyBundleBuilder builder = PreKeyBundleBuilder(initiatePqxdh: () => false);
+
     await alice.sessions.buildSession(_bob, builder.buildFromRemoteData(peerId: 'bob', data: bob.nextBundle()));
     await _converse(alice, bob);
     expect((await alice.sessions.sessionInfo(_bob))!.sessionVersion, 4);
@@ -162,14 +193,12 @@ void main() {
   test('a session Dart 0.7.4 started and the peer never answered is replaced, and still decrypts', () async {
     final InMemoryProtocolStore carol = _fixtureStore(kCarolIdentityKeyPair, kCarolRegistrationId);
     await carol.storeSession(_bobAddress, SessionRecord.fromSerialized(base64Decode(kCarolSessionWithBob)));
+    // Bob read Carol's message and replied before the upgrade to v0.110.0.
     final InMemoryProtocolStore fixtureBob = _fixtureStore(kBobIdentityKeyPair, kBobRegistrationId);
-    await fixtureBob.storePreKey(102, PreKeyRecord.fromBuffer(base64Decode(kBobPreKey102)));
-    await fixtureBob.storeSignedPreKey(1, SignedPreKeyRecord.fromSerialized(base64Decode(kBobSignedPreKey1)));
+    await fixtureBob.saveIdentity(_carolAddress, IdentityKey.fromBytes(base64Decode(kCarolIdentityAsPinnedByBob), 0));
+    await fixtureBob.storeSessionBytes(_carolAddress, base64Decode(kBobSessionWithCarolV0741));
     final _Device alice = _Device(carol, null, null);
     final _Device bob = _Device(fixtureBob, null, null);
-
-    // Carol's first PreKey message, written by Dart 0.7.4 before the upgrade.
-    expect(await bob.receive(_carolAddress, base64Decode(kCarolFirstPreKeyMessage)), kCarolFirstPlaintext);
 
     // After the upgrade the stored session exists but cannot encrypt.
     expect(await alice.sessions.hasSession(_bobAddress), isTrue);
@@ -177,10 +206,7 @@ void main() {
     await expectLater(alice.send(_bobAddress, 'x'), throwsA(isA<NoSessionException>()));
 
     // Bob's reply on the old session still decrypts.
-    expect(
-      await alice.receive(_bobAddress, await bob.send(_carolAddress, 'reply on the old session')),
-      'reply on the old session',
-    );
+    expect(await alice.receive(_bobAddress, base64Decode(kBobReplyToCarolV0741)), kBobReplyPlaintext);
     // ...and that reply acknowledges the session, which makes it usable again.
     expect(await alice.sessions.hasUsableSession(_bobAddress), isTrue);
     expect(await bob.receive(_carolAddress, await alice.send(_bobAddress, 'after upgrade')), 'after upgrade');
@@ -190,7 +216,7 @@ void main() {
     final InMemoryProtocolStore carol = _fixtureStore(kCarolIdentityKeyPair, kCarolRegistrationId);
     await carol.storeSession(_bobAddress, SessionRecord.fromSerialized(base64Decode(kCarolSessionWithBob)));
     final _Device alice = _Device(carol, null, null);
-    final _Device bob = await _Device.create(kyber: false);
+    final _Device bob = await _Device.create(kyber: true);
     expect(await alice.sessions.hasUsableSession(_bobAddress), isFalse);
 
     int fetches = 0;
@@ -205,15 +231,40 @@ void main() {
     await codec.encryptRawBytes(Uint8List.fromList(<int>[2]), recipientId: 'bob');
     expect(fetches, 1, reason: 'a usable session is not rebuilt');
   });
+  test('a first message Dart 0.7.4 wrote and nobody read is refused and consumes no prekey', () async {
+    final InMemoryProtocolStore bob = _fixtureStore(kBobIdentityKeyPair, kBobRegistrationId);
+    await bob.storePreKey(102, PreKeyRecord.fromBuffer(base64Decode(kBobPreKey102)));
+    await bob.storeSignedPreKey(1, SignedPreKeyRecord.fromSerialized(base64Decode(kBobSignedPreKey1)));
+
+    await expectLater(
+      _Device(bob, null, null).receive(_carolAddress, base64Decode(kCarolFirstPreKeyMessage)),
+      throwsA(isA<MissingKyberPreKeyException>()),
+    );
+
+    expect(await bob.containsPreKey(102), isTrue);
+    expect(await bob.containsSession(_carolAddress), isFalse);
+    expect(await bob.getIdentity(_carolAddress), isNull);
+  });
+
+  test('ensureSession does not replace a classical session with another when the peer has no Kyber prekey', () async {
+    final InMemoryProtocolStore carol = _fixtureStore(kCarolIdentityKeyPair, kCarolRegistrationId);
+    await carol.storeSession(_bobAddress, SessionRecord.fromSerialized(base64Decode(kCarolSessionWithBob)));
+    final Uint8List before = (await carol.loadSessionBytes(_bobAddress))!;
+    final _Device bob = await _Device.create(kyber: false);
+
+    await expectLater(
+      _codec(carol, bob.nextBundle).encryptRawBytes(Uint8List.fromList(<int>[1]), recipientId: 'bob'),
+      throwsA(isA<MissingKyberPreKeyException>()),
+    );
+    expect(await carol.loadSessionBytes(_bobAddress), before);
+  });
 }
 
 const SignalProtocolAddress _bobAddress = SignalProtocolAddress('bob', kSignalDeviceId);
 const SignalProtocolAddress _carolAddress = SignalProtocolAddress('carol', kSignalDeviceId);
 
-InMemoryProtocolStore _fixtureStore(String identityKeyPair, int registrationId) => InMemoryProtocolStore(
-  identityKeyPair: IdentityKeyPair.fromSerialized(base64Decode(identityKeyPair)),
-  localAddressId: registrationId,
-);
+InMemoryProtocolStore _fixtureStore(String identityKeyPair, int registrationId) =>
+    InMemoryProtocolStore(identityKeyPair: IdentityKeyPair.fromSerialized(base64Decode(identityKeyPair)), localAddressId: registrationId);
 
 class _Events implements CryptoEventSink {
   @override

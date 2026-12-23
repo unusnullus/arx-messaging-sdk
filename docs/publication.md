@@ -17,7 +17,12 @@ What changes for an application that moves from libsignal v0.74.1:
   keys load unchanged.
 - A new session needs a Kyber prekey. A prekey bundle without one, and an
   incoming X3DH PreKey message, fail with
-  `SignalErrorKind.missingKyberPreKey` and write nothing.
+  `SignalErrorKind.missingKyberPreKey` (`MissingKyberPreKeyException` in
+  `signal_crypto` and `signal_secure_messenger`) and write nothing. See
+  [post-quantum session setup](integration.md#post-quantum-session-setup).
+- `postQuantumEnabled` and `PreKeyBundleBuilder.initiatePqxdh` have no effect,
+  and `PreKeyBundleBuilder.build` and `SessionStartKeys` are removed.
+- `SecureMessenger.ensureSessionWithBundle` takes the bundle's Kyber prekey.
 - Device ids must be 1 to 127.
 - Peers still on v0.74.1 interoperate, provided they publish Kyber prekeys.
 - Do not go back. Session records written by v0.110.0 lose messages when

@@ -7,6 +7,7 @@ import 'package:signal_crypto/src/protocol/session_crypto_mutex.dart';
 import '../facade/identity_change_decisions.dart';
 import '../facade/models/peer_device_binding.dart';
 import '../facade/peer_identity_verifier.dart';
+import '../keys/signal_pre_key_bundle.dart';
 import '../store/signal_protocol_store.dart';
 import 'peer_identity_gate.dart';
 import 'rust_signal_engine.dart';
@@ -14,8 +15,8 @@ import 'rust_signal_engine.dart';
 /// Protocol-level Signal session management.
 ///
 /// Builds, queries and deletes sessions. Session establishment runs on Rust
-/// libsignal through [RustSignalEngine] (AM-1809): PQXDH when the bundle
-/// carries a Kyber prekey, X3DH otherwise. App-layer orchestration (API calls, contact updates, dummy
+/// libsignal through [RustSignalEngine] (AM-1809) and is always PQXDH; a
+/// bundle without a Kyber prekey is refused (AM-5076). App-layer orchestration (API calls, contact updates, dummy
 /// events) stays in the app's own `SessionService`.
 class SignalSessionService {
   final SignalProtocolStore _protocolStore;
@@ -44,6 +45,9 @@ class SignalSessionService {
   /// [binding] before anything is written. Its refusal or deferral throws a
   /// [PeerIdentityException].
   ///
+  /// A bundle without a Kyber prekey throws [MissingKyberPreKeyException]
+  /// first: the verifier is not asked and nothing changes.
+  ///
   /// [allowIdentityRotation] controls a bundle whose identity key does NOT
   /// match the one pinned for [address]:
   ///
@@ -59,6 +63,10 @@ class SignalSessionService {
     bool allowIdentityRotation = true,
     PeerDeviceBinding? binding,
   }) {
+    if (preKeyBundle is! SignalPreKeyBundle || preKeyBundle.kyberPreKey == null) {
+      _onLog?.call(LogLevel.warn, 'buildSession: refused, the bundle has no Kyber prekey');
+      return Future<void>.error(MissingKyberPreKeyException(address), StackTrace.current);
+    }
     Future<void> apply() => _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
     final PeerIdentityGate? gate = _gate;
     if (gate == null) {
@@ -102,8 +110,11 @@ class SignalSessionService {
     final Uint8List input = Uint8List.fromList(preKeySignalMessage);
     Future<void> apply() => _processPreKeyMessageLocked(address, input);
     final PeerIdentityGate? gate = _gate;
-    final Uint8List? claimed = gate == null ? null : (await _engine.inspect(input)).identityKey;
-    if (gate == null || claimed == null) {
+    final SignalCiphertextInfo? info = gate == null ? null : await _engine.inspect(input);
+    final Uint8List? claimed = info?.identityKey;
+    // A message that cannot start a session is left to the engine's refusal:
+    // the verifier is not asked about it.
+    if (gate == null || claimed == null || await _engine.needsMissingKyberPreKey(_protocolStore, address, info!)) {
       return sessionCryptoMutex.run(address.getName(), () => runProtocolTransaction(_protocolStore, apply));
     }
     return gate.run(

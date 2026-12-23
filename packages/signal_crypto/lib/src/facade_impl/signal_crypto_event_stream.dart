@@ -34,6 +34,7 @@ class SignalCryptoEventStreamImpl implements CryptoEventStream, CryptoEventSink 
     return switch (event) {
       PeerSecureChannelRefreshed() => 'PeerSecureChannelRefreshed',
       PeerSecureChannelReset() => 'PeerSecureChannelReset',
+      PeerMissingKyberPreKey() => 'PeerMissingKyberPreKey',
       PeerSecureChannelDecryptFailed() => 'PeerSecureChannelDecryptFailed(kind=${event.kind.name})',
     };
   }

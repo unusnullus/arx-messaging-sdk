@@ -18,6 +18,7 @@ class CryptoEventAdapter {
       return switch (event) {
         PeerSecureChannelRefreshed(:final String peerId) => SecureChannelRefreshed(peerId: peerId),
         PeerSecureChannelReset(:final String peerId) => SecureChannelReset(peerId: peerId),
+        PeerMissingKyberPreKey(:final String peerId) => SecureChannelMissingKyberPreKey(peerId: peerId),
         // PRD-235B Phase A — carry the opaque kind name so the host can record
         // `inbound_decrypt_fail{kind}` without importing the crypto enum.
         PeerSecureChannelDecryptFailed(:final String peerId, :final DecryptFailureKind kind) => SecureChannelDecryptFailed(

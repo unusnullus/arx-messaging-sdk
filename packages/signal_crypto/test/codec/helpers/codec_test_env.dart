@@ -24,6 +24,7 @@ class FakePreKeyProvider implements PreKeyProvider {
   final ECKeyPair _oneTimePreKeyPair;
   final int _signedPreKeyId;
   final int _oneTimePreKeyId;
+  final ({Uint8List record, SignalKyberPreKey public}) _kyber;
 
   int fetchCount = 0;
 
@@ -32,9 +33,11 @@ class FakePreKeyProvider implements PreKeyProvider {
     required ECKeyPair signedPreKeyPair,
     required Uint8List signedPreKeySignature,
     required ECKeyPair oneTimePreKeyPair,
+    required ({Uint8List record, SignalKyberPreKey public}) kyber,
     int signedPreKeyId = kTestSignedPreKeyId,
     int oneTimePreKeyId = kTestOneTimePreKeyId,
-  }) : _identity = identity,
+  }) : _kyber = kyber,
+       _identity = identity,
        _signedPreKeyPair = signedPreKeyPair,
        _signedPreKeySignature = signedPreKeySignature,
        _oneTimePreKeyPair = oneTimePreKeyPair,
@@ -51,6 +54,9 @@ class FakePreKeyProvider implements PreKeyProvider {
       signedPreKeyId: _signedPreKeyId,
       publicOneTimePreKey: base64Encode(_oneTimePreKeyPair.publicKey.serialize()),
       oneTimePreKeyId: _oneTimePreKeyId,
+      kyberPreKeyId: _kyber.public.id,
+      publicKyberPreKey: base64Encode(_kyber.public.publicKey),
+      kyberPreKeySignature: base64Encode(_kyber.public.signature),
     );
   }
 }
@@ -68,12 +74,14 @@ class ParticipantKeys {
   final ECKeyPair signedPreKeyPair;
   final Uint8List signedPreKeySignature;
   final ECKeyPair oneTimePreKeyPair;
+  final ({Uint8List record, SignalKyberPreKey public}) kyber;
 
   ParticipantKeys()
     : identity = generateIdentityKeyPair(),
       signedPreKeyPair = Curve.generateKeyPair(),
       oneTimePreKeyPair = Curve.generateKeyPair(),
-      signedPreKeySignature = Uint8List(0) {
+      signedPreKeySignature = Uint8List(0),
+      kyber = (record: Uint8List(0), public: SignalKyberPreKey(id: 0, publicKey: Uint8List(0), signature: Uint8List(0))) {
     // Can't initialize in initializer list because it depends on other fields.
     // Use the factory instead.
     throw UnsupportedError('Use ParticipantKeys.generate()');
@@ -84,6 +92,7 @@ class ParticipantKeys {
     required this.signedPreKeyPair,
     required this.signedPreKeySignature,
     required this.oneTimePreKeyPair,
+    required this.kyber,
   });
 
   factory ParticipantKeys.generate() {
@@ -96,6 +105,7 @@ class ParticipantKeys {
       signedPreKeyPair: signedPreKeyPair,
       signedPreKeySignature: signedPreKeySignature,
       oneTimePreKeyPair: oneTimePreKeyPair,
+      kyber: generateKyberPreKey(identity, 1),
     );
   }
 
@@ -105,6 +115,7 @@ class ParticipantKeys {
         signedPreKeyPair: signedPreKeyPair,
         signedPreKeySignature: signedPreKeySignature,
         oneTimePreKeyPair: oneTimePreKeyPair,
+        kyber: kyber,
         signedPreKeyId: signedPreKeyId,
         oneTimePreKeyId: oneTimePreKeyId,
       );
@@ -165,6 +176,9 @@ class CodecTestEnv {
         aliceKeys.signedPreKeySignature,
       ),
     );
+
+    await bobStore.storeKyberPreKey(bobKeys.kyber.public.id, bobKeys.kyber.record, lastResort: true);
+    await aliceStore.storeKyberPreKey(aliceKeys.kyber.public.id, aliceKeys.kyber.record, lastResort: true);
 
     aliceEventStream = SignalCryptoEventStreamImpl(onLog: onLog);
     bobEventStream = SignalCryptoEventStreamImpl(onLog: onLog);

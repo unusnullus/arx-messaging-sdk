@@ -77,7 +77,8 @@ class SignalCodec {
   /// Pipeline: JSON → gzip → [encrypt if policy] → base64.
   /// Auto-establishes session if missing (via [InternalSessionManager]).
   /// Throws [SessionNotEstablished] if session establishment fails, or a
-  /// [PeerIdentityException] if the recipient's identity key is not admitted.
+  /// [PeerIdentityException] if the recipient's identity key is not admitted,
+  /// or a [MissingKyberPreKeyException] if it publishes no Kyber prekey.
   Future<String> encode(Map<String, dynamic> payload, {required String recipientId, required String eventTypeWireValue}) async {
     final bool willEncrypt = _encryptionPolicy.shouldEncrypt(eventTypeWireValue);
     _onLog?.call(

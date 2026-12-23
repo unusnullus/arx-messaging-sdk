@@ -112,6 +112,7 @@ void main() {
     final _RefusingVerifier verifier = _RefusingVerifier();
     final IdentityKeyPair peer = generateIdentityKeyPair();
     final ECKeyPair signed = Curve.generateKeyPair();
+    final SignalKyberPreKey kyber = generateKyberPreKey(peer, 1).public;
     final InMemoryProtocolStore store = _newStore();
     final SecureMessenger messenger = await SecureMessengerFactory.create(
       appEventTypeRegistry: kTestEventTypeRegistry,
@@ -133,6 +134,9 @@ void main() {
         signedPreKeyId: 1,
         signedPreKeySignature: base64Encode(Curve.calculateSignature(peer.getPrivateKey(), signed.publicKey.serialize())),
         binding: const PeerDeviceBinding(scheme: 'eip712_v1', payload: '{}', signature: '0x00'),
+        kyberPreKeyId: kyber.id,
+        kyberPreKey: base64Encode(kyber.publicKey),
+        kyberPreKeySignature: base64Encode(kyber.signature),
       ),
       throwsA(isA<PeerIdentityRefusedException>()),
     );

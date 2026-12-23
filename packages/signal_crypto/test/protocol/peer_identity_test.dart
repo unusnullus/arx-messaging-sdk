@@ -30,15 +30,18 @@ Future<PreKeyBundle> _bundleFor(SignalProtocolStore store) async {
     _signedPreKeyId,
     SignedPreKeyRecord(_signedPreKeyId, Int64(DateTime.now().millisecondsSinceEpoch), signed, signature),
   );
-  return PreKeyBundle(
-    await store.getLocalRegistrationId(),
-    1,
-    _preKeyId,
-    preKey.publicKey,
-    _signedPreKeyId,
-    signed.publicKey,
-    signature,
-    identity.getPublicKey(),
+  return withKyberPreKey(
+    PreKeyBundle(
+      await store.getLocalRegistrationId(),
+      1,
+      _preKeyId,
+      preKey.publicKey,
+      _signedPreKeyId,
+      signed.publicKey,
+      signature,
+      identity.getPublicKey(),
+    ),
+    await publishKyberPreKey(store),
   );
 }
 

@@ -44,15 +44,18 @@ Future<SignalSessionPair> createSessionPair() async {
   const int bobPreKeyId = 31337;
   const int bobSignedPreKeyId = 22;
 
-  final PreKeyBundle bobPreKeyBundle = PreKeyBundle(
-    bobRegId,
-    kSignalDeviceId,
-    bobPreKeyId,
-    bobPreKeyPair.publicKey,
-    bobSignedPreKeyId,
-    bobSignedPreKeyPair.publicKey,
-    bobSignedPreKeySignature,
-    bobIdentity.getPublicKey(),
+  final PreKeyBundle bobPreKeyBundle = withKyberPreKey(
+    PreKeyBundle(
+      bobRegId,
+      kSignalDeviceId,
+      bobPreKeyId,
+      bobPreKeyPair.publicKey,
+      bobSignedPreKeyId,
+      bobSignedPreKeyPair.publicKey,
+      bobSignedPreKeySignature,
+      bobIdentity.getPublicKey(),
+    ),
+    await publishKyberPreKey(bobStore),
   );
 
   await bobStore.storePreKey(bobPreKeyId, PreKeyRecord(bobPreKeyId, bobPreKeyPair));

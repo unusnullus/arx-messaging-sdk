@@ -191,7 +191,7 @@ abstract final class SecureMessengerDI {
         identityChanges: resolvedIdentityChanges,
         onLog: sessionLog,
       ),
-      bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog, initiatePqxdh: config.postQuantumEnabled),
+      bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,
     );
@@ -201,7 +201,6 @@ abstract final class SecureMessengerDI {
       keyGenerator: SignalKeyGenerator(),
       protocolStore: resolvedProtocolStore,
       onLog: keyManagerLog,
-      kyberEnabled: config.postQuantumEnabled,
     );
     locator.registerSingleton<CryptoKeyManager>(keyManager);
 

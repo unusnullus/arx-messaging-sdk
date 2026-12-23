@@ -32,7 +32,7 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
   /// clobbered one shared batch, so [commitPreKeyBatch] persisted a different
   /// batch than the one that had been uploaded — leaving the server and the
   /// local store holding different key material under identical ids (every new
-  /// inbound session then failed X3DH with "Bad Mac"). Each batch now round-trips
+  /// inbound session then failed with "Bad Mac"). Each batch now round-trips
   /// through its own token and [commitPreKeyBatch] can only commit its own.
   final Map<int, _PendingBatch> _pendingPreKeyBatches = <int, _PendingBatch>{};
   int _preKeyBatchSeq = 0;
@@ -46,9 +46,9 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
   /// limit. Dropping the oldest abandoned batch never touches a live one.
   static const int _maxPendingPreKeyBatches = 8;
 
-  /// [kyberEnabled] gates every Kyber key this manager generates (AM-1809
-  /// rollout: the backend must accept the fields before a client sends
-  /// them). It is read per call. Off by default.
+  /// [kyberEnabled] gates every Kyber key this manager generates. It is read
+  /// per call. On by default: without a published Kyber prekey no new session
+  /// can be started with this device (AM-5076).
   SignalCryptoKeyManager({
     required SignalKeyGenerator keyGenerator,
     required SignalProtocolStore protocolStore,
@@ -57,9 +57,9 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
   }) : _keyGenerator = keyGenerator,
        _protocolStore = protocolStore,
        _onLog = onLog,
-       _kyberEnabled = kyberEnabled ?? _never;
+       _kyberEnabled = kyberEnabled ?? _always;
 
-  static bool _never() => false;
+  static bool _always() => true;
 
   @override
   Future<RegistrationKeyPayload> generateRegistrationKeys() async {

@@ -138,15 +138,18 @@ void main() {
         await pair.bobStore.storeSignedPreKey(23, signed);
         final InMemoryProtocolStore replacement = InMemoryProtocolStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: 123);
         await SessionBuilder(replacement, replacement, replacement, replacement, pair.bobAddress).processPreKeyBundle(
-          PreKeyBundle(
-            await pair.bobStore.getLocalRegistrationId(),
-            1,
-            42,
-            freshPreKey.getKeyPair().publicKey,
-            23,
-            signed.getKeyPair().publicKey,
-            signed.signature,
-            bobIdentity.getPublicKey(),
+          withKyberPreKey(
+            PreKeyBundle(
+              await pair.bobStore.getLocalRegistrationId(),
+              1,
+              42,
+              freshPreKey.getKeyPair().publicKey,
+              23,
+              signed.getKeyPair().publicKey,
+              signed.signature,
+              bobIdentity.getPublicKey(),
+            ),
+            await publishKyberPreKey(pair.bobStore),
           ),
         );
         final SessionCipher cipher = SessionCipher(replacement, replacement, replacement, replacement, pair.bobAddress);

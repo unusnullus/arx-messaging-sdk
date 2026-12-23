@@ -40,6 +40,14 @@ class PeerSecureChannelReset extends CryptoEvent {
   const PeerSecureChannelReset(this.peerId);
 }
 
+/// No session could be started with a peer because it publishes no Kyber
+/// prekey (AM-5076): nothing can be sent to it until it updates its app.
+/// Emitted on every send refused for this reason.
+class PeerMissingKyberPreKey extends CryptoEvent {
+  final String peerId;
+  const PeerMissingKyberPreKey(this.peerId);
+}
+
 /// Terminal decryption failure for a peer's inbound ciphertext.
 ///
 /// Emitted when both the [SignalMessage] and [PreKeySignalMessage] paths

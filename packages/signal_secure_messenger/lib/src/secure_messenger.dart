@@ -240,6 +240,9 @@ abstract interface class SecureMessenger {
   /// `signal_identities` entry (shared `identityKey` + that device's signed
   /// pre-key, plus an optional one-time pre-key which may be absent if the
   /// device's OPKs are exhausted). Used by multi-device sync (PRD-153B/C/D).
+  ///
+  /// The entry's three Kyber prekey fields must be passed on: without them
+  /// this throws [MissingKyberPreKeyException] (AM-5076).
   Future<void> ensureSessionWithBundle({
     required String peerId,
     required String identityKey,
@@ -249,6 +252,9 @@ abstract interface class SecureMessenger {
     String? oneTimePreKey,
     int? oneTimePreKeyId,
     PeerDeviceBinding? binding,
+    int? kyberPreKeyId,
+    String? kyberPreKey,
+    String? kyberPreKeySignature,
   });
 
   /// Removes the Signal session for [peerId], e.g. a removed linked device.

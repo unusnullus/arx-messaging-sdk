@@ -35,15 +35,18 @@ void main() {
     const int bobPreKeyId = 31337;
     const int bobSignedPreKeyId = 22;
 
-    bobPreKeyBundle = PreKeyBundle(
-      await bobStore.getLocalRegistrationId(),
-      kSignalDeviceId,
-      bobPreKeyId,
-      bobPreKeyPair.publicKey,
-      bobSignedPreKeyId,
-      bobSignedPreKeyPair.publicKey,
-      bobSignedPreKeySignature,
-      bobIdentity.getPublicKey(),
+    bobPreKeyBundle = withKyberPreKey(
+      PreKeyBundle(
+        await bobStore.getLocalRegistrationId(),
+        kSignalDeviceId,
+        bobPreKeyId,
+        bobPreKeyPair.publicKey,
+        bobSignedPreKeyId,
+        bobSignedPreKeyPair.publicKey,
+        bobSignedPreKeySignature,
+        bobIdentity.getPublicKey(),
+      ),
+      await publishKyberPreKey(bobStore),
     );
 
     await bobStore.storePreKey(bobPreKeyId, PreKeyRecord(bobPreKeyId, bobPreKeyPair));
@@ -96,16 +99,19 @@ void main() {
       final ECKeyPair fakeSignedPreKeyPair = Curve.generateKeyPair();
       final Uint8List wrongSignature = Curve.calculateSignature(fakeIdentity.getPrivateKey(), fakeSignedPreKeyPair.publicKey.serialize());
 
-      final PreKeyBundle invalidBundle = PreKeyBundle(
-        42,
-        kSignalDeviceId,
-        1,
-        Curve.generateKeyPair().publicKey,
-        2,
-        fakeSignedPreKeyPair.publicKey,
-        wrongSignature,
-        // Use Bob's identity key but the signature was made with fakeIdentity
-        (await bobStore.getIdentityKeyPair()).getPublicKey(),
+      final PreKeyBundle invalidBundle = withKyberPreKey(
+        PreKeyBundle(
+          42,
+          kSignalDeviceId,
+          1,
+          Curve.generateKeyPair().publicKey,
+          2,
+          fakeSignedPreKeyPair.publicKey,
+          wrongSignature,
+          // Use Bob's identity key but the signature was made with fakeIdentity
+          (await bobStore.getIdentityKeyPair()).getPublicKey(),
+        ),
+        await publishKyberPreKey(bobStore),
       );
 
       await expectLater(aliceSessionService.buildSession(bobAddress, invalidBundle), throwsA(isA<InvalidKeyException>()));
@@ -130,15 +136,18 @@ void main() {
       // Identity = Bob's real key, signed prekey signature made with another.
       final IdentityKeyPair bobIdentity = await bobStore.getIdentityKeyPair();
       final ECKeyPair otherSignedPreKeyPair = Curve.generateKeyPair();
-      final PreKeyBundle inconsistentBundle = PreKeyBundle(
-        await bobStore.getLocalRegistrationId(),
-        kSignalDeviceId,
-        1,
-        Curve.generateKeyPair().publicKey,
-        2,
-        otherSignedPreKeyPair.publicKey,
-        Curve.calculateSignature(generateIdentityKeyPair().getPrivateKey(), otherSignedPreKeyPair.publicKey.serialize()),
-        bobIdentity.getPublicKey(),
+      final PreKeyBundle inconsistentBundle = withKyberPreKey(
+        PreKeyBundle(
+          await bobStore.getLocalRegistrationId(),
+          kSignalDeviceId,
+          1,
+          Curve.generateKeyPair().publicKey,
+          2,
+          otherSignedPreKeyPair.publicKey,
+          Curve.calculateSignature(generateIdentityKeyPair().getPrivateKey(), otherSignedPreKeyPair.publicKey.serialize()),
+          bobIdentity.getPublicKey(),
+        ),
+        await publishKyberPreKey(bobStore),
       );
       final FakeIdentityVerifier verifier = FakeIdentityVerifier();
       final SignalSessionService service = SignalSessionService(protocolStore: aliceStore, identityVerifier: verifier);

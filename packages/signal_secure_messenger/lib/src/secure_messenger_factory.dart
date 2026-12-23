@@ -109,7 +109,7 @@ class SecureMessengerFactory {
         identityChanges: identityChanges,
         onLog: sessionLog,
       ),
-      bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog, initiatePqxdh: config.postQuantumEnabled),
+      bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,
     );
@@ -149,7 +149,6 @@ class SecureMessengerFactory {
       keyGenerator: SignalKeyGenerator(),
       protocolStore: protocolStore,
       onLog: keyManagerLog,
-      kyberEnabled: config.postQuantumEnabled,
     );
 
     final CryptoRegistrationAdapter registration = CryptoRegistrationAdapter(keyManager: keyManager, onLog: registrationLog);

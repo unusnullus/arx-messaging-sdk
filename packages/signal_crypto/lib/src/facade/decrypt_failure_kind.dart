@@ -27,7 +27,7 @@ enum DecryptFailureKind {
   /// must be quarantined and re-requested (Layer B), not retried to death.
   ratchetDesync,
 
-  /// AM-1730 — the peer is BRAND NEW (no stored session) and their X3DH
+  /// AM-1730 — the peer is BRAND NEW (no stored session) and their PQXDH
   /// `PreKeySignalMessage` parsed and processed, but the inner whisper message
   /// then failed its MAC. That means the pre-key material the sender encrypted
   /// to does not match what this device holds privately: a de-synced one-time
@@ -45,13 +45,18 @@ enum DecryptFailureKind {
   /// half: `noSession` is a bare lookup miss — no session and nothing to prove
   /// the ciphertext was ever addressed to us — so healing it would tear down a
   /// healthy session and burn a peer one-time pre-key for a wrong-address
-  /// artifact (S1 / AM-1322). A MAC failure *after* a successful X3DH is
+  /// artifact (S1 / AM-1322). A MAC failure *after* a successful PQXDH is
   /// evidence the message really was for this device, which is what makes a
   /// heal safe here and unsafe there.
   ///
   /// Recovery is a session rebuild against a fresh bundle; the ciphertext will
   /// never decode on retry, so it quarantines for Layer-B re-request exactly
   /// like [ratchetDesync].
+  ///
+  /// AM-5076 — also a classical first message
+  /// (`MissingKyberPreKeyException`), which can never be decrypted here. The
+  /// rebuild starts a PQXDH session from the peer's bundle; it is refused in
+  /// turn while the peer publishes no Kyber prekey.
   bundleDesync,
 
   /// AM-968 — the peer is NOT new: it sent an ordinary whisper `SignalMessage`
@@ -62,7 +67,7 @@ enum DecryptFailureKind {
   /// `restore_ack` never reached the peer, a deleted contact.
   ///
   /// **Distinct from [bundleDesync] on purpose.** That one is a FIRST contact
-  /// whose X3DH failed; here the session existed and only our side of it is
+  /// whose PQXDH failed; here the session existed and only our side of it is
   /// gone. They share a repair, but the `inbound_decrypt_fail{kind}` counter must
   /// tell a broken pre-key pool from lost session state.
   ///

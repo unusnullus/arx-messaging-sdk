@@ -38,7 +38,7 @@ bridge on native platforms and WebAssembly in browsers.
 └────────────────────────────────────────────────┘
                          │
 ┌────────────────────────▼───────────────────────┐
-│  arx_signal_rust (libsignal v0.74.1, Rust)     │
+│  arx_signal_rust (libsignal v0.110.0, Rust)    │
 │  (Signal Protocol primitives — sole dep)       │
 └────────────────────────────────────────────────┘
 ```
@@ -74,7 +74,7 @@ lib/
 ## Design Principles
 
 1. **Dart API** — package tests can run without a Flutter device.
-2. **Single protocol dependency** — `arx_signal_rust` (libsignal v0.74.1 through
+2. **Single protocol dependency** — `arx_signal_rust` (libsignal v0.110.0 through
    flutter_rust_bridge). The value types (`SignalProtocolAddress`, `IdentityKey`,
    `PreKeyRecord`, ...) are this package's own, in `package:signal_crypto/signal_types.dart`.
 3. **Interface-first** — abstract stores allow SQLite-backed app

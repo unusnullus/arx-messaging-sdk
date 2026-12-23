@@ -195,6 +195,7 @@ Future<Endpoint> buildEndpoint({
 
   // Publish THIS endpoint's public bundle to the shared directory (the in-memory
   // "prekey server" the peer's fetchPreKeys reads from — no network X3DH).
+  final SignalKyberPreKey kyber = await publishKyberPreKey(protocolStore);
   directory[addr] = RemotePreKeyData(
     publicIdentityKey: base64Encode(identity.getPublicKey().serialize()),
     publicSignedPreKey: base64Encode(signedPreKeyPair.publicKey.serialize()),
@@ -202,6 +203,9 @@ Future<Endpoint> buildEndpoint({
     signedPreKeyId: _spkId,
     publicOneTimePreKey: base64Encode(oneTimePreKeyPair.publicKey.serialize()),
     oneTimePreKeyId: _otpId,
+    kyberPreKeyId: kyber.id,
+    publicKyberPreKey: base64Encode(kyber.publicKey),
+    kyberPreKeySignature: base64Encode(kyber.signature),
   );
 
   final LoopbackInbound inbound = LoopbackInbound();
@@ -327,47 +331,44 @@ void main() {
       expect(alice.received, hasLength(n));
     });
 
-    test(
-      'a retired Sender-Key group frame is QUARANTINED with its groupId — never delivered, never retried to death (AM-1809)',
-      () async {
-        const String groupId = 'group-xyz';
+    test('a retired Sender-Key group frame is QUARANTINED with its groupId — never delivered, never retried to death (AM-1809)', () async {
+      const String groupId = 'group-xyz';
 
-        // Sender Keys are gone: nothing can produce such a frame any more, so the
-        // test plays an older client by feeding a framed blob (cleartext groupId in
-        // front of opaque ciphertext) straight into Bob's inbound transport, once
-        // with the `sk` encryption_type and once with only the 0xE2 frame byte.
-        final String inner = base64Encode(GroupMessageFrame(groupId: groupId, ciphertext: Uint8List.fromList(<int>[9, 8, 7, 6])).toBytes());
-        // directMessage is a b64encode type: the wire data is base64(utf8(inner)).
-        final String blob = base64Encode(utf8.encode(inner));
-        bob.inbound.feed(
-          RawInboundEvent(
-            id: 'sk-1',
-            name: TestEventTypes.directMessage.wireValue,
-            data: blob,
-            senderAddr: 'alice',
-            timestamp: 1,
-            encryptionType: 'sk',
-          ),
+      // Sender Keys are gone: nothing can produce such a frame any more, so the
+      // test plays an older client by feeding a framed blob (cleartext groupId in
+      // front of opaque ciphertext) straight into Bob's inbound transport, once
+      // with the `sk` encryption_type and once with only the 0xE2 frame byte.
+      final String inner = base64Encode(GroupMessageFrame(groupId: groupId, ciphertext: Uint8List.fromList(<int>[9, 8, 7, 6])).toBytes());
+      // directMessage is a b64encode type: the wire data is base64(utf8(inner)).
+      final String blob = base64Encode(utf8.encode(inner));
+      bob.inbound.feed(
+        RawInboundEvent(
+          id: 'sk-1',
+          name: TestEventTypes.directMessage.wireValue,
+          data: blob,
+          senderAddr: 'alice',
+          timestamp: 1,
+          encryptionType: 'sk',
+        ),
+      );
+      bob.inbound.feed(
+        RawInboundEvent(id: 'sk-2', name: TestEventTypes.directMessage.wireValue, data: blob, senderAddr: 'alice', timestamp: 2),
+      );
+
+      await _waitUntil(() => bob.quarantined.length >= 2);
+      // Give any (wrong) delivery or retry-then-deliver a chance to surface.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      expect(bob.received, isEmpty, reason: 'an undecryptable group message must never be dispatched as if decoded');
+      expect(bob.quarantined, hasLength(2), reason: 'exactly one quarantine per frame — not retried to death, not dropped');
+      for (final QuarantinedInboundEvent event in bob.quarantined) {
+        expect(
+          event.groupId,
+          groupId,
+          reason: 'the cleartext groupId must reach the app so it can place a group placeholder and record a content nack',
         );
-        bob.inbound.feed(
-          RawInboundEvent(id: 'sk-2', name: TestEventTypes.directMessage.wireValue, data: blob, senderAddr: 'alice', timestamp: 2),
-        );
-
-        await _waitUntil(() => bob.quarantined.length >= 2);
-        // Give any (wrong) delivery or retry-then-deliver a chance to surface.
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-
-        expect(bob.received, isEmpty, reason: 'an undecryptable group message must never be dispatched as if decoded');
-        expect(bob.quarantined, hasLength(2), reason: 'exactly one quarantine per frame — not retried to death, not dropped');
-        for (final QuarantinedInboundEvent event in bob.quarantined) {
-          expect(
-            event.groupId,
-            groupId,
-            reason: 'the cleartext groupId must reach the app so it can place a group placeholder and record a content nack',
-          );
-        }
-      },
-    );
+      }
+    });
 
     test('a server redelivery of every frame is deduped to a single delivery', () async {
       bus.duplicateAll = true; // the bus feeds each frame to the recipient twice

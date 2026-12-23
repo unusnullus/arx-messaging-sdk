@@ -66,7 +66,7 @@ class SignalSessionInfo {
   const SignalSessionInfo({required this.sessionVersion, required this.hasPqRatchet, required this.canEncrypt});
 }
 
-/// AM-1809 — the 1:1 Signal protocol on Rust libsignal v0.74.1
+/// AM-1809 — the 1:1 Signal protocol on Rust libsignal v0.110.0
 /// (`arx_signal_rust`), run against a [SignalProtocolStore].
 ///
 /// Each operation loads the records it needs from the store, runs in Rust
@@ -81,7 +81,8 @@ class SignalSessionInfo {
 /// the stack already handles ([NoSessionException],
 /// [UntrustedIdentityException], [DuplicateMessageException],
 /// [InvalidKeyIdException], [InvalidMessageException], [InvalidKeyException]),
-/// plus [MalformedCiphertextException] from [inspect].
+/// plus [MalformedCiphertextException] from [inspect] and
+/// [MissingKyberPreKeyException] for a new session without a Kyber prekey.
 class RustSignalEngine {
   const RustSignalEngine();
 
@@ -109,13 +110,13 @@ class RustSignalEngine {
             });
   }
 
-  /// Starts a session with [address] from [bundle]: PQXDH when the bundle has
-  /// a Kyber prekey, X3DH otherwise. The SPQR ratchet is always requested and
-  /// falls back, per session, to the classical double ratchet with a peer
-  /// that does not answer it (the Dart libsignal client 0.7.4).
+  /// Starts a PQXDH session with [address] from [bundle], with the SPQR
+  /// ratchet. A bundle without a Kyber prekey throws
+  /// [MissingKyberPreKeyException] and writes nothing.
   Future<void> processPreKeyBundle(SignalProtocolStore store, SignalProtocolAddress address, PreKeyBundle bundle) async {
     await ensureInitialized();
     final SignalKyberPreKey? kyber = bundle is SignalPreKeyBundle ? bundle.kyberPreKey : null;
+    if (kyber == null) throw MissingKyberPreKeyException(address);
     final ECPublicKey? oneTime = bundle.getPreKey();
     final rust.PreKeyBundleInput input = rust.PreKeyBundleInput(
       registrationId: _u32(bundle.getRegistrationId()),
@@ -126,9 +127,9 @@ class RustSignalEngine {
       signedPreKeyPublic: bundle.getSignedPreKey()!.serialize(),
       signedPreKeySignature: Uint8List.fromList(bundle.getSignedPreKeySignature()!),
       identityKey: bundle.getIdentityKey().serialize(),
-      kyberPreKeyId: kyber?.id,
-      kyberPreKeyPublic: kyber?.publicKey,
-      kyberPreKeySignature: kyber?.signature,
+      kyberPreKeyId: kyber.id,
+      kyberPreKeyPublic: kyber.publicKey,
+      kyberPreKeySignature: kyber.signature,
     );
     await _checkTrusted(store, address, bundle.getIdentityKey(), Direction.sending);
     final rust.StoreSnapshot snapshot = await _snapshot(store, address);
@@ -171,6 +172,17 @@ class RustSignalEngine {
     );
   }
 
+  /// True for a PreKey message without a Kyber prekey that no stored session
+  /// can read: there is none for [address], or it claims another identity key
+  /// than the pinned one. Such a message could only start a classical (X3DH)
+  /// session, so it is refused before anyone is asked to trust its key. A
+  /// repeated first message of an established classical session is not one.
+  Future<bool> needsMissingKyberPreKey(SignalProtocolStore store, SignalProtocolAddress address, SignalCiphertextInfo info) async {
+    final Uint8List? claimed = info.identityKey;
+    if (!info.isPreKey || info.kyberPreKeyId != null || claimed == null) return false;
+    return !await store.containsSession(address) || await store.getIdentity(address) != IdentityKey.fromBytes(claimed, 0);
+  }
+
   /// Decrypts [ciphertext] from [address] as the message type [info] names.
   /// A PreKey message consumes the one-time EC and Kyber prekeys it names
   /// (a last-resort Kyber key stays).
@@ -181,6 +193,7 @@ class RustSignalEngine {
     Uint8List ciphertext,
   ) async {
     await ensureInitialized();
+    if (await needsMissingKyberPreKey(store, address, info)) throw MissingKyberPreKeyException(address);
     final Uint8List? claimed = info.identityKey;
     if (claimed != null) {
       await _checkTrusted(store, address, IdentityKey.fromBytes(claimed, 0), Direction.receiving);
@@ -300,6 +313,8 @@ class RustSignalEngine {
         return InvalidMessageException(e.message);
       case rust.SignalErrorKind.invalidKey:
         return InvalidKeyException(e.message);
+      case rust.SignalErrorKind.missingKyberPreKey:
+        return MissingKyberPreKeyException(address);
       case rust.SignalErrorKind.invalidArgument:
       case rust.SignalErrorKind.internal:
         return e;

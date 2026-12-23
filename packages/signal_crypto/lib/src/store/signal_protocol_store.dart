@@ -15,7 +15,7 @@ abstract class SignalProtocolStore implements SignalIdentityKeyStore, SignalPreK
 
   // ── AM-1809: raw records for the Rust engine ────────────────────────────
   //
-  // The Rust engine (libsignal v0.74.1) reads and writes serialized records.
+  // The Rust engine (libsignal v0.110.0) reads and writes serialized records.
   // Session records it writes carry Kyber and SPQR state that
   // the Dart libsignal client does not model, so a store that keeps the bytes
   // must hand them back unchanged: the stores in this package override these
@@ -37,7 +37,7 @@ abstract class SignalProtocolStore implements SignalIdentityKeyStore, SignalPreK
   //
   // One-time and last-resort Kyber prekeys share one id space. A store that
   // does not override these holds no Kyber keys: the device is then not
-  // Kyber-capable and every session it accepts is X3DH.
+  // Kyber-capable and no new session can be started with it (AM-5076).
 
   /// The serialized `KyberPreKeyRecord` with [kyberPreKeyId] (one-time or
   /// last-resort), or null when it is not stored.

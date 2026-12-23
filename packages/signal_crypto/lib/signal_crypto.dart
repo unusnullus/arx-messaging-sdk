@@ -49,7 +49,6 @@ export 'src/keys/identity_signatures.dart';
 export 'src/keys/key_generator.dart';
 export 'src/keys/pre_key_bundle_builder.dart';
 export 'src/keys/registration_keys.dart';
-export 'src/keys/session_start_keys.dart';
 export 'src/keys/signal_pre_key_bundle.dart';
 
 // File crypto

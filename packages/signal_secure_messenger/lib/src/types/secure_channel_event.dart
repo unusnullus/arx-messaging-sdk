@@ -26,6 +26,13 @@ class SecureChannelReset extends SecureChannelEvent {
   const SecureChannelReset({required super.peerId});
 }
 
+/// Nothing can be sent to the peer until it updates its app: it publishes no
+/// Kyber prekey, so no session can be started (AM-5076). Emitted on every send
+/// refused for this reason; the recipient's ticket also ends as failed.
+class SecureChannelMissingKyberPreKey extends SecureChannelEvent {
+  const SecureChannelMissingKyberPreKey({required super.peerId});
+}
+
 /// Terminal decryption failure for a peer's inbound ciphertext.
 ///
 /// The host may react by resetting the local session and sending a
