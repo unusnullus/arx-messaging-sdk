@@ -1,3 +1,7 @@
+import 'peer_device_binding.dart';
+
+export 'peer_device_binding.dart';
+
 /// Pre-key data fetched from the server for a remote peer.
 ///
 /// Contains plain String/int fields. Used by InternalSessionManager
@@ -17,6 +21,9 @@ class RemotePreKeyData {
   final String? publicKyberPreKey;
   final String? kyberPreKeySignature;
 
+  /// AM-5073 — the device's wallet binding, when the bundle carries one.
+  final PeerDeviceBinding? binding;
+
   const RemotePreKeyData({
     required this.publicIdentityKey,
     required this.publicSignedPreKey,
@@ -27,6 +34,7 @@ class RemotePreKeyData {
     this.kyberPreKeyId,
     this.publicKyberPreKey,
     this.kyberPreKeySignature,
+    this.binding,
   });
 
   bool get hasKyberPreKey => kyberPreKeyId != null && publicKyberPreKey != null && kyberPreKeySignature != null;

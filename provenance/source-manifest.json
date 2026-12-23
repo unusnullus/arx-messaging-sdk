@@ -2607,8 +2607,9 @@
       "source_path": "packages/signal_crypto/lib/src/facade/models/remote_pre_key_data.dart",
       "path": "packages/signal_crypto/lib/src/facade/models/remote_pre_key_data.dart",
       "source_sha256": "2e7aca9fe044b5c34c10b61c819b72956947a2f3d16cd8ae6922f1161f3ad6ec",
-      "candidate_sha256": "2e7aca9fe044b5c34c10b61c819b72956947a2f3d16cd8ae6922f1161f3ad6ec",
-      "adaptation": null
+      "candidate_sha256": "3ca325427d666cbb53e1a8025c32eaea4f31d2db6f3ffd77982f3accaeb8e15e",
+      "adaptation": null,
+      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade/models/signed_pre_key_rotation_payload.dart",
@@ -4035,8 +4036,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/utils/pre_key_http_client.dart",
       "path": "packages/signal_secure_messenger/lib/src/utils/pre_key_http_client.dart",
       "source_sha256": "bd30b841669b1e2a74a1383de625c551e265f73bec181c6c3b7d2c8e29eacd7a",
-      "candidate_sha256": "bd30b841669b1e2a74a1383de625c551e265f73bec181c6c3b7d2c8e29eacd7a",
-      "adaptation": null
+      "candidate_sha256": "fc5c6e4db9d8ae5fb951354e58787c3d92400e5f2c8199cafae096bfe6831416",
+      "adaptation": null,
+      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/utils/registration_http_client.dart",
@@ -4255,8 +4257,9 @@
       "source_path": "packages/signal_secure_messenger/test/utils/pre_key_http_client_test.dart",
       "path": "packages/signal_secure_messenger/test/utils/pre_key_http_client_test.dart",
       "source_sha256": "d67f12409e5f512218a60a22d85c045694c0803576b1c0e57dada238674fecd1",
-      "candidate_sha256": "d67f12409e5f512218a60a22d85c045694c0803576b1c0e57dada238674fecd1",
-      "adaptation": null
+      "candidate_sha256": "e57a30fdfff174b8c41af0cedef271d4ab996c844e9cbdf906bafd464a511b01",
+      "adaptation": null,
+      "sdk_change": "AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/utils/registration_http_client_test.dart",

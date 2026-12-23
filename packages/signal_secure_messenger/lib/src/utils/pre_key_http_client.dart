@@ -54,6 +54,7 @@ class PreKeyHttpClient {
       kyberPreKeyId: data['kyber_prekey_id'] as int?,
       publicKyberPreKey: data['kyber_prekey'] as String?,
       kyberPreKeySignature: data['kyber_prekey_signature'] as String?,
+      binding: PeerDeviceBinding.fromJson(data['binding']),
     );
   }
 
