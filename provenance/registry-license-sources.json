@@ -38,33 +38,11 @@
   },
   {
     "name": "hax-lib",
-    "version": "0.2.0",
-    "archive_sha256": "61933dbb676f11311378720e1ee97a511813edb7044255381ba0d625cac6be7b",
-    "repository": "https://github.com/hacspec/hax",
-    "revision": "88d6fbda40a15ff0d5410d443f9caef77ded077a",
-    "crate_path": "hax-lib",
-    "files": {
-      "LICENSE": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725"
-    }
-  },
-  {
-    "name": "hax-lib",
     "version": "0.3.7",
     "archive_sha256": "01a33cb227f97ee5c419064c31d7c55a7d895f28d8019ccdadc311cc036500c4",
     "repository": "https://github.com/hacspec/hax",
     "revision": "d8b5b3d3b666fee8943a351445d2b680105e8ea3",
     "crate_path": "hax-lib",
-    "files": {
-      "LICENSE": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725"
-    }
-  },
-  {
-    "name": "hax-lib-macros",
-    "version": "0.2.0",
-    "archive_sha256": "7ba3a8d32921c3f535e973f72053d20bc8c7f74028911a269748440952157807",
-    "repository": "https://github.com/hacspec/hax",
-    "revision": "88d6fbda40a15ff0d5410d443f9caef77ded077a",
-    "crate_path": "hax-lib/macros",
     "files": {
       "LICENSE": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725"
     }
@@ -82,17 +60,6 @@
   },
   {
     "name": "hax-lib-macros-types",
-    "version": "0.2.0",
-    "archive_sha256": "d5a22f64cb35f8363892df6285e7edbe96885cd660d85bfd6765c95886647b77",
-    "repository": "https://github.com/hacspec/hax",
-    "revision": "88d6fbda40a15ff0d5410d443f9caef77ded077a",
-    "crate_path": "hax-lib/macros/types",
-    "files": {
-      "LICENSE": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725"
-    }
-  },
-  {
-    "name": "hax-lib-macros-types",
     "version": "0.3.7",
     "archive_sha256": "eed327e9a28d6ee018a4a9ba842d4ee27e378c8a591d2beb6f42f32b24a02fcb",
     "repository": "https://github.com/hacspec/hax",
@@ -100,126 +67,6 @@
     "crate_path": "hax-lib/macros/types",
     "files": {
       "LICENSE": "9a50bad5a51e0ad726ea3a7f4b7b758e1b4d1784e6abefe1367f5bf01e972725"
-    }
-  },
-  {
-    "name": "libcrux-hacl-rs",
-    "version": "0.0.2",
-    "archive_sha256": "f8bba0885296a72555a5d77056c39cc9b04edd9ab1afa3025ef3dbd96220705c",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "hacl-rs",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-hkdf",
-    "version": "0.0.2",
-    "archive_sha256": "4f42b91d695ed80a637c7670bdc7a5a5e11b98493b01266d985a1477bfaa6bd7",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "libcrux-hkdf",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-hmac",
-    "version": "0.0.2",
-    "archive_sha256": "e478f3208de8b92021a4e97a9590027e2eb115673ad6b1a2ebdf9f367c2b6057",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "libcrux-hmac",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-intrinsics",
-    "version": "0.0.2",
-    "archive_sha256": "f4f764ef781467a75b92f4df575911f1cdcf77a7beb316d8054a233fed53a7ab",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "libcrux-intrinsics",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-macros",
-    "version": "0.0.2",
-    "archive_sha256": "3021bc24fb679408d4d7175e21cf808f49816c599733ebf4a97e5bd39c3ce7c0",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "macros",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-ml-kem",
-    "version": "0.0.2",
-    "archive_sha256": "34075e62474b4531bd02647a59190b9d4982b5ecca5d9775fc3d35dd70d9cff1",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "libcrux-ml-kem",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-platform",
-    "version": "0.0.2",
-    "archive_sha256": "db82d058aa76ea315a3b2092f69dfbd67ddb0e462038a206e1dcd73f058c0778",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "sys/platform",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-sha2",
-    "version": "0.0.2",
-    "archive_sha256": "412cf855804ed65212e3d61983d500cea8b9259eff35bb6f8bf03aaf0ac19fbc",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "sha2",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-sha3",
-    "version": "0.0.2",
-    "archive_sha256": "3678ede46c5b5e7d5c0035065f8b9575fb67b6df405a88778ddb89cfb71d8fed",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "libcrux-sha3",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
-    }
-  },
-  {
-    "name": "libcrux-traits",
-    "version": "0.0.2",
-    "archive_sha256": "50c487a3fb34361f4f78a9c9dc5eff4ae62ef3ccb69a916af7b524dd288de9db",
-    "repository": "https://github.com/cryspen/libcrux",
-    "revision": "4210c0e467625b4ca7ece899f303f091748eb14a",
-    "crate_path": "traits",
-    "files": {
-      "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
-      "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
     }
   },
   {
@@ -258,10 +105,10 @@
   },
   {
     "name": "hpke-rs",
-    "version": "0.7.0",
-    "archive_sha256": "812de62ab573b876c6c40d7553bae9402ae3bad95b64af06f964388eecb9b7b1",
-    "repository": "https://github.com/celabshq/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "version": "0.8.3",
+    "archive_sha256": "4be42d67c937d00753051516e656707f224cda1263552184de618ee0769a68de",
+    "repository": "https://github.com/cryspen/libcrux",
+    "revision": "ba253df469d83ff57f7bf2b94a17547fbb49f862",
     "crate_path": "crates/protocols/hpke",
     "files": {
       "https://github.com/spdx/license-list-data/blob/ab9b0904b43db6f4b67431efd8821feb821f1c8b/text/MPL-2.0.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
@@ -269,10 +116,10 @@
   },
   {
     "name": "hpke-rs-crypto",
-    "version": "0.7.0",
-    "archive_sha256": "d2c461da2e0c9c93d875b597f0c78214fb0d2d5c57834b2ef2a2fa057fa20e24",
-    "repository": "https://github.com/celabshq/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "version": "0.8.1",
+    "archive_sha256": "3098a45baa7fbe505aff749d1617c7a2ca3adcc3d76a766f531b59746a02b562",
+    "repository": "https://github.com/cryspen/libcrux",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/protocols/hpke/traits",
     "files": {
       "https://github.com/spdx/license-list-data/blob/ab9b0904b43db6f4b67431efd8821feb821f1c8b/text/MPL-2.0.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
@@ -280,10 +127,10 @@
   },
   {
     "name": "libcrux-hacl-rs",
-    "version": "0.0.5",
-    "archive_sha256": "66106db376ae249af86911aee048cf73ea1f394d6653026fc988dd22cf2a4ace",
+    "version": "0.0.8",
+    "archive_sha256": "97ee551d9b8d0819a50b0de481e6a53914d58d1fff89b392f0fd8b878066f463",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "451259bb704d4a9dab8cd31ac68a97e766fbd2bc",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/utils/hacl-rs",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -292,10 +139,10 @@
   },
   {
     "name": "libcrux-hmac",
-    "version": "0.0.8",
-    "archive_sha256": "500ad9b32c715161b594172ca1fb11503a1c033b393ff4c0c33505ce51c1943c",
+    "version": "0.0.11",
+    "archive_sha256": "d7f92240b4f18d5cc2ea24fd67c5fda319c02220bccb8ead294b39f1de263944",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/algorithms/hmac",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -304,10 +151,10 @@
   },
   {
     "name": "libcrux-intrinsics",
-    "version": "0.0.8",
-    "archive_sha256": "98a0c574d4eb81d0814bc2b91e4a433d7e0b35851b1d62eb5dd95c064f1f76d0",
+    "version": "0.0.11",
+    "archive_sha256": "8030d9236ae55f63ae88d52cbe528b36bd654918e9fcbe5fcf357395a410c0ab",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/utils/intrinsics",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -316,11 +163,11 @@
   },
   {
     "name": "libcrux-macros",
-    "version": "0.0.3",
-    "archive_sha256": "ffd6aa2dcd5be681662001b81d493f1569c6d49a32361f470b0c955465cd0338",
+    "version": "0.0.5",
+    "archive_sha256": "53ad01308a93d9ba66b6b77b596766a6dd1a38a62eecdfc5337bc0d320a13a2e",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "8ebe73237378c80b86a953ec8a77bdd3299918e7",
-    "crate_path": "macros",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
+    "crate_path": "crates/utils/macros",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
       "LICENSE-MIT": "e40d41f94826514279cc7648088180e19621f7acd281dd394a0534d535da51fd"
@@ -328,10 +175,10 @@
   },
   {
     "name": "libcrux-ml-kem",
-    "version": "0.0.10",
-    "archive_sha256": "1d8160f7d64fd2716b4fd05cc886a042f8dcda18d9206c0d506e2c67bdf97daa",
+    "version": "0.0.13",
+    "archive_sha256": "39c44bacc9330cc97492ab535ac35edcb65085509e6643a9d17366eaf91f2949",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "libcrux-ml-kem",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -340,10 +187,10 @@
   },
   {
     "name": "libcrux-platform",
-    "version": "0.0.3",
-    "archive_sha256": "1d9e21d7ed31a92ac539bd69a8c970b183ee883872d2d19ce27036e24cb8ecc4",
+    "version": "0.0.5",
+    "archive_sha256": "8b8e5a6facac729a89a4a665a4ed2b007fbe6994d82106deb637d5b4cfdec4e7",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "316fcd6c19c2e33bd0429e1319b6557d91038512",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/sys/platform",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -352,10 +199,10 @@
   },
   {
     "name": "libcrux-secrets",
-    "version": "0.0.6",
-    "archive_sha256": "79054fc9037cb70d6a546cf094cea7d7df06af5e49d230ba24103d27ccc886f1",
+    "version": "0.0.9",
+    "archive_sha256": "620d7c4946a6bca70c07923417489b61a0b81f3cb299614b47ea4dd245b591af",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/utils/secrets",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -364,10 +211,10 @@
   },
   {
     "name": "libcrux-sha2",
-    "version": "0.0.8",
-    "archive_sha256": "960e46e1be0b77098cc6ce82137864936ecad3a1b9fd4303dd51202ca140dd1e",
+    "version": "0.0.11",
+    "archive_sha256": "4e64b97997dc1ce9a094ae81abbfa6c32372a34c3c0cc55528100a618bd801fa",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/algorithms/sha2",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -376,10 +223,10 @@
   },
   {
     "name": "libcrux-sha3",
-    "version": "0.0.10",
-    "archive_sha256": "c09f5c39afae0528e1f70a3c1e3c6ee649ec1f19dda26fc9b6ea91108fb879ef",
+    "version": "0.0.13",
+    "archive_sha256": "820f37a6e9c7ced5eeb3e8b48217ec0a23a950ca0ffadecfa0e55c837af36734",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "crates/algorithms/sha3",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",
@@ -388,10 +235,10 @@
   },
   {
     "name": "libcrux-traits",
-    "version": "0.0.8",
-    "archive_sha256": "3fa7a21e8c2e8baa8b40f0b176740f2ca4baadd79d1b00e48d6b1e363c42085a",
+    "version": "0.0.11",
+    "archive_sha256": "14202d9a914ad4658ebbc78472a761819535f9915d32ff73f65af1d2097067fa",
     "repository": "https://github.com/cryspen/libcrux",
-    "revision": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
+    "revision": "764247886d3fdd0868e9f3af5fc8120c2debfd94",
     "crate_path": "traits",
     "files": {
       "LICENSE": "c517c468fc7f8d83319dd8b3743923f6891e0dfbaf7c57a874758c8f39b98564",

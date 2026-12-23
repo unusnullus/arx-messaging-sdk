@@ -1,4 +1,4 @@
-/// AM-1809 — Signal protocol on signalapp/libsignal v0.74.1 (Rust): through
+/// AM-1809 — Signal protocol on signalapp/libsignal v0.110.0 (Rust): through
 /// flutter_rust_bridge on native targets, through the wasm-bindgen layer in
 /// web/ in the browser (same Dart API). Call [initArxSignalRust] once before
 /// any other call.

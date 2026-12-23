@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
+import '../support/fake_identity_verifier.dart';
 
 import 'signal_test_helper.dart';
 import '../support/signal_test_peer.dart';
@@ -95,7 +96,10 @@ void main() {
       final SessionCipher aliceCipher = SessionCipher(pair.aliceStore, pair.aliceStore, pair.aliceStore, pair.aliceStore, pair.bobAddress);
       final CiphertextMessage encrypted = await aliceCipher.encrypt(Uint8List.fromList(utf8.encode('hello after restore')));
 
-      final SignalDecryptionService bobDecryptor = SignalDecryptionService(protocolStore: pair.bobStore);
+      final SignalDecryptionService bobDecryptor = SignalDecryptionService(
+        protocolStore: pair.bobStore,
+        identityVerifier: FakeIdentityVerifier(),
+      );
       final DecryptionResult result = await bobDecryptor.decryptBytes(encrypted.serialize(), pair.aliceAddress);
 
       expect(String.fromCharCodes(result.bytes), equals('hello after restore'));
@@ -134,15 +138,18 @@ void main() {
         await pair.bobStore.storeSignedPreKey(23, signed);
         final InMemoryProtocolStore replacement = InMemoryProtocolStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: 123);
         await SessionBuilder(replacement, replacement, replacement, replacement, pair.bobAddress).processPreKeyBundle(
-          PreKeyBundle(
-            await pair.bobStore.getLocalRegistrationId(),
-            1,
-            42,
-            freshPreKey.getKeyPair().publicKey,
-            23,
-            signed.getKeyPair().publicKey,
-            signed.signature,
-            bobIdentity.getPublicKey(),
+          withKyberPreKey(
+            PreKeyBundle(
+              await pair.bobStore.getLocalRegistrationId(),
+              1,
+              42,
+              freshPreKey.getKeyPair().publicKey,
+              23,
+              signed.getKeyPair().publicKey,
+              signed.signature,
+              bobIdentity.getPublicKey(),
+            ),
+            await publishKyberPreKey(pair.bobStore),
           ),
         );
         final SessionCipher cipher = SessionCipher(replacement, replacement, replacement, replacement, pair.bobAddress);
@@ -164,7 +171,7 @@ void main() {
       });
     }
 
-    test('PreKey path: when retry after identity rotation also fails, the error propagates and no refresh event is emitted', () async {
+    test('PreKey path: a store that never trusts the key refuses it and emits no refresh event', () async {
       final SignalSessionPair pair = await createSessionPair();
 
       // Move Bob's keys into a wrapper store whose `isTrustedIdentity`
@@ -193,7 +200,7 @@ void main() {
       final CiphertextMessage encrypted = await aliceCipher.encrypt(Uint8List.fromList(utf8.encode('hello')));
 
       // Wire a sink that captures emitted events so we can assert that
-      // PeerSecureChannelRefreshed is NOT fired on the failing retry path.
+      // PeerSecureChannelRefreshed is NOT fired on the failing path.
       final List<CryptoEvent> emittedEvents = <CryptoEvent>[];
       final _TestEventSink sink = _TestEventSink(emittedEvents);
 
@@ -201,11 +208,10 @@ void main() {
 
       await expectLater(decryptor.decryptBytes(encrypted.serialize(), pair.aliceAddress), throwsA(isA<UntrustedIdentityException>()));
 
-      // Identity rotation IS attempted: the store records Alice's identity.
-      final IdentityKey? rotated = await wrappedBobStore.getIdentity(pair.aliceAddress);
-      expect(rotated, isNotNull, reason: 'saveIdentity is called even when retry fails');
+      // Nothing is pinned for a refused key.
+      expect(await wrappedBobStore.getIdentity(pair.aliceAddress), isNull);
 
-      // No refresh event is emitted because the retry threw.
+      // No refresh event is emitted because the decrypt threw.
       await Future<void>.delayed(Duration.zero);
       expect(emittedEvents.whereType<PeerSecureChannelRefreshed>(), isEmpty);
       expect(emittedEvents.whereType<PeerSecureChannelDecryptFailed>(), hasLength(1));
@@ -321,11 +327,7 @@ void main() {
   });
 }
 
-/// A wrapper around [InMemoryProtocolStore] whose trust check always fails.
-/// Used to simulate a store that, even after `saveIdentity`, refuses to
-/// trust the rotated key on the retry. This forces the second
-/// `cipher.decrypt` inside the PreKey rotation path to throw
-/// `UntrustedIdentityException` again.
+/// A store whose trust check always fails.
 class _AlwaysUntrustedProtocolStore extends InMemoryProtocolStore {
   _AlwaysUntrustedProtocolStore({required super.identityKeyPair, required super.localAddressId});
 

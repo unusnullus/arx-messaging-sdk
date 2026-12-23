@@ -1,8 +1,8 @@
 # Test the Signal bridge on a device
 
 Run both [scenarios](lib/scenarios.dart) from this directory. Each uses two
-Rust peers. The first checks PQXDH and SPQR. The second checks X3DH with a
-prekey bundle that omits Kyber. The SDK keeps older Dart interoperability
+Rust peers. The first checks PQXDH and SPQR. The second checks that a
+prekey bundle without Kyber is refused. The SDK keeps older Dart interoperability
 records in [fixture tests](../test/dart_fixture_test.dart).
 
 ```sh

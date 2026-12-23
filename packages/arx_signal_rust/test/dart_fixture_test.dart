@@ -2,7 +2,8 @@
 // blobs in test/fixtures/dart_0_7_4_state.json were written by the Dart
 // libsignal client 0.7.4 (the one the Rust engine replaced) and are loaded here
 // as they are. Messages that were in flight still decrypt, the session keeps
-// going both ways on X3DH v3, and a Dart-started PreKey message is accepted.
+// going both ways on X3DH v3. A Dart-started PreKey message that asks for a new
+// session is refused.
 // The same check in Rust is rust/tests/dart_state_compat.rs.
 
 import 'dart:convert';
@@ -85,15 +86,13 @@ void main() {
     }
   });
 
-  test('a PreKey message Dart wrote is accepted by the migrated recipient', testOn: 'vm', () async {
+  test('a PreKey message Dart wrote asks for an X3DH session and is refused', testOn: 'vm', () async {
     final bob = _device(doc, 'bob');
     final first = _inFlight(doc, 'carol_to_bob_prekey', plaintext: 'carol first contact');
-    expect(await bob.receive(_addr('carol'), SignalMessageKind.preKey, first), 'carol first contact');
-    expect((await bob.sessionWith(_addr('carol'))).sessionVersion, 3);
-
-    final reply = await bob.send(_addr('carol'), 'welcome');
-    expect(reply.messageVersion, 3);
-    final carol = _device(doc, 'carol');
-    expect(await carol.receive(_addr('bob'), reply.kind, reply.ciphertext), 'welcome');
+    await expectLater(
+      bob.receive(_addr('carol'), SignalMessageKind.preKey, first),
+      throwsA(isA<SignalBridgeError>().having((e) => e.kind, 'kind', SignalErrorKind.missingKyberPreKey)),
+    );
+    expect(bob.sessions.keys, isNot(contains('carol::1')));
   });
 }

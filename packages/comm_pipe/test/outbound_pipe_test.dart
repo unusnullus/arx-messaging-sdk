@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:fake_async/fake_async.dart';
 import 'fixtures/test_event_types.dart';
 import 'package:test/test.dart';
 
@@ -901,6 +902,114 @@ void main() {
     });
   });
 
+  group('OutboundPipe held events (AM-5073)', () {
+    late _CountingEventStore store;
+    late _HoldingTransport transport;
+    late OutboundPipe pipe;
+    late List<String> logs;
+
+    setUp(() {
+      store = _CountingEventStore();
+      transport = _HoldingTransport();
+      logs = <String>[];
+      final StatusTracker tracker = StatusTracker();
+      pipe = OutboundPipe(
+        store: store,
+        transport: transport,
+        codecs: CodecRegistry(),
+        statusTracker: tracker,
+        registry: kTestEventTypeRegistry,
+        clock: SystemClock(),
+        batchConfig: const BatchConfig(maxBatchSize: 1),
+        batchInterval: const Duration(milliseconds: 500),
+        onLog: (LogLevel level, String message) => logs.add(message),
+      );
+    });
+
+    Future<SendTicket> send(String to) async =>
+        (await pipe.enqueue(type: TestEventTypes.directMessage, payload: <String, dynamic>{}, recipients: <String>[to]))[to]!;
+
+    test('a pipe with only held events does nothing until they are released', () {
+      fakeAsync((FakeAsync async) {
+        transport.held['bound-later'] = Completer<void>();
+        pipe.start();
+        late SendTicket ticket;
+        unawaited(send('bound-later').then((SendTicket value) => ticket = value));
+        async.elapse(const Duration(seconds: 2));
+        expect(transport.offered, <List<String>>[
+          <String>['bound-later'],
+        ]);
+        expect(ticket.currentStatus, EventStatus.queued);
+        final int reads = store.dequeueReadyCalls;
+        final int probes = store.hasPendingOutboundCalls;
+        final int lines = logs.length;
+
+        async.elapse(const Duration(days: 1));
+        expect(transport.offered, hasLength(1));
+        expect(store.dequeueReadyCalls, reads);
+        expect(store.hasPendingOutboundCalls, probes);
+        expect(logs, hasLength(lines));
+
+        transport.held.remove('bound-later')!.complete();
+        async.elapse(const Duration(seconds: 1));
+        expect(transport.offered, hasLength(2));
+        expect(ticket.currentStatus, isNot(EventStatus.queued));
+        pipe.stop();
+      });
+    });
+
+    test('a held event neither delays nor starves the others, and takes no room in a batch', () {
+      fakeAsync((FakeAsync async) {
+        transport.held['held'] = Completer<void>();
+        pipe.start();
+        unawaited(send('held').then((_) => send('a')).then((_) => send('b')));
+        async.elapse(const Duration(seconds: 3));
+        expect(transport.offered, <List<String>>[
+          <String>['held'],
+          <String>['a'],
+          <String>['b'],
+        ]);
+        final OutboundEntry held = store.outbound.singleWhere((OutboundEntry e) => e.status == EventStatus.queued);
+        expect((held.recipientAddr, held.sendAttempts), ('held', 0));
+        pipe.stop();
+      });
+    });
+
+    test('a release that happens while the batch is on the way is not lost', () {
+      fakeAsync((FakeAsync async) {
+        final Completer<void> until = transport.held['peer'] = Completer<void>();
+        transport.duringSend = () {
+          transport.duringSend = null;
+          transport.held.remove('peer');
+          until.complete();
+        };
+        pipe.start();
+        unawaited(send('peer'));
+        async.elapse(const Duration(seconds: 2));
+        expect(transport.offered, hasLength(2));
+        expect(store.outbound.where((OutboundEntry e) => e.status == EventStatus.queued), isEmpty);
+        pipe.stop();
+      });
+    });
+
+    test('a timed hold ends by itself', () {
+      fakeAsync((FakeAsync async) {
+        final Completer<void> until = transport.held['peer'] = Completer<void>();
+        pipe.start();
+        unawaited(send('peer'));
+        Future<void>.delayed(const Duration(minutes: 5), () {
+          transport.held.clear();
+          until.complete();
+        });
+        async.elapse(const Duration(minutes: 4));
+        expect(transport.offered, hasLength(1));
+        async.elapse(const Duration(minutes: 2));
+        expect(transport.offered, hasLength(2));
+        pipe.stop();
+      });
+    });
+  });
+
   group('OutboundPipe retry budget', () {
     late InMemoryEventStore store;
     late MockOutboundTransport transport;
@@ -1195,17 +1304,51 @@ class _CountingEventStore extends InMemoryEventStore {
   bool simulateRetryCooldown = false;
 
   @override
-  Future<List<OutboundEntry>> dequeueReady({int limit = 100, Duration cooldown = const Duration(seconds: 60), int? maxAttempts}) async {
+  Future<List<OutboundEntry>> dequeueReady({
+    int limit = 100,
+    Duration cooldown = const Duration(seconds: 60),
+    int? maxAttempts,
+    Set<String> excluding = const <String>{},
+  }) async {
     dequeueReadyCalls++;
-    final List<OutboundEntry> ready = await super.dequeueReady(limit: limit, cooldown: cooldown, maxAttempts: maxAttempts);
+    final List<OutboundEntry> ready = await super.dequeueReady(
+      limit: limit,
+      cooldown: cooldown,
+      maxAttempts: maxAttempts,
+      excluding: excluding,
+    );
     if (!simulateRetryCooldown) return ready;
     return ready.where((OutboundEntry e) => e.sendAttempts == 0).toList();
   }
 
   @override
-  Future<bool> hasPendingOutbound() {
+  Future<bool> hasPendingOutbound({Set<String> excluding = const <String>{}}) {
     hasPendingOutboundCalls++;
-    return super.hasPendingOutbound();
+    return super.hasPendingOutbound(excluding: excluding);
+  }
+}
+
+/// Holds what [held] names until its completer completes; sends the rest.
+class _HoldingTransport extends MockOutboundTransport {
+  final Map<String, Completer<void>> held = <String, Completer<void>>{};
+
+  /// Runs while a batch is on the way, before its answer is applied.
+  void Function()? duringSend;
+
+  List<List<String>> get offered => <List<String>>[
+    for (final List<OutboundEnvelope> batch in sentBatches) <String>[for (final OutboundEnvelope e in batch) e.recipientAddr],
+  ];
+
+  @override
+  Future<BatchResult> sendBatch(List<OutboundEnvelope> events) async {
+    await super.sendBatch(events);
+    final List<EventResult> results = <EventResult>[
+      for (final OutboundEnvelope e in events)
+        if (held[e.recipientAddr] case final Completer<void> until)
+          EventResult(eventId: e.eventId, disposition: EventDisposition.deferred, holdUntil: until.future),
+    ];
+    duringSend?.call();
+    return BatchResult(serverTimestamp: 1, recipientResults: const <RecipientResult>[], success: true, eventResults: results);
   }
 }
 

@@ -196,7 +196,8 @@ class KeyRecordInfo {
 }
 
 /// A remote device's prekey bundle as served by the backend. The Kyber fields
-/// are absent for Dart 0.7.4 devices, which yields an X3DH (version 3) session.
+/// are absent for Dart 0.7.4 devices; such a bundle is refused with
+/// [`SignalErrorKind::MissingKyberPreKey`].
 class PreKeyBundleInput {
   final int registrationId;
   final int deviceId;
@@ -257,15 +258,16 @@ class PreKeyBundleInput {
 }
 
 class SessionInfo {
-  /// 3 = X3DH / classical, 4 = PQXDH.
+  /// 3 = X3DH / classical, 4 = PQXDH. 0 when the record holds only retired
+  /// sessions, which still decrypt.
   final int sessionVersion;
 
   /// True when the current state carries SPQR state. A session that fell back
   /// to the classical double ratchet must be re-established before Phase 2.
   final bool hasPqRatchetState;
 
-  /// False when libsignal will refuse to encrypt on this session: it has no
-  /// sender chain, or its first message was never answered and it is older
+  /// False when libsignal will refuse to encrypt on this session: there is no
+  /// active session, it has no sender chain, or its first message was never answered and it is older
   /// than libsignal's limit for unacknowledged sessions (30 days). A session
   /// libsignal_protocol_dart 0.7.4 started and the peer never answered
   /// carries no creation time, so it always counts as too old. The caller
@@ -287,7 +289,7 @@ class SessionInfo {
           canEncrypt == other.canEncrypt;
 }
 
-/// A remote device: Signal `ProtocolAddress` (name + device id).
+/// A remote device: Signal `ProtocolAddress` (name + device id, 1..=127).
 class SignalAddress {
   final String name;
   final int deviceId;
@@ -320,7 +322,21 @@ class SignalBridgeError implements FrbException {
 
 /// Error classes matching signal_crypto's existing failure handling
 /// (`decrypt_failure_classifier.dart`).
-enum SignalErrorKind { invalidMessage, noSession, duplicateMessage, untrustedIdentity, invalidKeyId, invalidKey, invalidArgument, internal }
+enum SignalErrorKind {
+  invalidMessage,
+  noSession,
+  duplicateMessage,
+  untrustedIdentity,
+  invalidKeyId,
+  invalidKey,
+  invalidArgument,
+  internal,
+
+  /// A new session was asked for without a Kyber prekey: a bundle that has
+  /// none, or an incoming X3DH PreKey message. Nothing is written; the peer
+  /// has to publish Kyber prekeys (update its app).
+  missingKyberPreKey,
+}
 
 /// Wire message type, matching libsignal's `CiphertextMessageType`.
 enum SignalMessageKind {

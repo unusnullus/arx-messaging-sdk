@@ -25,17 +25,22 @@ void main() {
       await receiver.storePreKey(42, oneTime);
       final IdentityKey pinned = changedIdentity ? generateIdentityKeyPair().getPublicKey() : aliceIdentity.getPublicKey();
       await receiver.saveIdentity(alice, pinned);
+      final SignalKyberPreKey kyber = await publishKyberPreKey(receiver);
+      final Uint8List kyberRecord = (await receiver.loadKyberPreKey(kyber.id))!;
       await SignalSessionService(protocolStore: sender).buildSession(
         bob,
-        PreKeyBundle(
-          200,
-          1,
-          42,
-          oneTime.getKeyPair().publicKey,
-          22,
-          signed.getKeyPair().publicKey,
-          signed.signature,
-          bobIdentity.getPublicKey(),
+        withKyberPreKey(
+          PreKeyBundle(
+            200,
+            1,
+            42,
+            oneTime.getKeyPair().publicKey,
+            22,
+            signed.getKeyPair().publicKey,
+            signed.signature,
+            bobIdentity.getPublicKey(),
+          ),
+          kyber,
         ),
       );
       final Uint8List compressed = CompressionService().compress(Uint8List.fromList(utf8.encode('{"text":"preview secret"}')));
@@ -69,6 +74,7 @@ void main() {
         expect(await receiver.containsSession(alice), isFalse);
         expect((await receiver.loadPreKey(42)).serialize(), oneTime.serialize());
         expect((await receiver.loadSignedPreKey(22)).serialize(), signed.serialize());
+        expect(await receiver.loadKyberPreKey(kyber.id), kyberRecord);
       }
     });
   }

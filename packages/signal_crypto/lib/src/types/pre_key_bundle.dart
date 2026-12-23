@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'ec_keys.dart';
 import 'identity_key.dart';
 
-/// A remote device's prekey bundle (X3DH): identity key, signed prekey with its
+/// A remote device's prekey bundle: identity key, signed prekey with its
 /// signature, and an optional one-time prekey.
 class PreKeyBundle {
   PreKeyBundle(

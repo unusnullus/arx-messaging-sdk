@@ -1,6 +1,6 @@
 name: arx_signal_rust
 description: >-
-  AM-1809 — Signal protocol on signalapp/libsignal (Rust, v0.74.1) through
+  AM-1809 — Signal protocol on signalapp/libsignal (Rust, v0.110.0) through
   flutter_rust_bridge, built by a Dart build hook (native assets).
 version: 0.1.0
 publish_to: none

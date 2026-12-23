@@ -39,6 +39,10 @@ class CryptoSessionAdapter {
     required String signedPreKeySignature,
     String? oneTimePreKey,
     int? oneTimePreKeyId,
+    PeerDeviceBinding? binding,
+    int? kyberPreKeyId,
+    String? kyberPreKey,
+    String? kyberPreKeySignature,
   }) {
     _onLog?.call(LogLevel.info, 'CryptoSessionAdapter.ensureSessionWithBundle');
     return _codec.ensureSessionWithBundle(
@@ -50,6 +54,10 @@ class CryptoSessionAdapter {
         signedPreKeyId: signedPreKeyId,
         publicOneTimePreKey: oneTimePreKey,
         oneTimePreKeyId: oneTimePreKeyId,
+        binding: binding,
+        kyberPreKeyId: kyberPreKeyId,
+        publicKyberPreKey: kyberPreKey,
+        kyberPreKeySignature: kyberPreKeySignature,
       ),
     );
   }

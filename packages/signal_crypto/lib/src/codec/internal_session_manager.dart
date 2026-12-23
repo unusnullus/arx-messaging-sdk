@@ -3,6 +3,7 @@ import 'package:signal_crypto/signal_types.dart';
 import '../facade/crypto_event_stream.dart';
 import '../facade/exceptions.dart';
 import '../facade/models/remote_pre_key_data.dart';
+import '../facade/peer_identity_verifier.dart';
 import '../facade/pre_key_provider.dart';
 import '../keys/pre_key_bundle_builder.dart';
 import 'package:pipe_log/pipe_log.dart';
@@ -22,6 +23,13 @@ class InternalSessionManager {
   /// instead of starting a duplicate build.
   final Map<String, Future<void>> _inflight = <String, Future<void>>{};
 
+  /// How long a peer whose bundle had no Kyber prekey is not asked again.
+  /// Every bundle fetch spends one of the peer's one-time prekeys.
+  static const Duration missingKyberRetryInterval = Duration(minutes: 10);
+
+  final Map<String, DateTime> _missingKyberUntil = <String, DateTime>{};
+  final DateTime Function() _now;
+
   InternalSessionManager({
     required SignalSessionService sessionService,
     required PreKeyProvider preKeyProvider,
@@ -29,7 +37,9 @@ class InternalSessionManager {
     required SignalAddressParser addressParser,
     required CryptoEventSink eventSink,
     LogFn? onLog,
-  }) : _sessionService = sessionService,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now,
+       _sessionService = sessionService,
        _preKeyProvider = preKeyProvider,
        _bundleBuilder = bundleBuilder,
        _addressParser = addressParser,
@@ -43,7 +53,11 @@ class InternalSessionManager {
   ///
   /// If another call is already building a session for the same [peerId],
   /// this call awaits the in-flight build rather than starting a duplicate.
-  /// Throws [SessionNotEstablished] if pre-key fetch or session build fails.
+  /// Throws [SessionNotEstablished] if pre-key fetch or session build fails,
+  /// or a [PeerIdentityException] if the identity key is not admitted.
+  ///
+  /// A peer without a Kyber prekey throws [MissingKyberPreKeyException], and
+  /// for [missingKyberRetryInterval] after that without another bundle fetch.
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     if (await _sessionService.hasUsableSession(address)) {
@@ -57,6 +71,7 @@ class InternalSessionManager {
       return existing;
     }
 
+    _checkNotAwaitingKyber(address, peerId);
     _onLog?.call(LogLevel.info, 'ensureSession: building new session');
     final Future<void> build = _buildSession(peerId);
     _inflight[peerId] = build;
@@ -73,11 +88,11 @@ class InternalSessionManager {
   /// authentication does not prove continuity of a replacement identity.
   /// Emits [PeerSecureChannelReset] only after successful session deletion.
   ///
-  /// Session establishment still has its legacy rotation policy until AM-3192
-  /// integrates approval. This reset must not turn a known peer into TOFU.
+  /// This reset must not turn a known peer into TOFU.
   Future<void> resetPeerSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     await _sessionService.deleteSession(address);
+    _missingKyberUntil.remove(peerId);
     _onLog?.call(LogLevel.info, 'resetPeerSession: deleted session (identity kept)');
     _eventSink.add(PeerSecureChannelReset(peerId));
   }
@@ -88,8 +103,7 @@ class InternalSessionManager {
   ///
   /// Explicit deletion only. [rebuildSession] instead lets SessionBuilder
   /// replace the session after validation, preserving it on refused repair.
-  /// This method never clears the pin; automatic rotation elsewhere still
-  /// needs to be removed under AM-3192.
+  /// This method never clears the pin.
   ///
   /// Emits [PeerSecureChannelReset] (the channel was reset).
   Future<void> resetSessionKeepIdentity(String peerId) async {
@@ -109,6 +123,7 @@ class InternalSessionManager {
   /// This does not make the underlying store writes crash-atomic; cross-process
   /// coordination and durable trust enforcement remain AM-3192 prerequisites.
   Future<void> rebuildSession(String peerId) async {
+    _checkNotAwaitingKyber(_addressParser.parse(peerId), peerId);
     _onLog?.call(LogLevel.info, 'rebuildSession: fetching bundle before reset');
     final RemotePreKeyData bundle;
     try {
@@ -117,6 +132,8 @@ class InternalSessionManager {
       _onLog?.call(LogLevel.warn, 'rebuildSession: pre-key fetch failed — leaving existing session intact error=${e.runtimeType}');
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());
     }
+
+    if (!bundle.hasKyberPreKey) _missingKyberUntil[peerId] = _now().add(missingKyberRetryInterval);
 
     await _buildSessionFromBundle(peerId, bundle, allowIdentityRotation: false);
     _eventSink.add(PeerSecureChannelReset(peerId));
@@ -166,32 +183,26 @@ class InternalSessionManager {
     _onLog?.call(LogLevel.info, 'deleteSession: removed session (identity kept)');
   }
 
-  /// AM-1720 Phase 1a — [allowIdentityRotation] is forwarded verbatim to
+  /// [allowIdentityRotation] is forwarded verbatim to
   /// [SignalSessionService.buildSession]. It stays `true` for the authenticated
   /// callers ([ensureSessionWithBundle], the multi-device sibling establish) and
   /// is `false` only for the unauthenticated heal ([rebuildSession]).
   Future<void> _buildSessionFromBundle(String peerId, RemotePreKeyData bundle, {bool allowIdentityRotation = true}) async {
     try {
       final SignalProtocolAddress address = _addressParser.parse(peerId);
+      _requireKyber(address, peerId, bundle);
       final PreKeyBundle preKeyBundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: bundle);
-      await _sessionService.buildSession(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+      await _sessionService.buildSession(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: bundle.binding);
+      _missingKyberUntil.remove(peerId);
       _onLog?.call(LogLevel.info, '_buildSessionFromBundle: success');
+    } on PeerIdentityException {
+      _onLog?.call(LogLevel.warn, '_buildSessionFromBundle: peer identity not admitted');
+      rethrow;
+    } on MissingKyberPreKeyException {
+      rethrow;
     } on UntrustedIdentityException {
-      // The bundle's identity differs from the pinned one. WHY we ended up here
-      // depends on the path, and the two cases must not be conflated:
-      //
-      //  * rotation NOT permitted — the unauthenticated heal. Expected, and the
-      //    whole point of Phase 1a: the pin is kept and the session is not
-      //    rebuilt.
-      //  * rotation permitted — an authenticated caller whose rotate-and-retry
-      //    inside `buildSession` ALSO failed. That is a genuine anomaly, not a
-      //    policy decision, and reporting it as "rotation not permitted" would
-      //    send whoever reads the log looking for a gate that was never closed.
-      //
-      // Log the policy outcome only. Callers still receive the peer in SessionNotEstablished.
-      final String reason = allowIdentityRotation
-          ? 'untrusted identity (rotation permitted, but the retry after rotation also failed)'
-          : 'untrusted identity (rotation not permitted on this path)';
+      // Only a path that may not replace a pin (the heal) reaches this.
+      const String reason = 'untrusted identity (rotation not permitted on this path)';
       _onLog?.call(
         LogLevel.warn,
         '[identityRotation] _buildSessionFromBundle: bundle identity differs from the pinned identity — '
@@ -216,12 +227,37 @@ class InternalSessionManager {
         'hasOneTimePreKey=${remoteKeys.publicOneTimePreKey != null}',
       );
       final SignalProtocolAddress address = _addressParser.parse(peerId);
+      // Only a fetched bundle starts the wait: it is what spends a prekey.
+      if (!remoteKeys.hasKyberPreKey) _missingKyberUntil[peerId] = _now().add(missingKyberRetryInterval);
+      _requireKyber(address, peerId, remoteKeys);
       final PreKeyBundle bundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: remoteKeys);
-      await _sessionService.buildSession(address, bundle);
+      await _sessionService.buildSession(address, bundle, binding: remoteKeys.binding);
       _onLog?.call(LogLevel.info, '_buildSession: success');
+    } on PeerIdentityException {
+      _onLog?.call(LogLevel.warn, '_buildSession: peer identity not admitted');
+      rethrow;
+    } on MissingKyberPreKeyException {
+      rethrow;
     } catch (e) {
       _onLog?.call(LogLevel.warn, '_buildSession: failed error=${e.runtimeType}');
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());
     }
+  }
+
+  /// Refuses a bundle without a Kyber prekey before the identity verifier or
+  /// the engine sees it.
+  void _requireKyber(SignalProtocolAddress address, String peerId, RemotePreKeyData bundle) {
+    if (!bundle.hasKyberPreKey) _refuseMissingKyber(address, peerId);
+  }
+
+  void _checkNotAwaitingKyber(SignalProtocolAddress address, String peerId) {
+    final DateTime? until = _missingKyberUntil[peerId];
+    if (until != null && _now().isBefore(until)) _refuseMissingKyber(address, peerId);
+  }
+
+  Never _refuseMissingKyber(SignalProtocolAddress address, String peerId) {
+    _onLog?.call(LogLevel.warn, 'session refused: the peer has no Kyber prekey');
+    _eventSink.add(PeerMissingKyberPreKey(peerId));
+    throw MissingKyberPreKeyException(address);
   }
 }

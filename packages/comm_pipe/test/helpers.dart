@@ -42,9 +42,15 @@ class InMemoryEventStore implements EventStore {
   }
 
   @override
-  Future<List<OutboundEntry>> dequeueReady({int limit = 100, Duration cooldown = const Duration(seconds: 60), int? maxAttempts}) async {
+  Future<List<OutboundEntry>> dequeueReady({
+    int limit = 100,
+    Duration cooldown = const Duration(seconds: 60),
+    int? maxAttempts,
+    Set<String> excluding = const <String>{},
+  }) async {
     final ready = outbound
-        .where((e) => e.status == EventStatus.queued && (maxAttempts == null || e.sendAttempts < maxAttempts))
+        .where((e) => e.status == EventStatus.queued && !excluding.contains(e.eventId))
+        .where((e) => maxAttempts == null || e.sendAttempts < maxAttempts)
         .take(limit)
         .toList();
     return ready;
@@ -109,9 +115,9 @@ class InMemoryEventStore implements EventStore {
   static int _sweepAgeBasis(OutboundEntry e) => (e.sentAt == null || e.sentAt == 0) ? e.createdAt : e.sentAt!;
 
   @override
-  Future<bool> hasPendingOutbound() async {
+  Future<bool> hasPendingOutbound({Set<String> excluding = const <String>{}}) async {
     hasPendingOutboundCallCount++;
-    return outbound.any((OutboundEntry e) => e.status == EventStatus.queued);
+    return outbound.any((OutboundEntry e) => e.status == EventStatus.queued && !excluding.contains(e.eventId));
   }
 
   @override

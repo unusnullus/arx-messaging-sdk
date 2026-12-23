@@ -67,6 +67,8 @@ abstract final class SecureMessengerDI {
     Clock? clock,
     NativeFileCipher? nativeFileCipher,
     SecureMessengerConfig config = const SecureMessengerConfig(),
+    PeerIdentityVerifier? identityVerifier,
+    IdentityChangeDecisions? identityChanges,
   }) async {
     // AM-1809 — start loading the Rust Signal library now, so the first
     // message does not pay for it and synchronous signature verification runs
@@ -124,6 +126,7 @@ abstract final class SecureMessengerDI {
     // ── Protocol store ──────────────────────────────────────────
     final SignalProtocolStore resolvedProtocolStore;
     Future<void> Function()? wipeProtocolStore;
+    IdentityChangeDecisions? resolvedIdentityChanges = identityChanges;
     if (protocolStore != null) {
       resolvedProtocolStore = protocolStore;
     } else {
@@ -141,6 +144,7 @@ abstract final class SecureMessengerDI {
         sessionOnLog: sessionLog,
       );
       wipeProtocolStore = keyDb.dao.deleteAll;
+      resolvedIdentityChanges ??= keyDb.identityChanges;
     }
 
     final EncryptionPolicy effectivePolicy =
@@ -170,13 +174,24 @@ abstract final class SecureMessengerDI {
 
     final SignalCodec signalCodec = SignalCodec(
       encryptionService: SignalEncryptionService(protocolStore: resolvedProtocolStore, onLog: encryptionLog),
-      decryptionService: SignalDecryptionService(protocolStore: resolvedProtocolStore, eventSink: eventStream, onLog: decryptionLog),
+      decryptionService: SignalDecryptionService(
+        protocolStore: resolvedProtocolStore,
+        eventSink: eventStream,
+        onLog: decryptionLog,
+        identityVerifier: identityVerifier,
+        identityChanges: resolvedIdentityChanges,
+      ),
       compressionService: CompressionService(),
       preKeyProvider: preKeyProvider,
       encryptionPolicy: effectivePolicy,
       eventSink: eventStream,
-      sessionService: SignalSessionService(protocolStore: resolvedProtocolStore, onLog: sessionLog),
-      bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog, initiatePqxdh: config.postQuantumEnabled),
+      sessionService: SignalSessionService(
+        protocolStore: resolvedProtocolStore,
+        identityVerifier: identityVerifier,
+        identityChanges: resolvedIdentityChanges,
+        onLog: sessionLog,
+      ),
+      bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,
     );
@@ -186,7 +201,6 @@ abstract final class SecureMessengerDI {
       keyGenerator: SignalKeyGenerator(),
       protocolStore: resolvedProtocolStore,
       onLog: keyManagerLog,
-      kyberEnabled: config.postQuantumEnabled,
     );
     locator.registerSingleton<CryptoKeyManager>(keyManager);
 

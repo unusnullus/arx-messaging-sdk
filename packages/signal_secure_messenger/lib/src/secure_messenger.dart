@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:signal_crypto/signal_crypto.dart' show PeerDeviceBinding;
 
 import 'types/file_encryption_result.dart';
 import 'types/secure_channel_event.dart';
@@ -239,6 +240,9 @@ abstract interface class SecureMessenger {
   /// `signal_identities` entry (shared `identityKey` + that device's signed
   /// pre-key, plus an optional one-time pre-key which may be absent if the
   /// device's OPKs are exhausted). Used by multi-device sync (PRD-153B/C/D).
+  ///
+  /// The entry's three Kyber prekey fields must be passed on: without them
+  /// this throws [MissingKyberPreKeyException] (AM-5076).
   Future<void> ensureSessionWithBundle({
     required String peerId,
     required String identityKey,
@@ -247,6 +251,10 @@ abstract interface class SecureMessenger {
     required String signedPreKeySignature,
     String? oneTimePreKey,
     int? oneTimePreKeyId,
+    PeerDeviceBinding? binding,
+    int? kyberPreKeyId,
+    String? kyberPreKey,
+    String? kyberPreKeySignature,
   });
 
   /// Removes the Signal session for [peerId], e.g. a removed linked device.

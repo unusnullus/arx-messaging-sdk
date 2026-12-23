@@ -67,7 +67,12 @@ class FakeEventStore implements EventStore {
   Future<void> enqueue(OutboundEntry entry) async {}
 
   @override
-  Future<List<OutboundEntry>> dequeueReady({int limit = 100, Duration cooldown = const Duration(seconds: 60), int? maxAttempts}) async {
+  Future<List<OutboundEntry>> dequeueReady({
+    int limit = 100,
+    Duration cooldown = const Duration(seconds: 60),
+    int? maxAttempts,
+    Set<String> excluding = const <String>{},
+  }) async {
     return <OutboundEntry>[];
   }
 
@@ -75,7 +80,7 @@ class FakeEventStore implements EventStore {
   Future<int> incrementSendAttempts(String eventId) async => 0;
 
   @override
-  Future<bool> hasPendingOutbound() async => false;
+  Future<bool> hasPendingOutbound({Set<String> excluding = const <String>{}}) async => false;
 
   @override
   Future<int> deleteSubmittedBefore(int cutoffMs, {int limit = 500}) async => 0;

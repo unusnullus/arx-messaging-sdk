@@ -38,7 +38,7 @@ for name,lock in sorted((baseline|example).items()):
  folder=packages[name];pub=yaml.safe_load((folder/'pubspec.yaml').read_text())
  entries.append(dict(ecosystem='dart',name=name,version=lock['version'],source=lock['source'],description=lock['description'],repository=pub.get('repository',pub.get('homepage')),licenses=store(license_files(folder,parents=lock['source']=='sdk'))))
 seen={}
-for kind, relative in [('rust','rust'),('web','web'),('v0_106','compat/v0_106')]:
+for kind, relative in [('rust','rust'),('web','web')]:
  manifest=root/'packages/arx_signal_rust'/relative/'Cargo.toml'
  meta=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--manifest-path',str(manifest)]))
  for item in meta['packages']:
@@ -64,7 +64,7 @@ for evidence in json.loads((root/'provenance/registry-license-sources.json').rea
     if record not in row['licenses']:
       row['licenses'].append(record)
 
-result={'status':'Third-party technical inventory. See LICENSE for first-party SDK terms and docs/publication.md for application source scope.','dart_scope':'Runtime, hooks, tests and optional Flutter device example; shared versions match frozen ARX lock.','rust_scope':'Native/web runtime 0.74.1; v0_106 is fixture-only, lock captured from isolated baseline on 2026-11-18.','packages':entries}
+result={'status':'Third-party technical inventory. See LICENSE for first-party SDK terms and docs/publication.md for application source scope.','dart_scope':'Runtime, hooks, tests and optional Flutter device example; shared versions match frozen ARX lock.','rust_scope':'Native/web runtime, libsignal 0.110.0.','packages':entries}
 (root/'provenance/third-party-inventory.json').write_text(json.dumps(result,indent=2)+'\n')
 print('Inventory packages',len(entries),'Dart',sum(x['ecosystem']=='dart' for x in entries),'Rust',sum(x['ecosystem']=='rust' for x in entries))
 print('No license file found:',[(x['ecosystem'],x['name'],x['version'],x.get('declared_license')) for x in entries if not x['licenses']])

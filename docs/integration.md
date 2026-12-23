@@ -22,7 +22,8 @@ Pass `wasContentCommitted` only if the host actually provides that atomic marker
 A host without an atomic commit marker cannot use that callback to establish
 that an earlier delivery was saved.
 
-Preserve dynamic PQ, ACK-after-decode and commit-ledger callbacks. Publishing
+Preserve ACK-after-decode and commit-ledger callbacks. `postQuantumEnabled` has
+no effect: see [post-quantum session setup](#post-quantum-session-setup). Publishing
 Kyber prekeys does not by itself recreate all existing sessions. Do not reset
 keys or sessions when moving package sources. Keep account-specific DB filenames,
 legacy fallback, Signal DB version 1 and EventStore schema 14 unchanged.
@@ -37,6 +38,31 @@ failures, quarantine events and transport dispositions must be handled through
 the existing interfaces. A failed or quarantined decode is not successful delivery.
 Do not turn failures into empty payloads or acknowledge uncommitted content.
 Do not log plaintext, credentials or key material in production diagnostics.
+
+## Post-quantum session setup
+
+A new session is always PQXDH. A peer that publishes no Kyber prekey cannot be
+given one, and its classical (X3DH) first message cannot be read. Established
+sessions, classical ones included, are not affected.
+
+Outbound:
+
+- `encryptPayload`, `ensureSessionWithBundle`, `rebuildPeerSession` and the
+  codec throw `MissingKyberPreKeyException`. It is not wrapped in
+  `SessionNotEstablished`.
+- `send` marks that recipient's ticket failed. `onSecureChannelEvent` emits
+  `SecureChannelMissingKyberPreKey`, which tells this failure from others.
+- The identity verifier is not asked, and nothing is written.
+- After a fetched bundle without a Kyber prekey the codec does not fetch from
+  that peer again for ten minutes, because every fetch spends one of the peer's
+  one-time prekeys. `onPeerRestored` ends the wait.
+- `ensureSessionWithBundle` must be given the bundle's three Kyber fields.
+
+Inbound, a classical first message is quarantined like a failed first contact
+(`DecryptFailureKind.bundleDesync`): the host gets its placeholder and repairs
+the session by rebuilding from the peer's bundle, after which the peer sends the
+content again. The message itself is never readable here, so it is not retried.
+The identity verifier is not asked, nothing is written and no prekey is consumed.
 
 ## Groups and platform integration
 

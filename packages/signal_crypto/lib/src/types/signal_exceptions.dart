@@ -1,4 +1,5 @@
 import 'identity_key.dart';
+import 'signal_protocol_address.dart';
 
 /// Exceptions the stores, the codec and the engine throw or classify. They keep
 /// the names, constructors and `toString` text of the Dart libsignal client
@@ -57,6 +58,20 @@ class LegacyMessageException implements Exception {
 
   @override
   String toString() => 'LegacyMessageException - $detailMessage';
+}
+
+/// AM-5076 — a new session was asked for without a Kyber prekey: the peer's
+/// bundle has none, or its first message is a classical one. The peer
+/// cannot start a post-quantum session until it updates its app and publishes
+/// Kyber prekeys. Nothing was written and no local prekey was consumed, and the
+/// identity verifier was not asked. Established sessions are not affected.
+class MissingKyberPreKeyException implements Exception {
+  MissingKyberPreKeyException(this.address);
+
+  final SignalProtocolAddress address;
+
+  @override
+  String toString() => 'MissingKyberPreKeyException - no Kyber prekey for a new session';
 }
 
 class NoSessionException implements Exception {

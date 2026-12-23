@@ -27,12 +27,14 @@ class _ParticipantKeys {
   final ECKeyPair signedPreKeyPair;
   final Uint8List signedPreKeySignature;
   final ECKeyPair oneTimePreKeyPair;
+  final ({Uint8List record, SignalKyberPreKey public}) kyber;
 
   _ParticipantKeys._({
     required this.identity,
     required this.signedPreKeyPair,
     required this.signedPreKeySignature,
     required this.oneTimePreKeyPair,
+    required this.kyber,
   });
 
   factory _ParticipantKeys.generate() {
@@ -44,6 +46,7 @@ class _ParticipantKeys {
       signedPreKeyPair: signedPreKeyPair,
       signedPreKeySignature: signature,
       oneTimePreKeyPair: Curve.generateKeyPair(),
+      kyber: generateKyberPreKey(identity, 1),
     );
   }
 }
@@ -65,6 +68,9 @@ class _StaticPreKeyProvider implements PreKeyProvider {
       signedPreKeyId: _kSignedPreKeyId,
       publicOneTimePreKey: base64Encode(peer.oneTimePreKeyPair.publicKey.serialize()),
       oneTimePreKeyId: _kOneTimePreKeyId,
+      kyberPreKeyId: peer.kyber.public.id,
+      publicKyberPreKey: base64Encode(peer.kyber.public.publicKey),
+      kyberPreKeySignature: base64Encode(peer.kyber.public.signature),
     );
   }
 }
@@ -107,6 +113,9 @@ class _CodecPair {
         alice.signedPreKeySignature,
       ),
     );
+
+    await bobStore.storeKyberPreKey(bob.kyber.public.id, bob.kyber.record, lastResort: true);
+    await aliceStore.storeKyberPreKey(alice.kyber.public.id, alice.kyber.record, lastResort: true);
 
     final SignalCryptoEventStreamImpl aliceEvents = SignalCryptoEventStreamImpl();
     final SignalCryptoEventStreamImpl bobEvents = SignalCryptoEventStreamImpl();
@@ -308,6 +317,30 @@ void main() {
     });
   });
 
+  group('SignalEventCodec identity verdicts (AM-5073)', () {
+    for (final (bool defer, InboundRetryClass retryClass) in <(bool, InboundRetryClass)>[
+      (true, InboundRetryClass.deferred),
+      (false, InboundRetryClass.quarantine),
+    ]) {
+      test('a ${defer ? 'deferral' : 'refusal'} becomes ${retryClass.name} without the peer in the reason', () async {
+        final IdentityKey key = generateIdentityKeyPair().getPublicKey();
+        const SignalProtocolAddress address = SignalProtocolAddress(_kAlicePeerId, 1);
+        final PeerIdentityException verdict = defer
+            ? PeerIdentityDeferredException(address, key)
+            : PeerIdentityRefusedException(address, key);
+        final SignalEventCodec codec = SignalEventCodec(codec: _ThrowingSignalCodec(verdict));
+        await expectLater(
+          codec.decode('opaque-payload', senderId: _kAlicePeerId, type: TestEventTypes.directMessage),
+          throwsA(
+            isA<CodecDecryptFailure>()
+                .having((CodecDecryptFailure f) => f.retryClass, 'retryClass', retryClass)
+                .having((CodecDecryptFailure f) => f.reason, 'reason', isNot(contains(_kAlicePeerId))),
+          ),
+        );
+      });
+    }
+  });
+
   group('SignalEventCodec.mapDecryptFailureKind (PRD-235 IT-2a)', () {
     test('only a wrong-address / unclassified failure is locally retryable', () {
       expect(SignalEventCodec.mapDecryptFailureKind(DecryptFailureKind.malformed), InboundRetryClass.retryable);
@@ -385,4 +418,20 @@ void main() {
       expect(SignalEventCodec.groupFailureRetryClass(DecryptFailureKind.duplicate), InboundRetryClass.duplicate);
     });
   });
+}
+
+class _ThrowingSignalCodec implements SignalCodec {
+  _ThrowingSignalCodec(this.error);
+
+  final Exception error;
+
+  @override
+  bool isSenderKeyMessage(String encodedPayload) => false;
+
+  @override
+  Future<Map<String, dynamic>> decode(String encodedPayload, {required String senderId, required String eventTypeWireValue}) async =>
+      throw error;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -98,6 +98,46 @@ void main() {
         expect(data.oneTimePreKeyId, equals(222));
       });
 
+      test('carries the wallet binding, and none when the bundle has null', () async {
+        final Map<String, dynamic> typedData = <String, dynamic>{
+          'domain': <String, dynamic>{'name': 'ARX Messenger', 'version': '1'},
+          'message': <String, dynamic>{'operation': 'restore'},
+        };
+        final _LoopbackServer harness = await _LoopbackServer.bind((_LoopbackServer server, HttpRequest request) async {
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'data': <String, dynamic>{
+                'identity_key': 'id',
+                'signed_prekey': 'spk',
+                'signed_prekey_signature': 'sig',
+                'signed_prekey_id': 1,
+                'binding': server.requests.length == 1
+                    ? <String, dynamic>{'scheme': 'eip712_v1', 'payload': typedData, 'signature': '0xab'}
+                    : null,
+              },
+            }),
+          );
+          await request.response.close();
+        });
+        addTearDown(harness.close);
+
+        final PreKeyHttpClient client = PreKeyHttpClient(baseUri: harness.baseUri, accessTokenProvider: () async => '');
+        addTearDown(client.dispose);
+
+        final PeerDeviceBinding binding = (await client.fetchPreKeys('bob')).binding!;
+        expect(binding.scheme, 'eip712_v1');
+        expect(jsonDecode(binding.payload), typedData);
+        expect(binding.signature, '0xab');
+        expect((await client.fetchPreKeys('bob')).binding, isNull);
+      });
+
+      test('a malformed binding is kept as an invalid one, not dropped', () {
+        expect(PeerDeviceBinding.fromJson('garbage')!.scheme, isEmpty);
+        expect(PeerDeviceBinding.fromJson(<String, dynamic>{'scheme': 'eip712_v1'})!.signature, isEmpty);
+      });
+
       test('omits one-time pre-key fields when absent', () async {
         final _LoopbackServer harness = await _LoopbackServer.bind((_LoopbackServer _, HttpRequest request) async {
           request.response.headers.contentType = ContentType.json;

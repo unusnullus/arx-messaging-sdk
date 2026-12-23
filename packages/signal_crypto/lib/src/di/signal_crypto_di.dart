@@ -4,6 +4,8 @@ import '../facade/crypto_event_stream.dart';
 import '../facade/crypto_key_manager.dart';
 import '../facade/encryption_policy.dart';
 import '../facade/file_crypto_service.dart';
+import '../facade/identity_change_decisions.dart';
+import '../facade/peer_identity_verifier.dart';
 import '../facade/pre_key_provider.dart';
 import '../facade_impl/signal_crypto_event_stream.dart';
 import '../facade_impl/signal_crypto_key_manager.dart';
@@ -40,9 +42,9 @@ import '../codec/signal_codec.dart';
 /// final codec = locator<SignalCodec>();
 /// ```
 ///
-/// [postQuantumEnabled] is the AM-1809 rollout switch, read on every use:
-/// while it returns false (the default) no Kyber key is generated and every
-/// session this device starts is X3DH.
+/// [postQuantumEnabled] has no effect (AM-5076): every new session needs a
+/// Kyber prekey, so Kyber keys are always generated. It remains so that
+/// existing callers compile.
 abstract final class SignalCryptoDI {
   static void register(
     GetIt locator, {
@@ -51,6 +53,8 @@ abstract final class SignalCryptoDI {
     EncryptionPolicy? encryptionPolicy,
     LogFn? onLog,
     bool Function()? postQuantumEnabled,
+    PeerIdentityVerifier? identityVerifier,
+    IdentityChangeDecisions? identityChanges,
   }) {
     final EncryptionPolicy effectivePolicy = encryptionPolicy ?? const EncryptionPolicy(plaintextEventTypes: <String>{});
 
@@ -61,13 +65,24 @@ abstract final class SignalCryptoDI {
     // ── Signal codec ────────────────────────────────────────────
     final SignalCodec codec = SignalCodec(
       encryptionService: SignalEncryptionService(protocolStore: protocolStore, onLog: onLog),
-      decryptionService: SignalDecryptionService(protocolStore: protocolStore, eventSink: eventStream, onLog: onLog),
+      decryptionService: SignalDecryptionService(
+        protocolStore: protocolStore,
+        eventSink: eventStream,
+        onLog: onLog,
+        identityVerifier: identityVerifier,
+        identityChanges: identityChanges,
+      ),
       compressionService: CompressionService(),
       preKeyProvider: preKeyProvider,
       encryptionPolicy: effectivePolicy,
       eventSink: eventStream,
-      sessionService: SignalSessionService(protocolStore: protocolStore, onLog: onLog),
-      bundleBuilder: PreKeyBundleBuilder(onLog: onLog, initiatePqxdh: postQuantumEnabled),
+      sessionService: SignalSessionService(
+        protocolStore: protocolStore,
+        identityVerifier: identityVerifier,
+        identityChanges: identityChanges,
+        onLog: onLog,
+      ),
+      bundleBuilder: PreKeyBundleBuilder(onLog: onLog),
       onLog: onLog,
     );
     locator.registerSingleton<SignalCodec>(codec);
@@ -77,7 +92,6 @@ abstract final class SignalCryptoDI {
       keyGenerator: SignalKeyGenerator(),
       protocolStore: protocolStore,
       onLog: onLog,
-      kyberEnabled: postQuantumEnabled,
     );
     locator.registerSingleton<CryptoKeyManager>(keyManager);
 

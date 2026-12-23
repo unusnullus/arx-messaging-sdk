@@ -426,13 +426,23 @@ class EventStoreSqlite
   }
 
   @override
-  Future<List<OutboundEntry>> dequeueReady({int limit = 100, Duration cooldown = const Duration(seconds: 60), int? maxAttempts}) async {
+  Future<List<OutboundEntry>> dequeueReady({
+    int limit = 100,
+    Duration cooldown = const Duration(seconds: 60),
+    int? maxAttempts,
+    Set<String> excluding = const <String>{},
+  }) async {
     if (limit <= 0) return <OutboundEntry>[];
 
     final List<OutboundEntry> ready = <OutboundEntry>[];
     int remaining = limit;
 
-    final List<sqlite.Row> tier1Rows = _selectReadyByTypes(types: _callPriorityTypes, limit: remaining, maxAttempts: maxAttempts);
+    final List<sqlite.Row> tier1Rows = _selectReadyByTypes(
+      types: _callPriorityTypes,
+      limit: remaining,
+      maxAttempts: maxAttempts,
+      excluding: excluding,
+    );
     ready.addAll(tier1Rows.map(_rowToOutboundEntry));
     remaining = limit - ready.length;
     if (remaining <= 0) return ready;
@@ -441,6 +451,7 @@ class EventStoreSqlite
       types: const <String>[_reactionType],
       limit: remaining,
       maxAttempts: maxAttempts,
+      excluding: excluding,
     );
     ready.addAll(tier2Rows.map(_rowToOutboundEntry));
     remaining = limit - ready.length;
@@ -452,18 +463,29 @@ class EventStoreSqlite
       attemptCutoff: cutoff,
       limit: remaining,
       maxAttempts: maxAttempts,
+      excluding: excluding,
     );
     ready.addAll(tier3Rows.map(_rowToOutboundEntry));
     _log(LogLevel.debug, 'dequeueReady returning ${ready.length} outbound event(s)');
     return ready;
   }
 
-  List<sqlite.Row> _selectReadyByTypes({required List<String> types, required int limit, int? maxAttempts}) {
+  /// One bound JSON array, so any number of ids costs one SQL variable.
+  static const String _excludingClause = 'AND event_id NOT IN (SELECT value FROM json_each(?))';
+
+  List<sqlite.Row> _selectReadyByTypes({required List<String> types, required int limit, required Set<String> excluding, int? maxAttempts}) {
     if (types.isEmpty || limit <= 0) return <sqlite.Row>[];
 
     final String placeholders = _placeholders(types.length);
     final String attemptsClause = maxAttempts == null ? '' : 'AND send_attempts < ?';
-    final List<Object?> args = <Object?>[_outboundPending, ...types, if (maxAttempts != null) maxAttempts, limit];
+    final String excludingClause = excluding.isEmpty ? '' : _excludingClause;
+    final List<Object?> args = <Object?>[
+      _outboundPending,
+      ...types,
+      if (maxAttempts != null) maxAttempts,
+      if (excluding.isNotEmpty) jsonEncode(excluding.toList()),
+      limit,
+    ];
 
     return _select('''
       SELECT *
@@ -471,6 +493,7 @@ class EventStoreSqlite
       WHERE status = ?
         AND type IN ($placeholders)
         $attemptsClause
+        $excludingClause
       ORDER BY created_at ASC
       LIMIT ?
       ''', args);
@@ -482,6 +505,7 @@ class EventStoreSqlite
     required List<String> excludedTypes,
     required int attemptCutoff,
     required int limit,
+    required Set<String> excluding,
     int? maxAttempts,
   }) {
     if (limit <= 0) return <sqlite.Row>[];
@@ -492,10 +516,14 @@ class EventStoreSqlite
       attemptCutoff,
       attemptCutoff,
       if (maxAttempts != null) maxAttempts,
+      if (excluding.isNotEmpty) jsonEncode(excluding.toList()),
       limit,
     ];
 
-    return _select(readyOtherTypesSql(excludedTypeCount: excludedTypes.length, limitsAttempts: maxAttempts != null), args);
+    return _select(
+      readyOtherTypesSql(excludedTypeCount: excludedTypes.length, limitsAttempts: maxAttempts != null, excludesIds: excluding.isNotEmpty),
+      args,
+    );
   }
 
   /// The tier-3 statement of [dequeueReady], as sent to SQLite. Public so a
@@ -505,7 +533,7 @@ class EventStoreSqlite
   /// (see the `idx_cp_outbound_ready` note in the schema), so the plan this
   /// pins is a walk of the PENDING prefix of that index, never a table scan.
   @visibleForTesting
-  static String readyOtherTypesSql({required int excludedTypeCount, required bool limitsAttempts}) {
+  static String readyOtherTypesSql({required int excludedTypeCount, required bool limitsAttempts, bool excludesIds = false}) {
     final String placeholders = _placeholders(excludedTypeCount);
     final String attemptsClause = limitsAttempts ? 'AND send_attempts < ?' : '';
     return '''
@@ -516,6 +544,7 @@ class EventStoreSqlite
         AND (last_attempt_at IS NULL OR last_attempt_at <= ?)
         AND (sent_at IS NULL OR sent_at <= ?)
         $attemptsClause
+        ${excludesIds ? _excludingClause : ''}
       ORDER BY created_at ASC
       LIMIT ?
       ''';
@@ -713,10 +742,15 @@ class EventStoreSqlite
       ''';
 
   @override
-  Future<bool> hasPendingOutbound() async {
+  Future<bool> hasPendingOutbound({Set<String> excluding = const <String>{}}) async {
     // AM-2559 — PENDING only: a SUBMITTED row awaits its ACK and nothing the
     // batch timer does can move it.
-    final sqlite.ResultSet rows = _select(pendingProbeSql, <Object?>[_outboundPending]);
+    final sqlite.ResultSet rows = excluding.isEmpty
+        ? _select(pendingProbeSql, <Object?>[_outboundPending])
+        : _select('SELECT 1 FROM $_outboundTable WHERE status = ? $_excludingClause LIMIT 1', <Object?>[
+            _outboundPending,
+            jsonEncode(excluding.toList()),
+          ]);
     return rows.isNotEmpty;
   }
 

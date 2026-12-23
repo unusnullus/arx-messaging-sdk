@@ -53,7 +53,7 @@ class RatchetDesyncException implements Exception {
   String toString() => 'RatchetDesyncException(reason: $reason, cause: $cause)';
 }
 
-/// AM-1730 — marker for a fresh-peer X3DH whose inner whisper failed MAC.
+/// AM-1730 — marker for a fresh-peer PQXDH whose inner whisper failed MAC.
 ///
 /// Raised in place of the PreKey path's raw [InvalidMessageException] when there
 /// is NO stored session for the sender and the `PreKeySignalMessage` still

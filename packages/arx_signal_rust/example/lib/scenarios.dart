@@ -24,7 +24,7 @@ void check(bool ok, String what) {
 
 final scenarios = <Scenario>[
   Scenario('Rust ↔ Rust: PQXDH + SPQR', _rustToRust),
-  Scenario('Rust ↔ Rust: X3DH (bundle without Kyber)', _rustToRustX3dh),
+  Scenario('Bundle without Kyber is refused', _bundleWithoutKyber),
 ];
 
 Future<String> _rustToRust() async {
@@ -53,18 +53,16 @@ Future<String> _rustToRust() async {
       '${keygenMs}ms, handshake ${handshakeMs}ms, total ${sw.elapsedMilliseconds}ms';
 }
 
-/// A bundle without a Kyber key (what a Dart 0.7.4 client published) gives
-/// X3DH, session version 3, in both directions.
-Future<String> _rustToRustX3dh() async {
-  final alice = await RustDevice.create('alice', withKyber: false);
+/// A bundle without a Kyber key (what a Dart 0.7.4 client published) starts
+/// no session.
+Future<String> _bundleWithoutKyber() async {
+  final alice = await RustDevice.create('alice');
   final bob = await RustDevice.create('bob', withKyber: false);
-  await alice.startSession(bob.address, bob.bundle());
-  final first = await alice.send(bob.address, 'hi bob');
-  check(first.kind == SignalMessageKind.preKey, 'first message is PreKey');
-  check(first.messageVersion == 3, 'first message v${first.messageVersion}');
-  check(await bob.receive(alice.address, first.kind, first.ciphertext) == 'hi bob', 'bob decrypts PreKey message');
-  final reply = await bob.send(alice.address, 'hi alice');
-  check(reply.messageVersion == 3, 'reply v${reply.messageVersion}');
-  check(await alice.receive(bob.address, reply.kind, reply.ciphertext) == 'hi alice', 'alice decrypts reply');
-  return 'v3 both ways';
+  try {
+    await alice.startSession(bob.address, bob.bundle());
+  } on SignalBridgeError catch (e) {
+    check(e.kind == SignalErrorKind.missingKyberPreKey, 'refused with ${e.kind.name}');
+    return 'refused: ${e.kind.name}';
+  }
+  throw ScenarioFailure('a session was started without a Kyber key');
 }

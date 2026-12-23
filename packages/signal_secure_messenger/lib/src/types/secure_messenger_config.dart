@@ -142,12 +142,10 @@ class SecureMessengerConfig {
   /// Defaults to `false`.
   final bool acceptUncompressedPayloads;
 
-  /// AM-1809 — rollout switch for post-quantum keys, read on every use so a
-  /// remote flag takes effect without a restart. While it returns false
-  /// (also the default, `null`) the messenger generates and uploads no Kyber
-  /// prekey and starts every session as X3DH; sessions a peer starts with
-  /// PQXDH against keys already uploaded keep working. The backend must
-  /// accept the Kyber fields (`api-v3-kyber-prekeys.md`) before this is on.
+  /// Has no effect (AM-5076). Every new session needs a Kyber prekey, so the
+  /// messenger always generates Kyber keys and always starts PQXDH sessions;
+  /// the backend must accept the Kyber fields (`api-v3-kyber-prekeys.md`).
+  /// It remains so that existing callers compile.
   final bool Function()? postQuantumEnabled;
 
   const SecureMessengerConfig({

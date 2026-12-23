@@ -13,18 +13,31 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use libsignal_protocol::{
-    Direction, GenericSignedPreKey, IdentityChange, IdentityKey, IdentityKeyPair, IdentityKeyStore,
-    KyberPreKeyId, KyberPreKeyRecord, KyberPreKeyStore, PreKeyId, PreKeyRecord, PreKeyStore,
-    ProtocolAddress, SessionRecord, SessionStore, SignalProtocolError, SignedPreKeyId,
-    SignedPreKeyRecord, SignedPreKeyStore,
+    DeviceId, Direction, GenericSignedPreKey, IdentityChange, IdentityKey, IdentityKeyPair,
+    IdentityKeyStore, KyberPreKeyId, KyberPreKeyRecord, KyberPreKeyStore, PreKeyId, PreKeyRecord,
+    PreKeyStore, ProtocolAddress, PublicKey, SessionRecord, SessionStore, SignalProtocolError,
+    SignedPreKeyId, SignedPreKeyRecord, SignedPreKeyStore,
 };
 
 use crate::api::types::{AddressedRecord, IdRecord, SignalAddress, StoreChanges, StoreSnapshot};
 
 type Result<T> = std::result::Result<T, SignalProtocolError>;
 
-pub(crate) fn to_protocol_address(address: &SignalAddress) -> ProtocolAddress {
-    ProtocolAddress::new(address.name.clone(), address.device_id.into())
+/// `None` outside libsignal's 1..=127.
+pub(crate) fn to_device_id(device_id: u32) -> Option<DeviceId> {
+    DeviceId::new(u8::try_from(device_id).ok()?).ok()
+}
+
+pub(crate) fn to_protocol_address(address: &SignalAddress) -> Option<ProtocolAddress> {
+    Some(ProtocolAddress::new(
+        address.name.clone(),
+        to_device_id(address.device_id)?,
+    ))
+}
+
+fn stored_address(address: &SignalAddress) -> Result<ProtocolAddress> {
+    to_protocol_address(address)
+        .ok_or_else(|| SignalProtocolError::InvalidArgument("device id is out of range".to_owned()))
 }
 
 fn to_signal_address(address: &ProtocolAddress) -> SignalAddress {
@@ -46,15 +59,12 @@ impl SnapshotStore {
     pub(crate) fn new(snapshot: StoreSnapshot) -> Result<Self> {
         let mut identities = BTreeMap::new();
         for r in snapshot.identities {
-            identities.insert(
-                to_protocol_address(&r.address),
-                IdentityKey::decode(&r.record)?,
-            );
+            identities.insert(stored_address(&r.address)?, IdentityKey::decode(&r.record)?);
         }
         let mut sessions = BTreeMap::new();
         for r in snapshot.sessions {
             sessions.insert(
-                to_protocol_address(&r.address),
+                stored_address(&r.address)?,
                 SessionRecord::deserialize(&r.record)?,
             );
         }
@@ -315,7 +325,12 @@ impl KyberPreKeyStore for KyberPreKeyPart {
 
     /// Reported back, not deleted: only Dart knows whether the id is a
     /// one-time key (delete) or the last-resort key (keep).
-    async fn mark_kyber_pre_key_used(&mut self, id: KyberPreKeyId) -> Result<()> {
+    async fn mark_kyber_pre_key_used(
+        &mut self,
+        id: KyberPreKeyId,
+        _ec_prekey_id: SignedPreKeyId,
+        _base_key: &PublicKey,
+    ) -> Result<()> {
         self.used.insert(id);
         Ok(())
     }

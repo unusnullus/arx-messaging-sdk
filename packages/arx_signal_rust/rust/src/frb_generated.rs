@@ -1027,6 +1027,7 @@ impl SseDecode for crate::api::types::SignalErrorKind {
             5 => crate::api::types::SignalErrorKind::InvalidKey,
             6 => crate::api::types::SignalErrorKind::InvalidArgument,
             7 => crate::api::types::SignalErrorKind::Internal,
+            8 => crate::api::types::SignalErrorKind::MissingKyberPreKey,
             _ => unreachable!("Invalid variant for SignalErrorKind: {}", inner),
         };
     }
@@ -1451,6 +1452,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SignalErrorKind {
             Self::InvalidKey => 5.into_dart(),
             Self::InvalidArgument => 6.into_dart(),
             Self::Internal => 7.into_dart(),
+            Self::MissingKyberPreKey => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -1771,6 +1773,7 @@ impl SseEncode for crate::api::types::SignalErrorKind {
                 crate::api::types::SignalErrorKind::InvalidKey => 5,
                 crate::api::types::SignalErrorKind::InvalidArgument => 6,
                 crate::api::types::SignalErrorKind::Internal => 7,
+                crate::api::types::SignalErrorKind::MissingKyberPreKey => 8,
                 _ => {
                     unimplemented!("");
                 }

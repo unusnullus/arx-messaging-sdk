@@ -12,6 +12,9 @@ export 'package:pipe_log/pipe_log.dart';
 export 'src/facade/crypto_event_stream.dart';
 export 'src/facade/encryption_policy.dart';
 export 'src/facade/exceptions.dart';
+export 'src/facade/identity_change_decisions.dart';
+export 'src/facade/models/peer_device_binding.dart';
+export 'src/facade/peer_identity_verifier.dart';
 export 'package:signal_crypto/src/facade/models/identity_change.dart';
 export 'src/codec/event_decode_rejected.dart';
 
@@ -46,7 +49,6 @@ export 'src/keys/identity_signatures.dart';
 export 'src/keys/key_generator.dart';
 export 'src/keys/pre_key_bundle_builder.dart';
 export 'src/keys/registration_keys.dart';
-export 'src/keys/session_start_keys.dart';
 export 'src/keys/signal_pre_key_bundle.dart';
 
 // File crypto

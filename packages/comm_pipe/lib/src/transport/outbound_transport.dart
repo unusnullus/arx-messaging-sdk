@@ -57,7 +57,13 @@ class EventResult {
   /// contain private data. Do not copy it verbatim to diagnostics.
   final String? reason;
 
-  const EventResult({required this.eventId, required this.disposition, this.rawStatus, this.reason});
+  /// With [EventDisposition.deferred]: holds the event until this completes, instead of offering it again in the next
+  /// batch. A held row is left out of the batch query, so it costs nothing and delays nothing while it waits. Complete it
+  /// to release the event; a time limit is a delayed future. It is kept in memory only, so a new pipe offers the event
+  /// to the transport again. Null, the default, keeps the plain next-batch meaning of `deferred`.
+  final Future<void>? holdUntil;
+
+  const EventResult({required this.eventId, required this.disposition, this.rawStatus, this.reason, this.holdUntil});
 }
 
 /// Per-recipient delivery result from the batch API.

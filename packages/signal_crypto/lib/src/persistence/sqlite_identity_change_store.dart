@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:signal_crypto/signal_types.dart';
+import 'package:signal_crypto/src/facade/identity_change_decisions.dart';
 import 'package:signal_crypto/src/facade/models/identity_change.dart';
 import 'package:signal_crypto/src/persistence/cypher_key_entity.dart';
 import 'package:signal_crypto/src/persistence/identity_change_record.dart';
@@ -24,7 +25,7 @@ import 'package:sqlite_async/sqlite_async.dart';
 /// [peerId] values are the exact device-qualified names used by Arx's identity
 /// and session stores (for example registrationId::installationToken). Signal's
 /// integer device ID is not a separate storage key in those existing stores.
-class SqliteIdentityChangeStore {
+class SqliteIdentityChangeStore implements IdentityChangeDecisions {
   final SqliteConnection _db;
   final Random _random = Random.secure();
 
@@ -35,6 +36,7 @@ class SqliteIdentityChangeStore {
   /// A different candidate replaces the pending decision with a new revision.
   /// Returns null for the already trusted key; this never clears a pending row.
   /// First-use identities are outside this API and require a separate policy.
+  @override
   Future<IdentityChange?> observe(String peerId, IdentityKey candidate) {
     IdentityChangeRecord.validatePeerId(peerId);
     final Uint8List candidateBytes = IdentityChangeRecord.validatePublicKey(Uint8List.fromList(candidate.serialize()));
@@ -80,6 +82,7 @@ class SqliteIdentityChangeStore {
 
   /// Reads the decision, including a rejection or a stale local-key generation.
   /// A stale record must not be treated by callers as permission to use TOFU.
+  @override
   Future<IdentityChange?> get(String peerId) {
     IdentityChangeRecord.validatePeerId(peerId);
     return _withoutSqlDetails(() => _readChange(_db, peerId));
@@ -89,11 +92,13 @@ class SqliteIdentityChangeStore {
   /// Returns false for any stale snapshot, including a concurrent rejection.
   /// To reconsider a rejection, display that fresh rejected snapshot first.
   /// No prekey, local key, other peer, or group key is modified.
+  @override
   Future<bool> accept(IdentityChange expected) => _decide(expected, accept: true);
 
   /// Keeps the trusted identity/session and durably rejects this candidate.
   /// Repeated observations cannot undo rejection. A duplicate rejection of the
   /// same rejected snapshot is idempotent; a stale pending snapshot is refused.
+  @override
   Future<bool> reject(IdentityChange expected) => _decide(expected, accept: false);
 
   Future<bool> _decide(IdentityChange expected, {required bool accept}) {

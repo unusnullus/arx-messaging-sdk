@@ -126,7 +126,7 @@ class _FailingDedupStore implements EventStore {
   }
 
   @override
-  Future<bool> hasPendingOutbound() async => false;
+  Future<bool> hasPendingOutbound({Set<String> excluding = const <String>{}}) async => false;
 
   @override
   Future<bool> isDuplicate(String eventUuid) async => false;
@@ -150,7 +150,12 @@ class _FailingDedupStore implements EventStore {
   @override
   Future<int> allocateSeqno(String recipientAddr) => throw UnimplementedError();
   @override
-  Future<List<OutboundEntry>> dequeueReady({int limit = 100, Duration cooldown = const Duration(seconds: 60), int? maxAttempts}) =>
+  Future<List<OutboundEntry>> dequeueReady({
+    int limit = 100,
+    Duration cooldown = const Duration(seconds: 60),
+    int? maxAttempts,
+    Set<String> excluding = const <String>{},
+  }) =>
       throw UnimplementedError();
   @override
   Future<void> enqueue(OutboundEntry entry) => throw UnimplementedError();

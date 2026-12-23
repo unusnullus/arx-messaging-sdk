@@ -244,6 +244,21 @@ class OutboundPipe {
   /// SQLite row would not cancel an already-built send.
   final Set<String> _inFlightEventIds = <String>{};
 
+  /// Rows the transport holds ([EventResult.holdUntil]), by outbox id, each with the future that releases it.
+  final Map<String, Future<void>> _held = <String, Future<void>>{};
+
+  void _hold(String outboxId, Future<void> until) {
+    _held[outboxId] = until;
+    // A later hold of the same row has its own future: an older one no longer releases it.
+    void release() {
+      if (!identical(_held[outboxId], until)) return;
+      _held.remove(outboxId);
+      _maybeHasWork = true;
+    }
+
+    unawaited(until.then((_) => release(), onError: (Object _) => release()));
+  }
+
   OutboundPipe({
     required EventStore store,
     required OutboundTransport transport,
@@ -322,7 +337,7 @@ class OutboundPipe {
     _maybeHasWork = false;
     try {
       final bool didWork = await _flush();
-      if (didWork || await _store.hasPendingOutbound()) {
+      if (didWork || await _store.hasPendingOutbound(excluding: _held.keys.toSet())) {
         _maybeHasWork = true;
       }
     } catch (error) {
@@ -712,6 +727,7 @@ class OutboundPipe {
           inheritedCreatedAt = removable.map((OutboundEntry e) => e.createdAt).reduce(min);
           final List<String> removableIds = removable.map((OutboundEntry e) => e.eventId).toList(growable: false);
           await _store.removeCompleted(removableIds);
+          removableIds.forEach(_held.remove);
           for (final String id in removableIds) {
             _statusTracker.cancel(id);
           }
@@ -792,6 +808,7 @@ class OutboundPipe {
     if (removable.isEmpty) return 0;
 
     await _store.removeCompleted(removable);
+    removable.forEach(_held.remove);
     for (final String id in removable) {
       _statusTracker.cancel(id);
     }
@@ -827,7 +844,7 @@ class OutboundPipe {
     _stallClock = OutboundStallClock(tick: _batchInterval);
 
     try {
-      final batch = await _batcher.buildBatch();
+      final batch = await _batcher.buildBatch(excluding: _held.keys.toSet());
       if (batch.isEmpty) return false;
 
       for (final envelope in batch) {
@@ -885,9 +902,22 @@ class OutboundPipe {
       // and cooldown untouched so the next flush picks them up.
       final Set<String> deferredIds = result.deferredEventIds;
       if (deferredIds.isNotEmpty) {
-        _log(LogLevel.info, 'outbound deferred ${deferredIds.length} of ${batch.length} event(s) to the next batch (body size limit)');
+        final Map<String, Future<void>> holds = <String, Future<void>>{
+          for (final EventResult r in result.eventResults)
+            if (r.disposition == EventDisposition.deferred && r.holdUntil != null) r.eventId: r.holdUntil!,
+        };
+        final int overLimit = deferredIds.length - holds.length;
+        if (overLimit > 0) {
+          _log(LogLevel.info, 'outbound deferred $overLimit of ${batch.length} event(s) to the next batch (body size limit)');
+        }
+        if (holds.isNotEmpty) {
+          _log(LogLevel.info, 'outbound held ${holds.length} of ${batch.length} event(s) until released');
+        }
         for (final OutboundEnvelope envelope in batch) {
-          if (deferredIds.contains(envelope.eventId)) _statusTracker.advance(envelope.outboxId, EventStatus.queued);
+          if (!deferredIds.contains(envelope.eventId)) continue;
+          _statusTracker.advance(envelope.outboxId, EventStatus.queued);
+          final Future<void>? until = holds[envelope.eventId];
+          if (until != null) _hold(envelope.outboxId, until);
         }
       }
 

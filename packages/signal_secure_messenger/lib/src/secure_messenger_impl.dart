@@ -65,7 +65,7 @@ class SecureMessengerImpl
   /// generate→upload→commit runs could interleave, both read the same local
   /// `getLastPreKeyId`, and mint the SAME pre-key ids with DIFFERENT key
   /// material — corrupting the server/local pool so every new inbound session
-  /// fails X3DH. Concurrent triggers coalesce onto the single in-flight run.
+  /// fails. Concurrent triggers coalesce onto the single in-flight run.
   Future<void>? _replenishInFlight;
 
   /// AM-1261 — one-time repair of a server one-time-pre-key pool corrupted
@@ -365,6 +365,10 @@ class SecureMessengerImpl
     required String signedPreKeySignature,
     String? oneTimePreKey,
     int? oneTimePreKeyId,
+    PeerDeviceBinding? binding,
+    int? kyberPreKeyId,
+    String? kyberPreKey,
+    String? kyberPreKeySignature,
   }) => _session.ensureSessionWithBundle(
     peerId: peerId,
     identityKey: identityKey,
@@ -373,6 +377,10 @@ class SecureMessengerImpl
     signedPreKeySignature: signedPreKeySignature,
     oneTimePreKey: oneTimePreKey,
     oneTimePreKeyId: oneTimePreKeyId,
+    binding: binding,
+    kyberPreKeyId: kyberPreKeyId,
+    kyberPreKey: kyberPreKey,
+    kyberPreKeySignature: kyberPreKeySignature,
   );
 
   @override

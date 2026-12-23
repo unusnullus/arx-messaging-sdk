@@ -39,6 +39,23 @@ export 'package:signal_crypto/signal_crypto.dart' show SignalProtocolStore, Encr
 // The platform file cipher the app may inject (AM-3384)
 export 'package:signal_crypto/signal_crypto.dart' show NativeFileCipher, NativeFileCipherException, NativeFileCipherAuthenticationException;
 
+// Peer identity verification (AM-5073, AM-5074)
+export 'package:signal_crypto/signal_crypto.dart'
+    show
+        IdentityChangeDecisions,
+        PeerDeviceBinding,
+        PeerIdentityDecision,
+        PeerIdentityDeferredException,
+        PeerIdentityException,
+        PeerIdentityRefusedException,
+        PeerIdentityReplacement,
+        PeerIdentityRequest,
+        PeerIdentitySource,
+        PeerIdentityVerifier;
+
+// A peer that cannot do post-quantum session setup yet (AM-5076)
+export 'package:signal_crypto/signal_types.dart' show MissingKyberPreKeyException, SignalProtocolAddress;
+
 // Persistence types exposed for one-time data migration (SignalKeysMigrator in lib/)
 export 'package:signal_crypto/signal_crypto.dart'
     show SignalKeyDatabase, CypherKeyDao, CypherKeyEntity, CypherKeyType, LegacySignalImportException, LegacySignalImportFailure;

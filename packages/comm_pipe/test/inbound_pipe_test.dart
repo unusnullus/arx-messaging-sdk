@@ -340,6 +340,24 @@ void main() {
       }
     });
 
+    test('AM-5073: a deferred row stays PENDING past the retry cap and is quarantined only after the TTL', () async {
+      codecs.register(TestEventTypes.directMessage, _DecryptFailureCodec(InboundRetryClass.deferred));
+      final int receivedAt = (await clock.now()).millisecondsSinceEpoch;
+      store.inbound.add(InboundEntry(eventId: 'e1', eventName: 'direct_message', rawData: 'x', senderAddr: 's1', timestamp: receivedAt));
+
+      for (int i = 0; i < 20; i++) {
+        await pipe.processQueue();
+        clock.advance(const Duration(minutes: 10));
+      }
+      expect(store.inbound.single.status, InboundEntryStatus.pending);
+      expect(store.inbound.single.attempts, lessThan(8));
+
+      clock.advance(const Duration(days: 8));
+      await pipe.processQueue();
+      // Given up: quarantined, or already swept by the TTL sweep of the same pass.
+      expect(store.inbound.where((InboundEntry e) => e.status == InboundEntryStatus.pending), isEmpty);
+    });
+
     test('PRD-235 IT-2a: a retryable row is held back until next_attempt_at, then re-selected', () async {
       codecs.register(TestEventTypes.directMessage, _DecryptFailureCodec(InboundRetryClass.retryable));
       store.inbound.add(const InboundEntry(eventId: 'e1', eventName: 'direct_message', rawData: 'x', senderAddr: 's1', timestamp: 1000));
