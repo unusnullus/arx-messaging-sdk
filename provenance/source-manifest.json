@@ -1302,10 +1302,10 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "5c8414daddac4e991e2a64ec1c32a865c76c5432efe84253dda88c9db2094d9f",
+      "candidate_sha256": "38561986d9f3b883c5a5f1ee396c140f2fc4981740d200d0cd7957706c322a5d",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
@@ -1342,10 +1342,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "be89b1ea62ccd691efef03be6408d2edd2a1263fb779fa2a599c15a07e24d3f7",
+      "candidate_sha256": "e4c8ce00159b29161cd4e2f19b15d0ddd9fda33e25ff939fd5561b5b16a89c03",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1431,9 +1431,9 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "38ad312223a6fa2ad5675f0ea3d7c3832607b0b59677358497db812532247e8e",
+      "candidate_sha256": "19a4147b3645bb1179072952c5eadd77a238b41a3ab1d4f01c4ff77f85721505",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
@@ -1446,8 +1446,9 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/sqlcipher_key.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/sqlcipher_key.dart",
       "source_sha256": "89b5841ecf70d0911903c1461affc1f99f9070f00e9c5b435dbb9327ddc91b5d",
-      "candidate_sha256": "89b5841ecf70d0911903c1461affc1f99f9070f00e9c5b435dbb9327ddc91b5d",
-      "adaptation": null
+      "candidate_sha256": "e5e9841838e51634dbf0e2067343eb7b02806021f7edbad8b46ce997661d2cdd",
+      "adaptation": null,
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/recipient_outbox_store.dart",
@@ -1524,17 +1525,17 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "source_sha256": "27d8a30ab0a2d18301cf4f8d483cdad7f6709a8e345fb93f3ec26171939d4935",
-      "candidate_sha256": "3c7366ab395d42c0b25da436c5399e4e34a063cb55e83dea118b54622c8c8aaa",
+      "candidate_sha256": "120d879f18c5c2798adf4e4c26576a55eb9742942975cd236e268ee168165435",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "source_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "candidate_sha256": "b9cabe42696dae11af6fc0364ea835b134e0cd4c90cb793a39bfa354b409ee41",
+      "candidate_sha256": "b188a624aa869d8a2c781ae5bdd896c5c5239706e43395cee5ffdf6882b3dfb2",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
@@ -1762,8 +1763,9 @@
       "source_path": "packages/comm_pipe/test/comm_pipe_test.dart",
       "path": "packages/comm_pipe/test/comm_pipe_test.dart",
       "source_sha256": "294529965385fc4c7f6e5ad6a85d22e8320c7bfb97537434fac5e2f391aed7ee",
-      "candidate_sha256": "294529965385fc4c7f6e5ad6a85d22e8320c7bfb97537434fac5e2f391aed7ee",
-      "adaptation": null
+      "candidate_sha256": "9c9f7b3a1a860f83200743646a5c279ca82abba2610593f903a18c2c16d18656",
+      "adaptation": null,
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/test/core_types_test.dart",
@@ -1862,8 +1864,9 @@
       "source_path": "packages/comm_pipe/test/helpers.dart",
       "path": "packages/comm_pipe/test/helpers.dart",
       "source_sha256": "2e7b4bb25289bb1393b63e12c68c90a8b92e48f8c9bdb4c1d8f5ec8c4fee7b00",
-      "candidate_sha256": "2e7b4bb25289bb1393b63e12c68c90a8b92e48f8c9bdb4c1d8f5ec8c4fee7b00",
-      "adaptation": null
+      "candidate_sha256": "15ed78e3a5f5badb437c6b22f8af7e42c824b8f3e6535cd00b98fe1c88d97ca6",
+      "adaptation": null,
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
@@ -1958,9 +1961,9 @@
       "source_path": "packages/comm_pipe/test/pusher_protocol_inbound_transport_test.dart",
       "path": "packages/comm_pipe/test/pusher_protocol_inbound_transport_test.dart",
       "source_sha256": "62880443c2dfc73ff374ea49217455fe35611929cad0ebc9a89170bbeaf73227",
-      "candidate_sha256": "daf29a7248afac530b29b52b5db4fef2ab2e9d53cc8b25e7b1b26603cd2a6db4",
+      "candidate_sha256": "6e44fa315a44a0d1b06c9e2268d93408dda62985fa94ee1a642b42003175bf0f",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/test/receive_context_binding_test.dart",
@@ -2044,9 +2047,9 @@
       "source_path": "packages/comm_pipe/test/tools/live_integration_config_test.dart",
       "path": "packages/comm_pipe/test/tools/live_integration_config_test.dart",
       "source_sha256": "1ab315be0819d66f15a04a1ea4c62d2bc5ccbf73d2615c9881f08f11d69e1955",
-      "candidate_sha256": "b410e921be7ed8e2a5f342fef863b78750c6a4e5769287b0ddf7f4a470afef78",
+      "candidate_sha256": "19b65b5a1dfedf2da4cce39149493219b7f22a23eaa232bef707c9447f220691",
       "adaptation": null,
-      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions."
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions. AM-5036: Use reserved test hosts and check all fixture endpoints."
     },
     {
       "source_path": "packages/comm_pipe/test/tools/test_account_pool_test.dart",
@@ -2102,9 +2105,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "source_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "candidate_sha256": "bab2bb0ab3283013bbe906d620de73afa6cd1ec09a8e9fd6976f651b8153c36c",
+      "candidate_sha256": "071691d9b369f927c50ab1c89623bdd0e4855e6c5f79b645814d62da79cdccdd",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
@@ -2496,16 +2499,17 @@
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/uncompressed_json_fallback.dart",
       "path": "packages/signal_crypto/lib/src/codec/payload_decode/uncompressed_json_fallback.dart",
       "source_sha256": "9db42ae319257411c574a6d47f311c23f374dd8aafc27309b26eccf2f385393c",
-      "candidate_sha256": "9db42ae319257411c574a6d47f311c23f374dd8aafc27309b26eccf2f385393c",
-      "adaptation": null
+      "candidate_sha256": "c2623a693d4c7d4ba5b9bc60f7e599afad535a9b014a380a341a8e73c793f9c0",
+      "adaptation": null,
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "1922d027529338f4bea318c36a8609936f5dc1be3457f1aaf06e6545dd79a86c",
+      "candidate_sha256": "3f8a82e91981caaf284973e8e67126209953a25cd5d458d441188f8312b204df",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_message_type.dart",
@@ -2819,9 +2823,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "source_sha256": "d1a4a91c8fdd0c6ce28eca8924b618788d9379a8e114feeeee79cdee1340a95c",
-      "candidate_sha256": "388db7cf85b6dd6469ca20fec8d9f8946e4a6fab3877e64639d1a1590c1a2bd5",
+      "candidate_sha256": "817249b59bdbc1ce6dd4c326d04e3e0f29e5c13bd2a410cc7e99c8a65df40b2b",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
@@ -2834,8 +2838,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlcipher_key.dart",
       "path": "packages/signal_crypto/lib/src/persistence/sqlcipher_key.dart",
       "source_sha256": "23222bae97afc4e6417191295f4f2b0cf78eca8c6476875160dc8ed47ce5bcb4",
-      "candidate_sha256": "23222bae97afc4e6417191295f4f2b0cf78eca8c6476875160dc8ed47ce5bcb4",
-      "adaptation": null
+      "candidate_sha256": "9de620a1245ab90f87cfccfbd1e96e7ade06f5ed7ec213634e1bf3e62593086b",
+      "adaptation": null,
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlite_identity_change_store.dart",
@@ -3287,9 +3292,9 @@
       "source_path": "packages/signal_crypto/test/codec/signal_codec_uncompressed_fallback_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_uncompressed_fallback_test.dart",
       "source_sha256": "e4a0bfa38653988ebe08af2018f45a9e20199476deebfd247be941ec497e8f2a",
-      "candidate_sha256": "c455f0336a9996d39363584d3a2b4d6fcae534f3e81f14bdfc1abe3241087c6a",
+      "candidate_sha256": "a5e000ceb0b928209a3f106911c31ab08ecd43d56c1557df93b2007f8af08d3c",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_message_type_test.dart",
@@ -4008,9 +4013,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "source_sha256": "3d7e78143307a5b11e0cc0605a4f3463b6f405a1237500d56b3f3c126013c439",
-      "candidate_sha256": "3769a6ceb37bd5da6a1f2ab325cfe9b63678574faf0b10bf89a163bd81c42f63",
+      "candidate_sha256": "b1ba09697e82ebdcf16c15821553ead0923c33a6a5b2e5781826a40456836765",
       "adaptation": null,
-      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
+      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_suspend_outcome.dart",

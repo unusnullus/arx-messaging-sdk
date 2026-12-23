@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 import 'helpers/codec_test_env.dart';
 import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
 
-/// AM-1809 — temporary non-gzip decoder fallback for xmessenger-android.
+/// AM-1809 — optional decoding of uncompressed JSON from legacy Android clients.
 ///
 /// An old Android client sends `JSON → SessionCipher.encrypt → base64` with no
 /// gzip. These tests encrypt that shape on Alice's side over a real session and

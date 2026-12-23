@@ -615,7 +615,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   /// PRD-125 §9.2.1 — Force a single best-effort catch-up fetch via
   /// the registered `FetchInboundTransport` (when configured).
   ///
-  /// Designed for the production case in PRD-125 §1.4 where the iOS
+  /// Handles the case in PRD-125 §1.4 where the iOS
   /// realtime transport reports a stale `connected` state while the
   /// underlying WebSocket has been suspended by the OS. Auto-triggers
   /// in [InboundPipe.start] and [InboundPipe.processQueue] depend on
@@ -655,9 +655,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   ///
   /// AM-2324 — the failure branch consults the transport's live
   /// `isConnected` before flipping the pipe to `failed`. A waiter can lose
-  /// its race with the connection (2026-09-16 capture: the transport went
-  /// `connected → subscribed` while an accept-path waiter was parked, and
-  /// that waiter still timed out). Recording `failed` for a socket that is
+  /// its race with the connection and time out even after the transport
+  /// has connected and subscribed. Recording `failed` for a socket that is
   /// demonstrably up made the next `start()` guard re-run against a live
   /// pipe and reported a fake outage to every observer of [onConnectionState].
   /// This recovery fallback still accepts the live socket after a failed

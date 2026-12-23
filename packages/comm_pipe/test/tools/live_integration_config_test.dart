@@ -12,13 +12,13 @@ LiveIntegrationConfig _config({
 }) => LiveIntegrationConfig(
   enabled: true,
   verboseLogs: false,
-  baseUrl: 'https://signal.arx.pro/api',
-  outboundEndpoint: 'https://signal.arx.pro/api/v3/batch',
-  pusherHost: 'pusher.arx.pro',
+  baseUrl: 'https://signal.example.test/api',
+  outboundEndpoint: 'https://signal.example.test/api/v3/batch',
+  pusherHost: 'pusher.example.test',
   pusherScheme: 'wss',
   pusherPort: 443,
   pusherKey: 'k',
-  pusherAuthEndpoint: 'https://signal.arx.pro/api/v3/pusher-auth',
+  pusherAuthEndpoint: 'https://signal.example.test/api/v3/pusher-auth',
   apiUserAgentPrefix: 'p:v',
   appVersion: '0.0.0',
   buildNumber: '0',
@@ -107,6 +107,16 @@ void main() {
     privateKey: '0000000000000000000000000000000000000000000000000000000000000001',
     installationToken: 'cd34000000000000000000000000000000000000000000000000000000000000',
   );
+
+  test('unit test configuration uses reserved hosts for every endpoint', () {
+    final LiveIntegrationConfig config = _config();
+    expect(<String>[
+      Uri.parse(config.baseUrl).host,
+      Uri.parse(config.outboundEndpoint).host,
+      config.pusherHost,
+      Uri.parse(config.pusherAuthEndpoint).host,
+    ], everyElement(endsWith('.test')));
+  });
 
   group('LiveIntegrationConfig.requestForSlot (AM-3361)', () {
     test('a pool slot signs in to that account: restore, its pinned token, its wallet', () {

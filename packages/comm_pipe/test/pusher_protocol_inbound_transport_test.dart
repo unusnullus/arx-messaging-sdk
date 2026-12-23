@@ -769,7 +769,7 @@ void main() {
     });
 
     test('T1-b: includes osErrorCode for SocketException(osError: OSError(errorCode: 9))', () {
-      // EBADF — the actual production case from 2026-05-13.
+      // EBADF (bad file descriptor).
       final String log = formatInboundConnectionError(
         error: const SocketException('Bad file descriptor', osError: OSError('Bad file descriptor', 9)),
         lastLifecycle: 'establishedConnection',

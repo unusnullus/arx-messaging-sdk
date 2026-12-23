@@ -640,7 +640,7 @@ void main() {
     });
 
     test('AM-2324: a lost waiter must NOT flip a transport that is actually connected to `failed`', () async {
-      // 2026-09-16 capture: the inbound transport went `connected` (and
+      // The inbound transport went `connected` (and
       // subscribed) while an accept-path waiter was parked; the waiter still
       // timed out and CommPipe recorded `connected → failed` for a healthy
       // socket. The fast path already treats `_inbound.isConnected` as

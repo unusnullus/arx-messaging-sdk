@@ -576,13 +576,8 @@ void main() {
 
     // ── AM-2324: concurrent waitForConnection callers ───────────────────
     //
-    // The 2026-09-16 capture, reduced: the CallKit ring path parks TWO waiters
-    // against one connect — `proactivelyDrainOnRingStart` at ring start and
-    // `IncomingCallController.accept → ensureConnected` at answer. The runner
-    // kept a single `Completer?` slot, so the second registration replaced the
-    // first; `subscription_succeeded` released only the survivor and the
-    // orphan ran its full 10 s timeout against a socket that was already
-    // connected and subscribed. The user heard silence and hung up.
+    // A call can start ringing and be answered during the same connection
+    // attempt. The subscription acknowledgement must release both waiters.
 
     test('waiting for an in-flight subscription does not reconnect or authorize again', () async {
       transport = build(subscriptionAckTimeout: const Duration(seconds: 5));
@@ -717,7 +712,7 @@ class _FakeClientAdapter implements PusherClientAdapter {
 
   /// AM-2324 — when set, [connect] returns this completer's future, so a test
   /// can hold the socket in "connecting" for as long as it needs and release
-  /// it deliberately (the 13 s background connect in the 2026-09-16 capture).
+  /// it deliberately to simulate a slow background connection.
   Completer<void>? connectGate;
 
   void Function(Object? error)? _authFailedSink;

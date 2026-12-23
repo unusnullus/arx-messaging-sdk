@@ -1,6 +1,6 @@
 import 'package:sqlite3/common.dart';
 
-/// Database encryption at rest (AM-1809, xmessenger-android prerequisite).
+/// SQLCipher database encryption at rest (AM-1809).
 ///
 /// Twin of `signal_crypto/lib/src/persistence/sqlcipher_key.dart` (signal_crypto
 /// does not depend on comm_pipe); keep the two in sync.

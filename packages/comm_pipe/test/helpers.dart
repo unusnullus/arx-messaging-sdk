@@ -484,8 +484,7 @@ class MockInboundTransport implements InboundTransport {
 
   /// AM-2324 — when true, [waitForConnection] flips [isConnected] to `true`
   /// and THEN throws [waitForConnectionError]: the socket came up while the
-  /// waiter was parked, but the waiter itself still lost (the 2026-09-16
-  /// capture's `connected → failed` shape).
+  /// waiter was parked, but the waiter still timed out.
   bool connectBeforeWaitError = false;
 
   @override
