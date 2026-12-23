@@ -135,8 +135,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/prepare
-      - name: Future-version fixture project only
-        run: cargo test --locked --manifest-path packages/arx_signal_rust/compat/v0_106/Cargo.toml
+      - name: State written by earlier engines still loads
+        run: |
+          cargo test --locked --manifest-path packages/arx_signal_rust/rust/Cargo.toml \
+            --test v0_74_state_compat --test dart_state_compat
 
   source-safety:
     runs-on: ubuntu-24.04

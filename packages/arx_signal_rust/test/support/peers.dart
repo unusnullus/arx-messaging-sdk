@@ -1,6 +1,6 @@
 // AM-1809 Phase 0 spike 5 — one device interface for the interop scenarios.
 //
-// [RustPeer]: arx_signal_rust (libsignal v0.74.1). Native through FRB on the
+// [RustPeer]: arx_signal_rust (libsignal). Native through FRB on the
 // Dart VM, WASM through the wasm-bindgen layer in a browser — the same test
 // file covers both, depending on the platform it runs on. (The Dart 0.7.4
 // peer these scenarios once also ran against is gone with the old library;
@@ -43,7 +43,7 @@ abstract class Peer {
 
   Future<Uint8List> receive(SignalAddress from, Envelope message);
 
-  /// Version of the session with [peer] (3 or 4).
+  /// Version of the session with [peer] (4 for a new session).
   Future<int> sessionVersion(SignalAddress peer);
 
   Future<String> receiveText(SignalAddress from, Envelope m) async => utf8.decode(await receive(from, m));
@@ -51,7 +51,7 @@ abstract class Peer {
   Future<Envelope> sendText(SignalAddress to, String text) => send(to, utf8.encode(text));
 }
 
-// ------------------------------------------------------------ Rust v0.74.1
+// ------------------------------------------------------------ Rust
 
 /// A Rust device whose "database" is a set of maps, in the shape of the
 /// CypherKey table. Serializable, so a conversation written by one runtime
@@ -74,8 +74,8 @@ class RustPeer extends Peer {
   late GeneratedKey _signed;
   late GeneratedKey _lastResort;
 
-  /// Whether bundles carry a Kyber key (false = a Rust device whose bundle the
-  /// backend served without one, e.g. before Phase 1 backend ships).
+  /// Whether bundles carry a Kyber key (false = a device whose bundle the
+  /// backend served without one).
   bool kyber = true;
 
   static Future<RustPeer> create(String name, {int deviceId = 1}) async {
@@ -228,7 +228,3 @@ class RustPeer extends Peer {
     return peer;
   }
 }
-
-/// Version both ends must agree on: 4 when the responder's bundle carried a
-/// Kyber key, else 3.
-int expectedVersion(RustPeer initiator, RustPeer responder) => responder.kyber ? 4 : 3;

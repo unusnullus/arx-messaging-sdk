@@ -63,7 +63,7 @@ class _SpikeScreenState extends State<SpikeScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('libsignal v0.74.1 · ${Platform.operatingSystem}')),
+    appBar: AppBar(title: Text('libsignal v0.110.0 · ${Platform.operatingSystem}')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [for (final s in scenarios) ListTile(title: Text(s.name), subtitle: Text(_results[s.name] ?? '—'))],

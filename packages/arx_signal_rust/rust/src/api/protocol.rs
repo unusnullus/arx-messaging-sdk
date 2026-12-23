@@ -15,22 +15,41 @@ use futures::executor::block_on;
 use libsignal_protocol::{
     kem, message_decrypt, message_encrypt, process_prekey_bundle, CiphertextMessage,
     GenericSignedPreKey, IdentityKey, IdentityKeyPair, KeyPair, KyberPreKeyRecord, PreKeyBundle,
-    PreKeyRecord, PreKeySignalMessage, PublicKey, SessionRecord, SignalMessage,
-    SignalProtocolError, SignedPreKeyRecord, Timestamp, UsePQRatchet,
+    PreKeyRecord, PreKeySignalMessage, ProtocolAddress, PublicKey, SessionRecord,
+    SessionUsabilityRequirements, SignalMessage, SignalProtocolError, SignedPreKeyRecord,
+    Timestamp,
 };
 
 use super::types::*;
 use crate::clock::{now, now_millis};
-use crate::store::{to_protocol_address, SnapshotStore};
+use crate::store::{to_device_id, to_protocol_address, SnapshotStore};
 
-/// Kyber1024 (key type 0x08): the KEM v0.74.1 through v0.106.2 all accept, so
-/// keys generated in step 1 carry into step 2.
+/// Kyber1024 (key type 0x08): the KEM of every key already published, accepted
+/// by v0.74.1 through v0.110.0.
 const KYBER_KEY_TYPE: kem::KeyType = kem::KeyType::Kyber1024;
 
 fn invalid_argument(message: impl Into<String>) -> SignalBridgeError {
     SignalBridgeError {
         kind: SignalErrorKind::InvalidArgument,
         message: message.into(),
+    }
+}
+
+fn protocol_address(address: &SignalAddress) -> Result<ProtocolAddress, SignalBridgeError> {
+    to_protocol_address(address).ok_or_else(|| invalid_argument("device id is out of range"))
+}
+
+/// libsignal's local address. It only binds the two addresses into a message
+/// when both names are Signal service ids. This name is not one, so messages
+/// carry no addresses, as with v0.74.1 peers.
+fn local_address() -> ProtocolAddress {
+    ProtocolAddress::new(String::new(), to_device_id(1).expect("1 is a device id"))
+}
+
+fn missing_kyber_pre_key(message: &str) -> SignalBridgeError {
+    SignalBridgeError {
+        kind: SignalErrorKind::MissingKyberPreKey,
+        message: message.to_owned(),
     }
 }
 
@@ -152,17 +171,33 @@ pub fn generate_kyber_pre_keys(
 
 // ---------------------------------------------------------------- sessions
 
-/// Start a session from a remote bundle. PQXDH when the bundle has a Kyber key,
-/// X3DH otherwise. The SPQR ratchet is always requested; with a Dart peer it
-/// falls back per session to the classical double ratchet.
+/// Start a PQXDH + SPQR session from a remote bundle. A bundle without a Kyber
+/// prekey fails with [`SignalErrorKind::MissingKyberPreKey`].
 /// flutter_rust_bridge:sync
 pub fn process_pre_key_bundle(
     store: StoreSnapshot,
     remote: SignalAddress,
     bundle: PreKeyBundleInput,
 ) -> Result<StoreChanges, SignalBridgeError> {
+    let (kyber_id, kyber_key, kyber_signature) = match (
+        bundle.kyber_pre_key_id,
+        bundle.kyber_pre_key_public,
+        bundle.kyber_pre_key_signature,
+    ) {
+        (Some(id), Some(key), Some(signature)) => (id, key, signature),
+        (None, None, None) => {
+            return Err(missing_kyber_pre_key(
+                "the prekey bundle has no Kyber prekey",
+            ))
+        }
+        _ => {
+            return Err(invalid_argument(
+                "kyber prekey id, key and signature go together",
+            ))
+        }
+    };
     let mut store = SnapshotStore::new(store)?;
-    let address = to_protocol_address(&remote);
+    let address = protocol_address(&remote)?;
 
     let pre_key = match (bundle.pre_key_id, bundle.pre_key_public) {
         (Some(id), Some(key)) => Some((
@@ -176,44 +211,29 @@ pub fn process_pre_key_bundle(
             ))
         }
     };
-    let mut prekey_bundle = PreKeyBundle::new(
+    let prekey_bundle = PreKeyBundle::new(
         bundle.registration_id,
-        bundle.device_id.into(),
+        to_device_id(bundle.device_id)
+            .ok_or_else(|| invalid_argument("device id is out of range"))?,
         pre_key,
         bundle.signed_pre_key_id.into(),
         PublicKey::deserialize(&bundle.signed_pre_key_public).map_err(SignalProtocolError::from)?,
         bundle.signed_pre_key_signature,
+        kyber_id.into(),
+        kem::PublicKey::deserialize(&kyber_key)?,
+        kyber_signature,
         IdentityKey::decode(&bundle.identity_key)?,
     )?;
-    match (
-        bundle.kyber_pre_key_id,
-        bundle.kyber_pre_key_public,
-        bundle.kyber_pre_key_signature,
-    ) {
-        (Some(id), Some(key), Some(signature)) => {
-            prekey_bundle = prekey_bundle.with_kyber_pre_key(
-                id.into(),
-                kem::PublicKey::deserialize(&key)?,
-                signature,
-            );
-        }
-        (None, None, None) => {}
-        _ => {
-            return Err(invalid_argument(
-                "kyber prekey id, key and signature go together",
-            ))
-        }
-    }
 
     block_on(async {
         process_prekey_bundle(
             &address,
+            &local_address(),
             &mut store.session,
             &mut store.identity,
             &prekey_bundle,
             now(),
             &mut rand::rng(),
-            UsePQRatchet::Yes,
         )
         .await
     })?;
@@ -227,11 +247,12 @@ pub fn encrypt(
     plaintext: Vec<u8>,
 ) -> Result<EncryptOutput, SignalBridgeError> {
     let mut store = SnapshotStore::new(store)?;
-    let address = to_protocol_address(&remote);
+    let address = protocol_address(&remote)?;
     let message = block_on(async {
         message_encrypt(
             &plaintext,
             &address,
+            &local_address(),
             &mut store.session,
             &mut store.identity,
             now(),
@@ -274,7 +295,7 @@ pub fn decrypt(
     ciphertext: Vec<u8>,
 ) -> Result<DecryptOutput, SignalBridgeError> {
     let mut store = SnapshotStore::new(store)?;
-    let address = to_protocol_address(&remote);
+    let address = protocol_address(&remote)?;
     let message = match kind {
         SignalMessageKind::Whisper => {
             CiphertextMessage::SignalMessage(SignalMessage::try_from(ciphertext.as_slice())?)
@@ -287,20 +308,39 @@ pub fn decrypt(
         message_decrypt(
             &message,
             &address,
+            &local_address(),
             &mut store.session,
             &mut store.identity,
             &mut store.pre_key,
             &store.signed_pre_key,
             &mut store.kyber_pre_key,
             &mut rand::rng(),
-            UsePQRatchet::Yes,
         )
         .await
-    })?;
+    })
+    .map_err(|e| decrypt_error(&message, e))?;
     Ok(DecryptOutput {
         plaintext,
         changes: store.into_changes()?,
     })
+}
+
+/// libsignal reports a new session asked for by an X3DH PreKey message as a
+/// plain invalid message. A damaged message on a session that exists must stay
+/// one, so this matches the refusal itself, not the message version.
+fn decrypt_error(message: &CiphertextMessage, error: SignalProtocolError) -> SignalBridgeError {
+    if let (
+        CiphertextMessage::PreKeySignalMessage(m),
+        SignalProtocolError::InvalidMessage(_, reason),
+    ) = (message, &error)
+    {
+        if m.kyber_pre_key_id().is_none()
+            && (reason == "X3DH no longer supported" || reason == "missing pq pre-key ID")
+        {
+            return missing_kyber_pre_key("the PreKey message has no Kyber prekey");
+        }
+    }
+    error.into()
 }
 
 /// Version and SPQR status of a stored session record (rollout metrics and
@@ -308,13 +348,21 @@ pub fn decrypt(
 /// flutter_rust_bridge:sync
 pub fn session_info(record: Vec<u8>) -> Result<SessionInfo, SignalBridgeError> {
     let record = SessionRecord::deserialize(&record)?;
+    let session_version = match record.session_version() {
+        Ok(version) => version,
+        // libsignal's deadlock breaker can retire the active session and keep
+        // only old ones. They still decrypt; the caller starts a new session.
+        Err(SignalProtocolError::SessionNotFound(_)) => 0,
+        Err(e) => return Err(e.into()),
+    };
     Ok(SessionInfo {
-        session_version: record.session_version()?,
+        session_version,
         has_pq_ratchet_state: record
             .current_pq_state()
             .map(|s| !s.is_empty())
             .unwrap_or(false),
-        can_encrypt: record.has_usable_sender_chain(now())?,
+        can_encrypt: record
+            .has_usable_sender_chain(now(), SessionUsabilityRequirements::NotStale)?,
     })
 }
 

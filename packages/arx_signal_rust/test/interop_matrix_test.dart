@@ -35,7 +35,7 @@ void main() {
     test('rust → rust', () async {
       final alice = await RustPeer.create('alice');
       final bob = await RustPeer.create('bob');
-      final version = expectedVersion(alice, bob);
+      const version = 4;
       await _connect(alice, bob);
 
       // Three messages before any reply: all PreKey messages.
@@ -65,19 +65,19 @@ void main() {
       expect(await bob.sessionVersion(alice.address), version);
       for (final p in [alice, bob]) {
         final other = p == alice ? bob : alice;
-        expect((await p.session(other.address)).hasPqRatchetState, version == 4, reason: 'SPQR state on ${p.label}');
+        expect((await p.session(other.address)).hasPqRatchetState, isTrue, reason: 'SPQR state on ${p.label}');
       }
     });
 
-    test('rust → rust without a Kyber key in the bundle gives X3DH', () async {
+    test('rust → rust without a Kyber key in the bundle is refused', () async {
       final alice = await RustPeer.create('alice');
       final bob = await RustPeer.create('bob')
         ..kyber = false;
-      await _connect(alice, bob);
-      final m = await _deliver(alice, bob, 'hi');
-      expect(m.version, 3);
-      await _deliver(bob, alice, 'back');
-      expect(await alice.sessionVersion(bob.address), 3);
+      final bundle = await bob.nextBundle();
+      expect(
+        () => processPreKeyBundle(store: alice.snapshot(), remote: bob.address, bundle: bundle),
+        throwsA(isA<SignalBridgeError>().having((e) => e.kind, 'kind', SignalErrorKind.missingKyberPreKey)),
+      );
     });
 
     test('rust → rust on the Kyber last-resort key', () async {
@@ -142,9 +142,9 @@ void main() {
         await _deliver(alice2, bob, 'a2 $n');
         await _deliver(alice2, alice1, 'a2 mirror $n');
       }
-      expect(await alice1.sessionVersion(alice2.address), expectedVersion(alice1, alice2));
-      expect(await bob.sessionVersion(alice1.address), expectedVersion(alice1, bob));
-      expect(await bob.sessionVersion(alice2.address), expectedVersion(alice2, bob));
+      expect(await alice1.sessionVersion(alice2.address), 4);
+      expect(await bob.sessionVersion(alice1.address), 4);
+      expect(await bob.sessionVersion(alice2.address), 4);
     });
   });
 }

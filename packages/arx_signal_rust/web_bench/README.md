@@ -1,6 +1,6 @@
 # Signal browser benchmark
 
-The bridge crate (`../rust`, libsignal v0.74.1) in the browser through a plain
+The bridge crate (`../rust`, libsignal v0.110.0) in the browser through a plain
 wasm-bindgen export: no flutter_rust_bridge, no threads, no cross-origin
 isolation needed. This benchmark measures size and speed. The SDK ships a separate
 [Dart-facing browser bridge](../../../docs/building.md).

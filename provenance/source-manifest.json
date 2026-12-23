@@ -22,35 +22,40 @@
       "path": "packages/arx_signal_rust/compat/v0_106/.gitignore",
       "source_sha256": "b53ee26e6ff1da219b0563333a76d2c9ec19eec713d6ee54e11a1edacb0e9f3d",
       "candidate_sha256": "b53ee26e6ff1da219b0563333a76d2c9ec19eec713d6ee54e11a1edacb0e9f3d",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-5076: libsignal v0.110.0. Replaced by rust/tests/v0_74_state_compat.rs, which checks the current engine through the bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/compat/v0_106/Cargo.toml",
       "path": "packages/arx_signal_rust/compat/v0_106/Cargo.toml",
       "source_sha256": "c45b42ae587e4b2bf6f9ef4da8459881da46893fa707b8ed30e1c2583c158587",
       "candidate_sha256": "c45b42ae587e4b2bf6f9ef4da8459881da46893fa707b8ed30e1c2583c158587",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-5076: libsignal v0.110.0. Replaced by rust/tests/v0_74_state_compat.rs, which checks the current engine through the bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/compat/v0_106/rust-toolchain.toml",
       "path": "packages/arx_signal_rust/compat/v0_106/rust-toolchain.toml",
       "source_sha256": "3e3484bf83b45f08a48a4b8361e3f58114ee47d0cd7c69c231c7e9b544cc7e5b",
       "candidate_sha256": "3e3484bf83b45f08a48a4b8361e3f58114ee47d0cd7c69c231c7e9b544cc7e5b",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-5076: libsignal v0.110.0. Replaced by rust/tests/v0_74_state_compat.rs, which checks the current engine through the bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/compat/v0_106/src/lib.rs",
       "path": "packages/arx_signal_rust/compat/v0_106/src/lib.rs",
       "source_sha256": "4be7cbd4fd6cc5b77637ad4478c2c721dd18d8d30df7b052bb902e272ccd29bb",
       "candidate_sha256": "4be7cbd4fd6cc5b77637ad4478c2c721dd18d8d30df7b052bb902e272ccd29bb",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-5076: libsignal v0.110.0. Replaced by rust/tests/v0_74_state_compat.rs, which checks the current engine through the bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/compat/v0_106/tests/reads_v0_74_1.rs",
       "path": "packages/arx_signal_rust/compat/v0_106/tests/reads_v0_74_1.rs",
       "source_sha256": "9d18051084b8c0c5eabc52fa158fa7bbeccd161374478362e5715957a9a8dba9",
       "candidate_sha256": "9d18051084b8c0c5eabc52fa158fa7bbeccd161374478362e5715957a9a8dba9",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-5076: libsignal v0.110.0. Replaced by rust/tests/v0_74_state_compat.rs, which checks the current engine through the bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/dart_test.yaml",
@@ -70,9 +75,9 @@
       "source_path": "packages/arx_signal_rust/example/README.md",
       "path": "packages/arx_signal_rust/example/README.md",
       "source_sha256": "446f7b2721f7df764c5861a3fd316048b1f9613038da4edf709ad4b7cf675d31",
-      "candidate_sha256": "61e614309b1457fe56ec7963dbaffd1c3857ce93bfa031467e7b3b598988a23d",
+      "candidate_sha256": "11cd1c6292fb219b10305a6a048cb12751cfdc4027477156df93fc3845a80839",
       "adaptation": null,
-      "sdk_change": "Update guidance for SDK contributors and consumers. Describe the two Rust device scenarios and separate historical measurements."
+      "sdk_change": "Update guidance for SDK contributors and consumers. Describe the two Rust device scenarios and separate historical measurements. AM-5076: libsignal v0.110.0. Name libsignal v0.110.0 and its behaviour."
     },
     {
       "source_path": "packages/arx_signal_rust/example/analysis_options.yaml",
@@ -512,16 +517,17 @@
       "source_path": "packages/arx_signal_rust/example/lib/main.dart",
       "path": "packages/arx_signal_rust/example/lib/main.dart",
       "source_sha256": "bab92ab4c6ab32124bcc36d9687b1c47ae9b10519e5842b7ad388f85b16dbb8f",
-      "candidate_sha256": "bab92ab4c6ab32124bcc36d9687b1c47ae9b10519e5842b7ad388f85b16dbb8f",
-      "adaptation": null
+      "candidate_sha256": "637cb24ea77d65ea5b87c371556f8257151cf275e5ad404b07350ed70212434f",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Name libsignal v0.110.0 and its behaviour."
     },
     {
       "source_path": "packages/arx_signal_rust/example/lib/scenarios.dart",
       "path": "packages/arx_signal_rust/example/lib/scenarios.dart",
       "source_sha256": "59cf67bd4a34b9b2e258e289fa7cc4126ef23327c80a666faa05bbed3489257a",
-      "candidate_sha256": "70d9727cf8a2afc1f81e07c2775b55cb54945c417696f9f10be86dbdbd6e6920",
+      "candidate_sha256": "b371c51ce74d946d52bfd07a324a9e384c878d15187c8a514f73d870358fef13",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: libsignal v0.110.0. The second scenario checks refusal of a bundle without Kyber."
     },
     {
       "source_path": "packages/arx_signal_rust/example/macos/.gitignore",
@@ -745,8 +751,9 @@
       "source_path": "packages/arx_signal_rust/lib/arx_signal_rust.dart",
       "path": "packages/arx_signal_rust/lib/arx_signal_rust.dart",
       "source_sha256": "8084f4477bafe69600b86251f7686890ddbc7360ac45cd8634a70865c50a453a",
-      "candidate_sha256": "8084f4477bafe69600b86251f7686890ddbc7360ac45cd8634a70865c50a453a",
-      "adaptation": null
+      "candidate_sha256": "b0471b96c1ba0a23eb4e5627c5664d0fe212452b41ba60ef9552f340de72cbba",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Name libsignal v0.110.0 and its behaviour."
     },
     {
       "source_path": "packages/arx_signal_rust/lib/src/loader/init.dart",
@@ -787,8 +794,9 @@
       "source_path": "packages/arx_signal_rust/lib/src/rust/api/protocol.dart",
       "path": "packages/arx_signal_rust/lib/src/rust/api/protocol.dart",
       "source_sha256": "f7a639f87f8793899ccd416643695d8c7c5704d40a54ccf7db1c67d49a40fef2",
-      "candidate_sha256": "f7a639f87f8793899ccd416643695d8c7c5704d40a54ccf7db1c67d49a40fef2",
-      "adaptation": null
+      "candidate_sha256": "c9761feea48bd248db0059ba9abb357ae07381679eaa893030b5cd98147bd9e6",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Regenerated bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/lib/src/rust/api/signing.dart",
@@ -801,8 +809,9 @@
       "source_path": "packages/arx_signal_rust/lib/src/rust/api/types.dart",
       "path": "packages/arx_signal_rust/lib/src/rust/api/types.dart",
       "source_sha256": "02b1010c751a72b17f982b458fa36d1876459df33eec3229828811b5aad386b8",
-      "candidate_sha256": "02b1010c751a72b17f982b458fa36d1876459df33eec3229828811b5aad386b8",
-      "adaptation": null
+      "candidate_sha256": "d7a1c36a3b6f766f29321e095907d218bd0615c78c11c7d5623b6f43e369fb80",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Regenerated bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/lib/src/rust/frb_generated.dart",
@@ -851,9 +860,9 @@
       "source_path": "packages/arx_signal_rust/pubspec.yaml",
       "path": "packages/arx_signal_rust/pubspec.yaml",
       "source_sha256": "a5156ff619c8730b5ecaaf8935a48b60175d1fbd20087e5ce425130d89611123",
-      "candidate_sha256": "0aaab0a3d8f8b429c6ef3e241e19ffe9022332fd4ab0db7dbe918acdd267a58d",
+      "candidate_sha256": "508a8b54449cb216fa81f37a9b80e08741379f4425eac312f54e59de13de8d98",
       "adaptation": "AM-4282: ship verified native and browser artifacts alongside the original sources.",
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: libsignal v0.110.0. Name libsignal v0.110.0 and its behaviour."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/.cargo/config.toml",
@@ -866,15 +875,17 @@
       "source_path": "packages/arx_signal_rust/rust/Cargo.lock",
       "path": "packages/arx_signal_rust/rust/Cargo.lock",
       "source_sha256": "80da4d91ad1995c87cc691689a46fca2f778c6b4a80a070b239f76ab3e1954b4",
-      "candidate_sha256": "80da4d91ad1995c87cc691689a46fca2f778c6b4a80a070b239f76ab3e1954b4",
-      "adaptation": null
+      "candidate_sha256": "99c8c710667eb04484b7a11cf8d7335debb626fef4ed3f48d563d4e4546581b9",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Resolve libsignal v0.110.0 and its dependencies."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/Cargo.toml",
       "path": "packages/arx_signal_rust/rust/Cargo.toml",
       "source_sha256": "ec3b99097ffc0104b58b99ec33dfc6102d79fa19af6735ed2e44eec940342303",
-      "candidate_sha256": "ec3b99097ffc0104b58b99ec33dfc6102d79fa19af6735ed2e44eec940342303",
-      "adaptation": null
+      "candidate_sha256": "e5fcf977c797e31ec64e60a6b14372ca1af027e66df015abf077358b9c6cc2fb",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Pin libsignal v0.110.0, drop the curve25519-dalek patch, select getrandom browser backends."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/rust-toolchain.toml",
@@ -894,8 +905,9 @@
       "source_path": "packages/arx_signal_rust/rust/src/api/protocol.rs",
       "path": "packages/arx_signal_rust/rust/src/api/protocol.rs",
       "source_sha256": "a985feb09ae021323739d69fc5706ed105b13d926a40c1a4f87badce73aa5388",
-      "candidate_sha256": "a985feb09ae021323739d69fc5706ed105b13d926a40c1a4f87badce73aa5388",
-      "adaptation": null
+      "candidate_sha256": "a6aa2b8c69e5e07796d53f55d9fc0cd38d46311153a0ccb953a36b632d7aa2f6",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Adapt to the new API; refuse sessions without a Kyber prekey with a typed error; report a record without an active session."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/src/api/signing.rs",
@@ -908,8 +920,9 @@
       "source_path": "packages/arx_signal_rust/rust/src/api/types.rs",
       "path": "packages/arx_signal_rust/rust/src/api/types.rs",
       "source_sha256": "5366613e23ad956a6f51778a9c2ff9d311ef5994f99528983a2e98b705825be7",
-      "candidate_sha256": "5366613e23ad956a6f51778a9c2ff9d311ef5994f99528983a2e98b705825be7",
-      "adaptation": null
+      "candidate_sha256": "7f9739c98f78e681f46f8be9184840cedcdf4535782919ad43c4163575808bae",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Add SignalErrorKind::MissingKyberPreKey and document device id and session limits."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/src/clock.rs",
@@ -929,8 +942,9 @@
       "source_path": "packages/arx_signal_rust/rust/src/frb_generated.rs",
       "path": "packages/arx_signal_rust/rust/src/frb_generated.rs",
       "source_sha256": "1700638ffdd740899dfdad18ec2a3cf95192324577fbb347599318d2849b5446",
-      "candidate_sha256": "1700638ffdd740899dfdad18ec2a3cf95192324577fbb347599318d2849b5446",
-      "adaptation": null
+      "candidate_sha256": "373d4b5785eb8dd92a2330fb7024779965962a69d9265ab0be39328be5315705",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Regenerated bridge."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/src/lib.rs",
@@ -943,29 +957,33 @@
       "source_path": "packages/arx_signal_rust/rust/src/store.rs",
       "path": "packages/arx_signal_rust/rust/src/store.rs",
       "source_sha256": "72c6d8899cdad44b21e7a4f53cacbf6db048f7572ecf898cc99305a85a975867",
-      "candidate_sha256": "72c6d8899cdad44b21e7a4f53cacbf6db048f7572ecf898cc99305a85a975867",
-      "adaptation": null
+      "candidate_sha256": "0054657928d1d874e71dc6be7c5a3f956947ee6028f27f53858cce64430759d4",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Adapt to the new store traits and device id range."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/tests/dart_state_compat.rs",
       "path": "packages/arx_signal_rust/rust/tests/dart_state_compat.rs",
       "source_sha256": "3bd1b07c502d9e18928c55da471858c1fadbeb78d3558639002d3fca90fe0aaf",
-      "candidate_sha256": "3bd1b07c502d9e18928c55da471858c1fadbeb78d3558639002d3fca90fe0aaf",
-      "adaptation": null
+      "candidate_sha256": "4e825fa0d88c6e56362c56f5148c406b35c327afdf46b024273ab89b458b6db0",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Expect refusal of sessions without a Kyber prekey."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/tests/generate_v0_74_fixture.rs",
       "path": "packages/arx_signal_rust/rust/tests/generate_v0_74_fixture.rs",
       "source_sha256": "2928b3fe1841b9e8185d8538242a2bab082a6097748e067cb2807b6a1999e763",
       "candidate_sha256": "2928b3fe1841b9e8185d8538242a2bab082a6097748e067cb2807b6a1999e763",
-      "adaptation": null
+      "adaptation": null,
+      "sdk_removed": "AM-5076: libsignal v0.110.0. The fixture it wrote is frozen; this crate no longer links the engine that wrote it."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/tests/round_trip.rs",
       "path": "packages/arx_signal_rust/rust/tests/round_trip.rs",
       "source_sha256": "aa3400e5e27bb59e1f62eb8dfeb6bec1f011021c819229b8e8fc6d9ef8ee6fc7",
-      "candidate_sha256": "aa3400e5e27bb59e1f62eb8dfeb6bec1f011021c819229b8e8fc6d9ef8ee6fc7",
-      "adaptation": null
+      "candidate_sha256": "7d338783e146ba6a3c437e1d052c4455bb196218279ac46bdbe96c2140530180",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Expect refusal of sessions without a Kyber prekey."
     },
     {
       "source_path": "packages/arx_signal_rust/rust/tests/xeddsa_vectors.rs",
@@ -1035,17 +1053,17 @@
       "source_path": "packages/arx_signal_rust/test/interop_matrix_test.dart",
       "path": "packages/arx_signal_rust/test/interop_matrix_test.dart",
       "source_sha256": "b56f7f11294369518ecf2cd83bd7412b22d88ef427303cbce0bbce57a9424f04",
-      "candidate_sha256": "fd7206e12c800476d5541a7b45d8ce396763131fdd03f2e0637aaf3449a6ef4c",
+      "candidate_sha256": "29fa0721f108f7d94f2428ab06998507c5c3f001deeecf19df2a2e16f0ae3240",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: libsignal v0.110.0. Expect refusal of sessions without a Kyber prekey."
     },
     {
       "source_path": "packages/arx_signal_rust/test/round_trip_test.dart",
       "path": "packages/arx_signal_rust/test/round_trip_test.dart",
       "source_sha256": "963e78d1c2516cae0b9f283aea8dba83c0e22396e7bac78cc9d7e6c8267cb6a0",
-      "candidate_sha256": "35b5adf51712d2c9a7682d05874c4b9c32afe98cb7dcb6bb4d703edbebb1f20c",
+      "candidate_sha256": "4c72cb1f1c9e464567126d269c814a5aa5eba5ee33b8fc4d882a65e3bd386194",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: libsignal v0.110.0. Expect refusal of sessions without a Kyber prekey."
     },
     {
       "source_path": "packages/arx_signal_rust/test/state_migration_test.dart",
@@ -1058,9 +1076,9 @@
       "source_path": "packages/arx_signal_rust/test/support/peers.dart",
       "path": "packages/arx_signal_rust/test/support/peers.dart",
       "source_sha256": "df0f3240ddd1b04ce987734c164d345db80457f85688b4ae95bb8da2ebe61676",
-      "candidate_sha256": "21df7e66eae96f1ecd3901830f93ed8f678f019459ad8126e7613556bd58f7be",
+      "candidate_sha256": "e6ed8196b230f6f5df50c3b12fa5b80407b2397d58c2f3f43aae2454d120ff98",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: libsignal v0.110.0. Expect refusal of sessions without a Kyber prekey."
     },
     {
       "source_path": "packages/arx_signal_rust/test/xeddsa_test.dart",
@@ -1116,15 +1134,17 @@
       "source_path": "packages/arx_signal_rust/web/Cargo.lock",
       "path": "packages/arx_signal_rust/web/Cargo.lock",
       "source_sha256": "916f8deb2dea54d41fd8ee2462bf24def66ac6439347ee2cb6de46e371c71f80",
-      "candidate_sha256": "916f8deb2dea54d41fd8ee2462bf24def66ac6439347ee2cb6de46e371c71f80",
-      "adaptation": null
+      "candidate_sha256": "ec40f7b24ec975d7adc1d1336299525d970415d54d930e233133474394a1d7c6",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Resolve libsignal v0.110.0 and its dependencies."
     },
     {
       "source_path": "packages/arx_signal_rust/web/Cargo.toml",
       "path": "packages/arx_signal_rust/web/Cargo.toml",
       "source_sha256": "9e3fbb3dd0055f47b44f4bb050517a8bf90043647cfa7e26ca9c8da5a43381e1",
-      "candidate_sha256": "9e3fbb3dd0055f47b44f4bb050517a8bf90043647cfa7e26ca9c8da5a43381e1",
-      "adaptation": null
+      "candidate_sha256": "d3c4276bf6d91600b0417f38af223134f3e558fa4d407289e16fbd0cf0222c25",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Drop the curve25519-dalek patch."
     },
     {
       "source_path": "packages/arx_signal_rust/web/rust-toolchain.toml",
@@ -1137,8 +1157,9 @@
       "source_path": "packages/arx_signal_rust/web/src/lib.rs",
       "path": "packages/arx_signal_rust/web/src/lib.rs",
       "source_sha256": "22e0ec856a88208edc59eaf78fae49f99451a9123cd04b0982a3042a4b377672",
-      "candidate_sha256": "22e0ec856a88208edc59eaf78fae49f99451a9123cd04b0982a3042a4b377672",
-      "adaptation": null
+      "candidate_sha256": "0b4a37572f1e4a11cba02c12d66532d79e17d72d952ca2d9061ffdb6d9b14d3f",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Name the new error kind for the browser layer."
     },
     {
       "source_path": "packages/arx_signal_rust/web_bench/.cargo/config.toml",
@@ -1158,16 +1179,17 @@
       "source_path": "packages/arx_signal_rust/web_bench/Cargo.toml",
       "path": "packages/arx_signal_rust/web_bench/Cargo.toml",
       "source_sha256": "1b9c8423f098a3b657ec7cb26b2334067ba78c4a30d783463dc37ccdc06e2b9a",
-      "candidate_sha256": "1b9c8423f098a3b657ec7cb26b2334067ba78c4a30d783463dc37ccdc06e2b9a",
-      "adaptation": null
+      "candidate_sha256": "41698438554069b788957b011e9d7cb381cb881f8300feb322c615e2444b4e82",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Drop the curve25519-dalek patch."
     },
     {
       "source_path": "packages/arx_signal_rust/web_bench/README.md",
       "path": "packages/arx_signal_rust/web_bench/README.md",
       "source_sha256": "721a0bca0d0b028bbfa5d68c87283d818672120ee1413f87d7885ea009e46b87",
-      "candidate_sha256": "3c4d068da33c9672032dd2904f968b043d695601d4cfb8a083025a49930ce40e",
+      "candidate_sha256": "bbe8f45ec962422d791f50a13e8a88eddd39ffaf024af7919c502098ae2b2094",
       "adaptation": null,
-      "sdk_change": "Update guidance for SDK contributors and consumers."
+      "sdk_change": "Update guidance for SDK contributors and consumers. AM-5076: libsignal v0.110.0. Name libsignal v0.110.0 and its behaviour."
     },
     {
       "source_path": "packages/arx_signal_rust/web_bench/rust-toolchain.toml",
@@ -1180,8 +1202,9 @@
       "source_path": "packages/arx_signal_rust/web_bench/src/lib.rs",
       "path": "packages/arx_signal_rust/web_bench/src/lib.rs",
       "source_sha256": "0e16e84b7e75d780e0489635596344decfdea8de4cf233a0c6fdedbd09d44b58",
-      "candidate_sha256": "0e16e84b7e75d780e0489635596344decfdea8de4cf233a0c6fdedbd09d44b58",
-      "adaptation": null
+      "candidate_sha256": "5311a107ca092af2314819417a4cea78d9b8c6a839746ca9012f3fdb69a2b102",
+      "adaptation": null,
+      "sdk_change": "AM-5076: libsignal v0.110.0. Name libsignal v0.110.0 and its behaviour."
     },
     {
       "source_path": "packages/arx_signal_rust/web_bench/www/index.html",

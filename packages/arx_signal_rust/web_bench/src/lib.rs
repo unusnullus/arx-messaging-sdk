@@ -1,4 +1,4 @@
-//! Browser benchmark for the libsignal v0.74.1 bridge crate, through a plain
+//! Browser benchmark for the libsignal bridge crate, through a plain
 //! wasm-bindgen export (no flutter_rust_bridge, no threads). Same work as the
 //! spike 1 device table: key generation for two devices, a PQXDH handshake,
 //! and 41 messages; plus 100 one-time prekeys on their own.

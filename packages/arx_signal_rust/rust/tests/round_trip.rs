@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use arx_signal_rust::api::protocol::*;
 use arx_signal_rust::api::types::*;
+use libsignal_protocol::SessionRecord;
 
 /// Stand-in for the Dart CypherKey table: applies StoreChanges, builds
 /// StoreSnapshots.
@@ -204,21 +205,37 @@ fn rust_to_rust_uses_pqxdh_and_spqr() {
 }
 
 #[test]
-fn bundle_without_kyber_falls_back_to_x3dh() {
+fn bundle_without_kyber_is_refused() {
     // Bob stands in for a Dart 0.7.4 device: no Kyber key in his bundle.
-    let mut alice = Device::new("alice", true);
-    let mut bob = Device::new("bob", false);
+    let alice = Device::new("alice", true);
+    let bob = Device::new("bob", false);
 
-    alice.start_session_with(&bob);
-    let first = alice.send(&bob, "hi classic");
-    assert_eq!(first.kind, SignalMessageKind::PreKey);
-    assert_eq!(first.message_version, 3, "X3DH first message is version 3");
-    assert_eq!(bob.receive(&alice, &first), "hi classic");
-    assert_eq!(alice.session_with(&bob).session_version, 3);
-    assert_eq!(bob.session_with(&alice).session_version, 3);
+    let err =
+        process_pre_key_bundle(alice.snapshot(), bob.address.clone(), bob.bundle()).unwrap_err();
+    assert_eq!(err.kind, SignalErrorKind::MissingKyberPreKey);
 
-    let reply = bob.send(&alice, "hi back");
-    assert_eq!(alice.receive(&bob, &reply), "hi back");
+    // A half-filled Kyber key is a caller bug, not a peer without one.
+    let mut bundle = bob.bundle();
+    bundle.kyber_pre_key_id = Some(1);
+    let err = process_pre_key_bundle(alice.snapshot(), bob.address.clone(), bundle).unwrap_err();
+    assert_eq!(err.kind, SignalErrorKind::InvalidArgument);
+}
+
+#[test]
+fn device_id_out_of_range_is_an_invalid_argument() {
+    let alice = Device::new("alice", true);
+    let bob = Device::new("bob", true);
+    for device_id in [0, 128, 257] {
+        let remote = SignalAddress {
+            name: "bob".to_owned(),
+            device_id,
+        };
+        let err =
+            process_pre_key_bundle(alice.snapshot(), remote.clone(), bob.bundle()).unwrap_err();
+        assert_eq!(err.kind, SignalErrorKind::InvalidArgument);
+        let err = encrypt(alice.snapshot(), remote, b"x".to_vec()).unwrap_err();
+        assert_eq!(err.kind, SignalErrorKind::InvalidArgument);
+    }
 }
 
 #[test]
@@ -306,4 +323,26 @@ fn failed_operation_writes_nothing() {
     assert!(decrypt(before, alice.address.clone(), first.kind, tampered).is_err());
     // The real message still decrypts: nothing was consumed by the failure.
     assert_eq!(bob.receive(&alice, &first), "hello");
+}
+
+/// libsignal retires the active session when two devices keep talking past each
+/// other. Such a record must read as "start a new session", not as an error.
+#[test]
+fn record_without_an_active_session_cannot_encrypt() {
+    let mut alice = Device::new("alice", true);
+    let mut bob = Device::new("bob", true);
+    alice.start_session_with(&bob);
+    let first = alice.send(&bob, "hello");
+    bob.receive(&alice, &first);
+
+    let key = (bob.address.name.clone(), bob.address.device_id);
+    let mut record = SessionRecord::deserialize(&alice.sessions[&key]).unwrap();
+    record.archive_current_state().unwrap();
+    alice.sessions.insert(key, record.serialize().unwrap());
+
+    let info = alice.session_with(&bob);
+    assert_eq!(info.session_version, 0);
+    assert!(!info.can_encrypt && !info.has_pq_ratchet_state);
+    let err = encrypt(alice.snapshot(), bob.address.clone(), b"x".to_vec()).unwrap_err();
+    assert_eq!(err.kind, SignalErrorKind::NoSession);
 }

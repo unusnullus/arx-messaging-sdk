@@ -1,6 +1,6 @@
 //! AM-1809 Phase 0 spike 3 (fixture 1): records written by
 //! libsignal_protocol_dart 0.7.4 (test/fixtures/dart_0_7_4_state.json, the
-//! CypherKey.key blobs as stored today) load in Rust v0.74.1, which decrypts
+//! CypherKey.key blobs as stored today) load in the Rust engine, which decrypts
 //! the messages that were in flight when the app updated and keeps the
 //! conversation going. This is the "migrate in place, no forced reset"
 //! decision. Keep in CI for every libsignal bump.
@@ -198,7 +198,7 @@ fn rust_continues_dart_sessions() {
     assert_eq!(alice.receive("bob", kind, ct), text);
 
     // Both sides now on Rust: the session stays classical (version 3, no
-    // SPQR) until it is re-established, which Phase 2 has to do.
+    // SPQR) until it is re-established.
     for turn in 0..6 {
         let (from, to, text) = if turn % 2 == 0 {
             (&mut alice, &mut bob, format!("rust turn {turn}"))
@@ -219,26 +219,34 @@ fn rust_continues_dart_sessions() {
     }
 }
 
+/// A first message a Dart device sent and nobody has read yet asks for a new
+/// X3DH session: refused, and no prekey is consumed.
 #[test]
-fn rust_accepts_dart_x3dh_prekey_message_against_dart_prekeys() {
+fn dart_x3dh_prekey_message_is_refused_as_missing_kyber() {
     let fx = fixture();
-    let mut bob = Db::load(&fx, "bob");
+    let bob = Db::load(&fx, "bob");
     assert!(bob.pre_keys.contains_key(&102));
 
-    let (kind, ct, text) = in_flight(&fx, "carol_to_bob_prekey");
+    let (kind, ct, _) = in_flight(&fx, "carol_to_bob_prekey");
     assert_eq!(kind, SignalMessageKind::PreKey);
-    let out = decrypt(bob.snapshot(), addr("carol"), kind, ct).unwrap();
-    assert_eq!(String::from_utf8(out.plaintext.clone()).unwrap(), text);
-    assert_eq!(out.changes.removed_pre_key_ids, vec![102]);
-    assert_eq!(out.changes.identities.len(), 1);
-    bob.commit(out.changes);
-    assert_eq!(bob.session("carol").session_version, 3);
-    assert!(!bob.pre_keys.contains_key(&102));
+    let err = decrypt(bob.snapshot(), addr("carol"), kind, ct).unwrap_err();
+    assert_eq!(err.kind, SignalErrorKind::MissingKyberPreKey);
+}
+
+/// Carol's session was started on Dart and never answered. It records no
+/// creation time, so it is too old to encrypt on.
+#[test]
+fn unanswered_dart_session_cannot_encrypt() {
+    let fx = fixture();
+    let carol = Db::load(&fx, "carol");
+    assert!(!carol.session("bob").can_encrypt);
+    let err = encrypt(carol.snapshot(), addr("bob"), b"again".to_vec()).unwrap_err();
+    assert_eq!(err.kind, SignalErrorKind::NoSession);
 }
 
 /// Finding, pinned so a change shows up: Dart 0.7.4 Sender Keys use the old
 /// libsignal-protocol-java wire layout (field 1 = uint32 key id), libsignal
-/// v0.74.1 expects field 1 = distribution UUID bytes. The stored
+/// expects field 1 = distribution UUID bytes. The stored
 /// SenderKeyRecord loads, but neither the distribution message nor a group
 /// message from a Dart sender parses, and group messages are signed over
 /// those bytes, so they cannot be rewritten in transit. Mixed groups cannot

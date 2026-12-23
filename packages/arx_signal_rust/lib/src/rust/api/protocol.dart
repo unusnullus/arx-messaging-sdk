@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `invalid_argument`, `system_time`
+// These functions are ignored because they are not marked as `pub`: `decrypt_error`, `invalid_argument`, `local_address`, `missing_kyber_pre_key`, `protocol_address`, `system_time`
 
 /// New identity key pair for a new installation.
 /// flutter_rust_bridge:sync
@@ -33,9 +33,8 @@ GeneratedKey generateSignedPreKey({required List<int> identityKeyPair, required 
 List<GeneratedKey> generateKyberPreKeys({required List<int> identityKeyPair, required int startId, required int count}) =>
     ArxSignalRust.instance.api.crateApiProtocolGenerateKyberPreKeys(identityKeyPair: identityKeyPair, startId: startId, count: count);
 
-/// Start a session from a remote bundle. PQXDH when the bundle has a Kyber key,
-/// X3DH otherwise. The SPQR ratchet is always requested; with a Dart peer it
-/// falls back per session to the classical double ratchet.
+/// Start a PQXDH + SPQR session from a remote bundle. A bundle without a Kyber
+/// prekey fails with [`SignalErrorKind::MissingKyberPreKey`].
 /// flutter_rust_bridge:sync
 StoreChanges processPreKeyBundle({required StoreSnapshot store, required SignalAddress remote, required PreKeyBundleInput bundle}) =>
     ArxSignalRust.instance.api.crateApiProtocolProcessPreKeyBundle(store: store, remote: remote, bundle: bundle);

@@ -313,6 +313,7 @@ fn kind_name(kind: t::SignalErrorKind) -> &'static str {
         InvalidKey => "invalidKey",
         InvalidArgument => "invalidArgument",
         Internal => "internal",
+        MissingKyberPreKey => "missingKyberPreKey",
     }
 }
 
