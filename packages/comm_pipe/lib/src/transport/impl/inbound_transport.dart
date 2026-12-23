@@ -716,14 +716,9 @@ class _PusherChannelsRuntimeRunner {
   /// AM-2324 — every caller currently parked in [_waitForConnection], waiting
   /// for `subscription_succeeded`.
   ///
-  /// A list, not a single `Completer?` slot. The CallKit ring path parks TWO
-  /// waiters against the same connect: `proactivelyDrainOnRingStart` at ring
-  /// start and `IncomingCallController.accept → ensureConnected` at answer.
-  /// With one slot the later registration silently replaced the earlier one;
-  /// `subscription_succeeded` then released only the survivor and the orphan
-  /// ran its full timeout against a socket that was already connected AND
-  /// subscribed (2026-09-16 capture: accept burned 10 s, the user heard
-  /// silence and hung up, the answer was recorded as `NO_ANSWER`).
+  /// Ring and answer handlers can wait on the same connection. A single
+  /// slot would let the second waiter replace the first, leaving the first
+  /// to time out even after the subscription succeeds.
   final List<Completer<void>> _subscriptionWaiters = <Completer<void>>[];
   bool _connected = false;
 
@@ -959,8 +954,7 @@ class _PusherChannelsRuntimeRunner {
   /// Resolves once the socket is established AND the channel subscription is
   /// confirmed, or throws [TimeoutException] after [timeout].
   ///
-  /// AM-2324 — three properties this must keep, each of which the previous
-  /// single-slot version violated in the 2026-09-16 capture:
+  /// AM-2324 — preserve these three guarantees for concurrent waiters:
   ///
   /// 1. **Any number of concurrent callers** are released by one
   ///    `subscription_succeeded` (see [_subscriptionWaiters]).

@@ -525,10 +525,9 @@ class EventStoreSqlite
   Future<void> updateOutboundStatus(String eventId, EventStatus status, {int? sentAt, int? sendAttempts}) async {
     _log(LogLevel.debug, 'updateOutboundStatus eventId=$eventId status=$status sentAt=$sentAt sendAttempts=$sendAttempts');
     final String dbStatus = _toOutboundDbStatus(status);
-    // AM-3681 — the needs-ack arm of every successful flush lands here, so in
-    // the background this is the commit most likely to be mid-`pwrite` when iOS
-    // suspends the process: TestFlight 4.4.8 (701) was killed with `0xdead10cc`
-    // inside this UPDATE while only `removeCompleted` held the assertion.
+    // AM-3681 — a successful flush that needs an acknowledgement writes here.
+    // Hold the background assertion during this update too. iOS can terminate
+    // the process if it suspends while a database lock is held (0xdead10cc).
     await _withWrite(() async => _executeOutboundStatusUpdate(eventId, dbStatus, sentAt: sentAt, sendAttempts: sendAttempts));
   }
 

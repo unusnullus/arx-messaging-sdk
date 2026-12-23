@@ -37,9 +37,9 @@ class SignalCodec {
   final InternalSessionManager _sessionManager;
   final LogFn? _onLog;
 
-  /// AM-1809 — temporary: when `true`, a pairwise payload that does not start
-  /// with the gzip magic is decoded as plain UTF-8 JSON (old xmessenger-android
-  /// clients did not gzip). Default `false`; see
+  /// AM-1809 — when enabled, decode pairwise payloads without a gzip header
+  /// as plain UTF-8 JSON for compatibility with legacy Android clients.
+  /// Defaults to `false`. See
   /// `payload_decode/uncompressed_json_fallback.dart`.
   final bool _acceptUncompressedPayloads;
 

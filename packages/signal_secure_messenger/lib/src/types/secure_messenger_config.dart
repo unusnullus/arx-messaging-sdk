@@ -137,10 +137,9 @@ class SecureMessengerConfig {
   /// also when the key does not open an existing file.
   final String? databaseEncryptionKey;
 
-  /// AM-1809 — temporary non-gzip decoder fallback, forwarded to
-  /// `SignalCodec.acceptUncompressedPayloads`. xmessenger-android sets it for
-  /// its first comm_pipe release so mailbox messages from old (non-gzip)
-  /// clients still decode. Default `false`; remove one release later.
+  /// AM-1809 — allow uncompressed pairwise JSON payloads from legacy
+  /// Android clients. Forwarded to `SignalCodec.acceptUncompressedPayloads`.
+  /// Defaults to `false`.
   final bool acceptUncompressedPayloads;
 
   /// AM-1809 — rollout switch for post-quantum keys, read on every use so a

@@ -13,7 +13,7 @@ import 'package:pipe_log/pipe_log.dart';
 /// * `error.runtimeType` (e.g. `SocketException`, `HttpException`);
 /// * `OSError.errorCode` when the error wraps a
 ///   `SocketException` with a non-null `osError` — `errorCode=9` is
-///   the EBADF case observed in the 2026-05-13 production capture;
+///   EBADF (bad file descriptor);
 /// * the most-recent observed lifecycle state name (or `none` if no
 ///   lifecycle event has been observed yet);
 /// * a monotonic `errorsSinceStartup` counter so logs from multiple

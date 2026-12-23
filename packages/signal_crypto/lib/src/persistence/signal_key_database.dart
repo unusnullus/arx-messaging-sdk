@@ -38,11 +38,9 @@ class KeyDbSuspendOutcome {
 /// pool used to ramp to 5 readers + 1 writer = **6** connections, each holding
 /// a shared DMS lock on byte 0 of `signal_keys.db-shm` for its whole life.
 ///
-/// PRD-283 Phase 1.4 shrank the pool for `arx.db` (`kArxDbMaxReaders = 2`) and
-/// missed this one — there are two App Group sqlite_async pools, not one, and
-/// only one of them was capped. Both are opened on the same boot, and the
-/// 4.2.3 (547) `0xdead10cc` caught three connection isolates ramping at once
-/// without naming the file, so either pool could have been the holder.
+/// The app and key databases have independent reader pools. Both can open
+/// at startup, so limiting the app pool alone leaves the key database with
+/// its default lock count during iOS suspension (`0xdead10cc`).
 ///
 /// Readers queue rather than fail when the pool is saturated, so lowering this
 /// costs latency under heavy parallel reads, never correctness. Revert is this

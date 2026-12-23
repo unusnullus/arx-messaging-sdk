@@ -116,10 +116,9 @@ class InboundPipe {
   // `isConnected == true` from start to finish — PRD-253 WS-3 deliberately does
   // not clear it — so that edge never fired, the PRD-87 catch-up drain never
   // ran, and whatever the server pushed into the dead socket stayed stranded
-  // server-side. Captured 2026-09-30: an iPhone that switched Wi-Fi → mobile
-  // data never received the callee's `accepted_call`; the call connected only
-  // when the callee re-sent it on its 15 s keepalive tick. These track the
-  // transport's lifecycle events instead — see [_onTransportConnectionEvent].
+  // server-side. A switch from Wi-Fi to mobile data can therefore delay
+  // delivery until the next retry. Track transport lifecycle events directly
+  // in [_onTransportConnectionEvent].
   StreamSubscription<InboundTransportConnectionState>? _connectionEventsSub;
 
   /// AM-2711 — a connection has been established since [start].
@@ -790,8 +789,8 @@ class InboundPipe {
 
   /// AM-2711 — run the reconnect drain once the channel delivers again, not at
   /// the bare socket establishment. `connected` fires before the private
-  /// channel is re-subscribed (auth POST + subscribe: 0.3 s on cellular in the
-  /// capture). A drain issued then misses whatever the server pushes between
+  /// channel is re-subscribed. A drain issued while authentication and
+  /// subscription are still pending can miss events pushed between
   /// its response and `subscription_succeeded`: Pusher drops it for want of a
   /// subscriber, and nothing fetches it until some later drain. The first
   /// realtime frame after the reconnect (for Pusher, `subscription_succeeded`
@@ -2155,8 +2154,7 @@ class InboundPipe {
   /// [start] (`reason: 'first-connect'`) and [processQueue]
   /// (`reason: 'reconnect'`) so callers can demand a fresh drain
   /// regardless of whether the realtime transport reports a stale
-  /// `connected` state — the exact production case captured in
-  /// PRD-125 §1.4 where iOS suspends the WebSocket and
+  /// `connected` state. On iOS (PRD-125 §1.4), the OS can suspend the WebSocket while
   /// `_transport.isConnected` keeps returning `true`.
   ///
   /// Returns the number of envelopes emitted to the inbound stream
