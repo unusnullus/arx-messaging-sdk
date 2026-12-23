@@ -1,7 +1,7 @@
 # ARX Messaging SDK
 
 The SDK provides encrypted messaging and durable event delivery for Dart and
-Flutter applications. It runs Signal's libsignal **v0.74.1** through a Rust
+Flutter applications. It runs Signal's libsignal **v0.110.0** through a Rust
 bridge on native platforms and WebAssembly in browsers.
 
 ## Verify an ARX build

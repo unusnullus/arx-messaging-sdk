@@ -18,10 +18,9 @@ may be a build tool, platform-specific dependency or test dependency.
 
 Signal components
 -----------------
-The native and browser bridges use Signal's libsignal v0.74.1
-(AGPL-3.0-only) and its pinned curve25519-dalek fork. Consult the respective
-upstream notices and the Dart and Cargo lockfiles for the exact sources. The v0.106 compatibility fixture
-is separately identified in the inventory.
+The native and browser bridges use Signal's libsignal v0.110.0
+(AGPL-3.0-only). Consult the respective upstream notices and the Dart and Cargo
+lockfiles for the exact sources.
 
 Supplemental attribution
 ------------------------
@@ -43,9 +42,8 @@ https://static.crates.io/crates/{name}/{name}-{version}.crate.
   libcrux; the crate-level declarations are recorded individually.
 * r-efi versions 5.3.0 and 6.0.0 carry their attribution and licensing terms
   in the respective AUTHORS files. Both originals are included.
-* hpke-rs and hpke-rs-crypto 0.7.0 declare MPL-2.0 in their published Cargo
-  manifests. The source is available in the versioned crate archives above.
-  The retained MPL text comes from the SPDX license list. These two packages
-  occur only in the v0.106 compatibility lockfile.
+* hpke-rs 0.8.3 and hpke-rs-crypto 0.8.1 declare MPL-2.0 in their published
+  Cargo manifests. The source is available in the versioned crate archives
+  above. The retained MPL text comes from the SPDX license list.
 
 This inventory covers the components distributed in the SDK repository.

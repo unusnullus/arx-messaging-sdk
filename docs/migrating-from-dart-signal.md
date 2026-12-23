@@ -2,11 +2,14 @@
 
 Use this guide if your application still imports `libsignal_protocol_dart`
 or sends group messages with Sender Keys. The SDK now defines its own Dart
-value types and uses libsignal v0.74.1 through `arx_signal_rust` for session
+value types and uses libsignal v0.110.0 through `arx_signal_rust` for session
 operations, curve arithmetic and signatures.
 
 Preserve existing account databases, `CypherKey` rows and serialized session
-records. Leave legacy `SENDER_KEY` rows in place. The SDK no longer uses them.
+records. Sessions that `libsignal_protocol_dart` established keep working, but
+no new session can be set up with a client that still runs it (see
+[libsignal version](publication.md#libsignal-version)). Leave legacy
+`SENDER_KEY` rows in place. The SDK no longer uses them.
 Check [group delivery](#3-update-group-delivery) before rolling out an upgrade
 to a mixed population of clients.
 
