@@ -194,7 +194,15 @@ abstract class EventStore {
   /// When [maxAttempts] is non-null, entries whose `send_attempts` counter
   /// has reached or exceeded it are skipped, tiers included. `null` preserves
   /// legacy "no upper bound" behaviour. A non-positive [limit] returns nothing.
-  Future<List<OutboundEntry>> dequeueReady({int limit = 100, Duration cooldown = const Duration(seconds: 60), int? maxAttempts});
+  ///
+  /// Rows whose [OutboundEntry.eventId] is in [excluding] (the ones a transport
+  /// holds) are not returned in any tier and take none of the [limit].
+  Future<List<OutboundEntry>> dequeueReady({
+    int limit = 100,
+    Duration cooldown = const Duration(seconds: 60),
+    int? maxAttempts,
+    Set<String> excluding = const <String>{},
+  });
 
   /// Update the status of a single outbound entry; [sentAt] and
   /// [sendAttempts] overwrite their columns only when given.
@@ -269,7 +277,7 @@ abstract class EventStore {
   /// The conservative default keeps the periodic flush polling exactly as
   /// before for stores that do not override this: returning `true` can never
   /// strand an entry, it only costs the pre-PRD-229 query per tick.
-  Future<bool> hasPendingOutbound() async => true;
+  Future<bool> hasPendingOutbound({Set<String> excluding = const <String>{}}) async => true;
 
   /// Entries still safely replaceable for [replaceKey] + [recipientAddr]
   /// (queued / PENDING, not yet submitted). Default: no-op for stores without

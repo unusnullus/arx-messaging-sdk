@@ -418,6 +418,18 @@ void defineEventStoreContract({required String label, required EventStoreContrac
         }
       });
 
+      test('excluding leaves rows out of every tier without using the limit, and out of the pending probe (AM-5073)', () async {
+        await store.enqueue(out('held-call', type: ContractEventTypes.callCandidate, createdAt: 1));
+        await store.enqueue(out('held-react', type: ContractEventTypes.reaction, createdAt: 2));
+        await store.enqueue(out('held-msg', createdAt: 3));
+        await store.enqueue(out('free', createdAt: 4));
+        const Set<String> held = <String>{'held-call', 'held-react', 'held-msg'};
+        expect((await store.dequeueReady(limit: 1, excluding: held)).map((OutboundEntry e) => e.eventId), <String>['free']);
+        expect(await store.hasPendingOutbound(excluding: held), isTrue);
+        expect(await store.hasPendingOutbound(excluding: <String>{...held, 'free'}), isFalse);
+        expect(await store.dequeueReady(), hasLength(4), reason: 'excluding changes nothing stored');
+      });
+
       test('a second enqueue with an existing eventId is ignored: first write wins (AM-2559)', () async {
         await store.enqueue(out('dup', payload: 'first', createdAt: 5));
         await store.enqueue(out('dup', payload: 'second', createdAt: 1, to: 'peer-2'));

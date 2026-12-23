@@ -1380,17 +1380,17 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "source_sha256": "39fc1725dd517fb58cc05c1d682d770f71d08765c25d68dd97f2c56fc677cf39",
-      "candidate_sha256": "8b60131727b19b9a172021dfdda436d75089f522b5b5d47e0b8e49a6c757d866",
+      "candidate_sha256": "f2a4effa9ae239db164884a3aebcbed99d58cb471f9fb402b0d2f9448e60acea",
       "adaptation": null,
-      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes. AM-5007 (PRD-336): the same cap, 49152, for the four encrypted 1:1 call nodes that carry an SDP or a candidate list (calls.e2e.offer, accept, renegotiate, candidates)."
+      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes. AM-5007 (PRD-336): the same cap, 49152, for the four encrypted 1:1 call nodes that carry an SDP or a candidate list (calls.e2e.offer, accept, renegotiate, candidates). AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "cfafb27d445c09abdeb35b2430deb806a417bc4eeb06251c3bc900c150251f54",
+      "candidate_sha256": "55c6a9ff48fa1e9d39ad9ac8c8157b62ea1dc8ebe0eb617acccef127afd8ba29",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -1424,17 +1424,17 @@
       "source_path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "source_sha256": "9c7dda2cc7640e14c9d122a7473d883e19c6c782b2b93576d3d7e1f64fbf5a37",
-      "candidate_sha256": "6d55d140a0dbec6ff5d51f4c797146d8af2a53699b7e48ea09ee713d3caff336",
+      "candidate_sha256": "7b5427f314540f36644b23598ff96d1e838a8ba420a89cded5ab8a7f64a910f4",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the doc comment of dequeueReady names the encrypted 1:1 call types served in tier 1."
+      "sdk_change": "AM-5007 (PRD-336): the doc comment of dequeueReady names the encrypted 1:1 call types served in tier 1. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "19a4147b3645bb1179072952c5eadd77a238b41a3ab1d4f01c4ff77f85721505",
+      "candidate_sha256": "dda8e8948215bbcb21673799ccd00482611dc1a2eeec554e3b85d7382a3842fd",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
@@ -1613,9 +1613,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/outbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/outbound_transport.dart",
       "source_sha256": "db1258215c6547f6813154cee18f93ea0147bb293a2a1a0aa8f1478a206ae28d",
-      "candidate_sha256": "c520cbd27bfc4bf65694ad00f7971c8b346ae5f5f1abafc7ef24751a07701723",
+      "candidate_sha256": "7d6c045b4a30856e6c717496fc264f9537cb18555f80e58909096f65e7f4796c",
       "adaptation": null,
-      "sdk_change": "AM-5032: Clarify the distinction between server results and safe log output."
+      "sdk_change": "AM-5032: Clarify the distinction between server results and safe log output. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/single_event_fetcher.dart",
@@ -1779,8 +1779,9 @@
       "source_path": "packages/comm_pipe/test/dedup_tracker_test.dart",
       "path": "packages/comm_pipe/test/dedup_tracker_test.dart",
       "source_sha256": "b0e171989ce9a22f6e1eb9f2d63bc82be667280967b72a8444d31493e477111f",
-      "candidate_sha256": "b0e171989ce9a22f6e1eb9f2d63bc82be667280967b72a8444d31493e477111f",
-      "adaptation": null
+      "candidate_sha256": "fb7d3dcda569bd30dbff2ff7f00a8cb83072f3146b1806a450d1d72752a1708e",
+      "adaptation": null,
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/test/di_test.dart",
@@ -1865,9 +1866,9 @@
       "source_path": "packages/comm_pipe/test/helpers.dart",
       "path": "packages/comm_pipe/test/helpers.dart",
       "source_sha256": "2e7b4bb25289bb1393b63e12c68c90a8b92e48f8c9bdb4c1d8f5ec8c4fee7b00",
-      "candidate_sha256": "15ed78e3a5f5badb437c6b22f8af7e42c824b8f3e6535cd00b98fe1c88d97ca6",
+      "candidate_sha256": "5731df417e9296b60d37a6555ffbe995ad1b3098210f8067ed3dad778e0cefe7",
       "adaptation": null,
-      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
@@ -1940,9 +1941,9 @@
       "source_path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "source_sha256": "fed6d09328660777966f2d9e89e14f714f5eeaf1b56d589f4399b73a1e85196a",
-      "candidate_sha256": "e87286f26363d7be536c0435c96e26e62a7ed51e2666bcdadb3f855445d7e05a",
+      "candidate_sha256": "f4aba9cf53273749873313df668063a175d103d8e746ca2d5baddbc78b5975d9",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_stall_test.dart",
@@ -2005,8 +2006,9 @@
       "source_path": "packages/comm_pipe/test/store/event_store_contract.dart",
       "path": "packages/comm_pipe/test/store/event_store_contract.dart",
       "source_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
-      "candidate_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
-      "adaptation": null
+      "candidate_sha256": "a842d8e38ac02e125662f303a80edf82416f4f4e4c8d107c856ec8fb209ff603",
+      "adaptation": null,
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/comm_pipe/test/store/event_store_sqlite_contract_test.dart",
@@ -4159,8 +4161,9 @@
       "source_path": "packages/signal_secure_messenger/test/fakes/transport_fakes.dart",
       "path": "packages/signal_secure_messenger/test/fakes/transport_fakes.dart",
       "source_sha256": "3b5213de62dfbbd4bcdfc78e561f4d60952084bed19b06c6d4ef2409887eb93b",
-      "candidate_sha256": "3b5213de62dfbbd4bcdfc78e561f4d60952084bed19b06c6d4ef2409887eb93b",
-      "adaptation": null
+      "candidate_sha256": "c27e1bd65f499000e5a07043b2938e27f83efa02c2f0bd3d81551010837d752b",
+      "adaptation": null,
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/file_key_blob_test.dart",
@@ -4390,8 +4393,9 @@
       "source_path": "packages/comm_pipe/test/store/event_store_contract.dart",
       "path": "packages/arx_messaging_test_support/lib/src/event_store_contract.dart",
       "source_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
-      "candidate_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
-      "adaptation": "Unchanged shared store contract exposed through a development-only package"
+      "candidate_sha256": "a842d8e38ac02e125662f303a80edf82416f4f4e4c8d107c856ec8fb209ff603",
+      "adaptation": "Unchanged shared store contract exposed through a development-only package",
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
     },
     {
       "source_path": ".github/actions/setup-chrome-for-testing/action.yml",

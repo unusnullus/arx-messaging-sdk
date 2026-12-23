@@ -125,8 +125,13 @@ class Batcher {
 
   /// Pull the next batch of ready entries from the store and map them
   /// to transport-level [OutboundEnvelope]s.
-  Future<List<OutboundEnvelope>> buildBatch() async {
-    final entries = await _store.dequeueReady(limit: config.maxBatchSize, cooldown: config.retryCooldown, maxAttempts: config.maxAttempts);
+  Future<List<OutboundEnvelope>> buildBatch({Set<String> excluding = const <String>{}}) async {
+    final entries = await _store.dequeueReady(
+      limit: config.maxBatchSize,
+      cooldown: config.retryCooldown,
+      maxAttempts: config.maxAttempts,
+      excluding: excluding,
+    );
 
     final Set<String> wireIds = <String>{};
     final List<OutboundEnvelope> batch = <OutboundEnvelope>[];
