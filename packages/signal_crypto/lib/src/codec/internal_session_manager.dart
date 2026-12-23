@@ -3,6 +3,7 @@ import 'package:signal_crypto/signal_types.dart';
 import '../facade/crypto_event_stream.dart';
 import '../facade/exceptions.dart';
 import '../facade/models/remote_pre_key_data.dart';
+import '../facade/peer_identity_verifier.dart';
 import '../facade/pre_key_provider.dart';
 import '../keys/pre_key_bundle_builder.dart';
 import 'package:pipe_log/pipe_log.dart';
@@ -43,7 +44,8 @@ class InternalSessionManager {
   ///
   /// If another call is already building a session for the same [peerId],
   /// this call awaits the in-flight build rather than starting a duplicate.
-  /// Throws [SessionNotEstablished] if pre-key fetch or session build fails.
+  /// Throws [SessionNotEstablished] if pre-key fetch or session build fails,
+  /// or a [PeerIdentityException] if the identity key is not admitted.
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     if (await _sessionService.hasUsableSession(address)) {
@@ -73,8 +75,7 @@ class InternalSessionManager {
   /// authentication does not prove continuity of a replacement identity.
   /// Emits [PeerSecureChannelReset] only after successful session deletion.
   ///
-  /// Session establishment still has its legacy rotation policy until AM-3192
-  /// integrates approval. This reset must not turn a known peer into TOFU.
+  /// This reset must not turn a known peer into TOFU.
   Future<void> resetPeerSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     await _sessionService.deleteSession(address);
@@ -88,8 +89,7 @@ class InternalSessionManager {
   ///
   /// Explicit deletion only. [rebuildSession] instead lets SessionBuilder
   /// replace the session after validation, preserving it on refused repair.
-  /// This method never clears the pin; automatic rotation elsewhere still
-  /// needs to be removed under AM-3192.
+  /// This method never clears the pin.
   ///
   /// Emits [PeerSecureChannelReset] (the channel was reset).
   Future<void> resetSessionKeepIdentity(String peerId) async {
@@ -166,7 +166,7 @@ class InternalSessionManager {
     _onLog?.call(LogLevel.info, 'deleteSession: removed session (identity kept)');
   }
 
-  /// AM-1720 Phase 1a — [allowIdentityRotation] is forwarded verbatim to
+  /// [allowIdentityRotation] is forwarded verbatim to
   /// [SignalSessionService.buildSession]. It stays `true` for the authenticated
   /// callers ([ensureSessionWithBundle], the multi-device sibling establish) and
   /// is `false` only for the unauthenticated heal ([rebuildSession]).
@@ -174,24 +174,14 @@ class InternalSessionManager {
     try {
       final SignalProtocolAddress address = _addressParser.parse(peerId);
       final PreKeyBundle preKeyBundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: bundle);
-      await _sessionService.buildSession(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+      await _sessionService.buildSession(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: bundle.binding);
       _onLog?.call(LogLevel.info, '_buildSessionFromBundle: success');
+    } on PeerIdentityException {
+      _onLog?.call(LogLevel.warn, '_buildSessionFromBundle: peer identity not admitted');
+      rethrow;
     } on UntrustedIdentityException {
-      // The bundle's identity differs from the pinned one. WHY we ended up here
-      // depends on the path, and the two cases must not be conflated:
-      //
-      //  * rotation NOT permitted — the unauthenticated heal. Expected, and the
-      //    whole point of Phase 1a: the pin is kept and the session is not
-      //    rebuilt.
-      //  * rotation permitted — an authenticated caller whose rotate-and-retry
-      //    inside `buildSession` ALSO failed. That is a genuine anomaly, not a
-      //    policy decision, and reporting it as "rotation not permitted" would
-      //    send whoever reads the log looking for a gate that was never closed.
-      //
-      // Log the policy outcome only. Callers still receive the peer in SessionNotEstablished.
-      final String reason = allowIdentityRotation
-          ? 'untrusted identity (rotation permitted, but the retry after rotation also failed)'
-          : 'untrusted identity (rotation not permitted on this path)';
+      // Only a path that may not replace a pin (the heal) reaches this.
+      const String reason = 'untrusted identity (rotation not permitted on this path)';
       _onLog?.call(
         LogLevel.warn,
         '[identityRotation] _buildSessionFromBundle: bundle identity differs from the pinned identity — '
@@ -217,8 +207,11 @@ class InternalSessionManager {
       );
       final SignalProtocolAddress address = _addressParser.parse(peerId);
       final PreKeyBundle bundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: remoteKeys);
-      await _sessionService.buildSession(address, bundle);
+      await _sessionService.buildSession(address, bundle, binding: remoteKeys.binding);
       _onLog?.call(LogLevel.info, '_buildSession: success');
+    } on PeerIdentityException {
+      _onLog?.call(LogLevel.warn, '_buildSession: peer identity not admitted');
+      rethrow;
     } catch (e) {
       _onLog?.call(LogLevel.warn, '_buildSession: failed error=${e.runtimeType}');
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());

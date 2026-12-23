@@ -1267,8 +1267,9 @@
       "source_path": "packages/comm_pipe/lib/src/codec/codec_decrypt_failure.dart",
       "path": "packages/comm_pipe/lib/src/codec/codec_decrypt_failure.dart",
       "source_sha256": "1359faf165a90db4b36a36ec562e29c707dba65533dd3655a586fea41db2ed52",
-      "candidate_sha256": "1359faf165a90db4b36a36ec562e29c707dba65533dd3655a586fea41db2ed52",
-      "adaptation": null
+      "candidate_sha256": "37315dff05c5ec85fa9dda9b4f63f2b54192a0bea738979619f59f51f7ba766f",
+      "adaptation": null,
+      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/codec/codec_registry.dart",
@@ -1342,10 +1343,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "e4c8ce00159b29161cd4e2f19b15d0ddd9fda33e25ff939fd5561b5b16a89c03",
+      "candidate_sha256": "8c93def7be69c7736d27c7c6defb8122a7ef29145bf23aaf3fe766abd769fc22",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1908,10 +1909,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "5563ca24821b7c4a775c8167f2de493e0e3bb734fa9342e06f0dd4da56490f08",
+      "candidate_sha256": "57016fd8cf593d746e099b4aaffb9a07330536cfea32423dbd7733a4db5a1b37",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -2418,9 +2419,9 @@
       "source_path": "packages/signal_crypto/lib/signal_crypto.dart",
       "path": "packages/signal_crypto/lib/signal_crypto.dart",
       "source_sha256": "def94d3cf26868417483ed6160adc8dea76c781a083e68dd9774df0cd23e1482",
-      "candidate_sha256": "bbe4e09b7de9bc6ee00324b45c43d578f36ca47efda030162b0cca0e41b13af2",
+      "candidate_sha256": "2f7788979b2e8b433d9627a3c1656d2765bbdfb57a1b504bd5decfff98da4efc",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto_codec.dart",
@@ -2440,9 +2441,9 @@
       "source_path": "packages/signal_crypto/lib/signal_crypto_messaging.dart",
       "path": "packages/signal_crypto/lib/signal_crypto_messaging.dart",
       "source_sha256": "5d3e4552887c1abf222b362bd87adfa1b1966d77bdffd8bbdb18dccd65e9c64d",
-      "candidate_sha256": "d0b424da1750740e8f68f38741a960cb39edc27eb4f0de4d1271fbf19c899364",
+      "candidate_sha256": "588f6fa2346c5da90970d2004783cfb1d01e2345651e49fd143de829c792bea6",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto_stores.dart",
@@ -2470,9 +2471,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "source_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "candidate_sha256": "e821087e84c450fafd8c7ce01e41400a69340bc3192cc4c0f70102f5c56e6e3d",
+      "candidate_sha256": "6b2df30865b57e51cad123bfc6e6e9a8366914af7fa8f9c958144d2ba0a137ed",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode.dart",
@@ -2507,9 +2508,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "3f8a82e91981caaf284973e8e67126209953a25cd5d458d441188f8312b204df",
+      "candidate_sha256": "ffae4b3e1684a15862603a6a83110e16f2443e81090b6ad02734ab3b3944e189",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_message_type.dart",
@@ -2529,8 +2530,9 @@
       "source_path": "packages/signal_crypto/lib/src/di/signal_crypto_di.dart",
       "path": "packages/signal_crypto/lib/src/di/signal_crypto_di.dart",
       "source_sha256": "a3304806c1da0b65de94fa02484b0dc64a5f6139247cc753953ec24a3f1db52f",
-      "candidate_sha256": "a3304806c1da0b65de94fa02484b0dc64a5f6139247cc753953ec24a3f1db52f",
-      "adaptation": null
+      "candidate_sha256": "b95790c39c9b1bef8ae05add53e7154e66dee5bf5b2dbac7d665a18471ba0207",
+      "adaptation": null,
+      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade/crypto_event_stream.dart",
@@ -2765,9 +2767,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/common_sqlite_identity_change_store.dart",
       "path": "packages/signal_crypto/lib/src/persistence/common_sqlite_identity_change_store.dart",
       "source_sha256": "3ed02ea3544100eb987699070ed6b84af52fe75ed4ff8090c94d48251028a329",
-      "candidate_sha256": "c0ff89b5ed7285def661a867a9a756a29dc32f1d0e382febfc96c301ab7e539e",
+      "candidate_sha256": "42503d59af8a7605293b107ab9d0528bb1c235a242721fe764452cadb709969c",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/common_sqlite_operation_queue.dart",
@@ -2847,9 +2849,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlite_identity_change_store.dart",
       "path": "packages/signal_crypto/lib/src/persistence/sqlite_identity_change_store.dart",
       "source_sha256": "f577f7ad5619998d79546043cf972894b73e2b494a92672509ff791e947ca952",
-      "candidate_sha256": "f60b2bb1831304f1fe0862645872a66be7af66a31ef65f69cee5470327ab72c5",
+      "candidate_sha256": "3aeaa25915960ec2ab2f64b6121c438e7317961742012576192061aa32b9fe2b",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlite_reader_pool_drain.dart",
@@ -2900,9 +2902,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "source_sha256": "b3d0e8b1c6b4e2ab78202fdec90dfa16edc815e7b5240a906521411d314f38d4",
-      "candidate_sha256": "6d6469b04a411fff8a37a6348ee425dffa5b968af1b741ef94272a752b1abc5e",
+      "candidate_sha256": "2d5e6f7e0fdf37d90df33eef28007f98be8e46d72dd36d3e1490144ecbb42989",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/encryption_service.dart",
@@ -2966,9 +2968,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "source_sha256": "be393cce3110d560960c9fda13930a6506bd8802fd8387cbbabe21cf60191595",
-      "candidate_sha256": "d16ff92040418de29da846259027d41d26a203a9279994c6a379933b2d8c37b2",
+      "candidate_sha256": "dcc7fde5b291bea64719caedef242ed12855f46d703354c7057b475e01f8d18f",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/skdm_service.dart",
@@ -3183,9 +3185,9 @@
       "source_path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "source_sha256": "c1e3ccf6e013e0ed4c77d98ca824cfd4fc47c64b6b8edc284eb90206ec8d0f81",
-      "candidate_sha256": "f46ccc4ada0fa17a4d4a4e60ec2c6a770c12bb8044ed5c46de6a299174af8d6d",
+      "candidate_sha256": "472116a43375746d78a35657c2e1464d0392424bf064f209297816ea2f9a4534",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_crypto/test/codec/native_nb_compat_test.dart",
@@ -3214,9 +3216,9 @@
       "source_path": "packages/signal_crypto/test/codec/signal_codec_durability_test.dart",
       "path": "packages/signal_crypto/test/codec/signal_codec_durability_test.dart",
       "source_sha256": "e1c31448e99be5f77545997f564ee98592220d6785e1d7c0fa46627460209196",
-      "candidate_sha256": "1d6378763408bdefda72f54bda53c8e3d1e190f27af3416109ddf48564efd877",
+      "candidate_sha256": "61e7c1066cb185113e667420d47293328c664add3a59389cc7f6ac3f1991673d",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_crypto/test/codec/signal_codec_encode_test.dart",
@@ -3578,9 +3580,9 @@
       "source_path": "packages/signal_crypto/test/protocol/decryption_service_test.dart",
       "path": "packages/signal_crypto/test/protocol/decryption_service_test.dart",
       "source_sha256": "9a1a7329994a13252efc4e908e68d1f02188a52e0bb51aa4b82f7280b63a009f",
-      "candidate_sha256": "47c8b4c433030d3b814274b4797600ecddce83e04783b8f761915fe05ee1437e",
+      "candidate_sha256": "44b4f685496b3b05fea19a7b772eb555e03ae32d4264e60e594f31905553dfb4",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/encryption_decryption_roundtrip_test.dart",
@@ -3637,17 +3639,17 @@
       "source_path": "packages/signal_crypto/test/protocol/session_operation_serialization_test.dart",
       "path": "packages/signal_crypto/test/protocol/session_operation_serialization_test.dart",
       "source_sha256": "241f9e9f3fcdb80f2075df94a2759feaf43497da21e17acda19d7f2c7e507dfe",
-      "candidate_sha256": "e0f3be17328ecc8e6680dd3903bc009fdee7c52fb84bd93ea09e586e203d6745",
+      "candidate_sha256": "b15fa332ff59fba7ec936d38f42c977bacda0f5d444137568a8c5edbdd6789aa",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/session_service_test.dart",
       "path": "packages/signal_crypto/test/protocol/session_service_test.dart",
       "source_sha256": "489d838e451c9819e66cbe96d7332f7a0482e51067d266cda59f6bd0f8d0d767",
-      "candidate_sha256": "a7abced14d0247b3b0fed22ecf0efcfef6508438f5d3f6ddbe4137e9308f5f6c",
+      "candidate_sha256": "adf4e52b444e1b72f71b8d5d1e49aaa3ae136b088f64117037555beb21ccec2d",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/signal_test_helper.dart",
@@ -3829,8 +3831,9 @@
       "source_path": "packages/signal_secure_messenger/lib/signal_secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/signal_secure_messenger.dart",
       "source_sha256": "eb5a8d0c6a62f7771a3df62c7e2a7cc23da6d50d32ece16cc5bb3ae2d1393fa0",
-      "candidate_sha256": "eb5a8d0c6a62f7771a3df62c7e2a7cc23da6d50d32ece16cc5bb3ae2d1393fa0",
-      "adaptation": null
+      "candidate_sha256": "1476463533d1dab112770f46ffaf2de0b653f8d2cf657cd6e9525f7188771ab9",
+      "adaptation": null,
+      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/signal_secure_messenger_codec.dart",
@@ -3879,9 +3882,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/crypto_session_adapter.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/crypto_session_adapter.dart",
       "source_sha256": "1a623725fdb9816c370d3310ca8da6933ee982d3a53071e7e17d575e62a8b457",
-      "candidate_sha256": "e36d33fc91a01de6d21c7ded49b77fdc092d491574c3f8d2bccb92cdcde59934",
+      "candidate_sha256": "011ae6e329cd65504115aa100986f39ecc31e117fa09457ad6d972a0dbc1a089",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/file_encryption_service_impl.dart",
@@ -3895,17 +3898,17 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "source_sha256": "098c4c014dc09ab1d688a733a38170df85fe4e7e55d10e724555f0dce2b6e6b6",
-      "candidate_sha256": "47812376f5613b8dc01a16e156b6ca91485706908fbce8bd5414bfc7cac6cf23",
+      "candidate_sha256": "acde8737144f371b673fa5fa0e7272aed17b4003daff5bc19093708e4993b3e9",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "source_sha256": "74b4fa6b80952f2f038a30ac1115d066f1a34e33b43b4384fdeea2376622eb8a",
-      "candidate_sha256": "a227602ba73e76a5b67c434efcf7f10470e02425985814c332d75a3f05b1f158",
+      "candidate_sha256": "c225414e3ad7cf25107bfc6c72a05053185e3b8fea60d1978d227bfa140b89df",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/file_key_blob.dart",
@@ -3975,26 +3978,26 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "source_sha256": "ae0f723b61c3e6d5d5f3d0d2e0cb550ea385d9a6e0520a33f9622bcfd90311bd",
-      "candidate_sha256": "2238800f4974262c35c9332991d664ded27e13ee209c70a5ac7c13afba47105f",
+      "candidate_sha256": "2ee83387a372f771975745c2e64b25cb41abaaa2cf437b7216e9b44248d24b54",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "source_sha256": "f9e48d5a8e877665cc4726f2503b8ae09d8ad70546520eaeaa1b14e23a294dda",
-      "candidate_sha256": "f0e9a326c371ec88040c2d38e2e2f54861d01ca85926f4e8d231d98f11eb63c7",
+      "candidate_sha256": "282c0ba8baf569e8d71664ad4fe7c10b34e7e4457022ab9e7da047f67c96d2a4",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "source_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "candidate_sha256": "d6aff086135b0e16a337a8c7ed858c32f381862918a97d82c9a31852f0474cee",
+      "candidate_sha256": "cb9ac915047258025b44affbc0e889b120c756c4da3fedd0e00cbaaecf937113",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/file_encryption_result.dart",
@@ -4117,9 +4120,9 @@
       "source_path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "source_sha256": "a85425b49c934513a8d08dec5f6314b1414868b049c6d4a900e37b99350759c6",
-      "candidate_sha256": "6a9fb287e806a6f1cfdcce599361ccf26269b917dec652b62e3f6811b56a2788",
+      "candidate_sha256": "87ed7b6d69b589da19dddf80e9c9be1e57788d2be90a307a7dee634131771d86",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/di/comm_pipe_config_passthrough_test.dart",
@@ -4148,9 +4151,9 @@
       "source_path": "packages/signal_secure_messenger/test/factory/secure_messenger_factory_test.dart",
       "path": "packages/signal_secure_messenger/test/factory/secure_messenger_factory_test.dart",
       "source_sha256": "d5e4a81ef70d6ff8ccf00ad80e2dfc7fd827e9af432c95e15de7fac6e51a54fd",
-      "candidate_sha256": "4f30823ba69dd7d9e909ce373fac837e9b68e557aacee52c0985b235a1f4af78",
+      "candidate_sha256": "1a59efdba6f87dd38afbbc067cdc1498f789e478573ecfba327d822ae1b4e447",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/fakes/transport_fakes.dart",

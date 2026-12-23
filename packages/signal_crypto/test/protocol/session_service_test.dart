@@ -5,6 +5,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
+import '../support/fake_identity_verifier.dart';
 import '../support/signal_test_peer.dart';
 
 void main() {
@@ -122,27 +123,13 @@ void main() {
       expect(await aliceStore.isTrustedIdentity(bobAddress, freshKey, Direction.receiving), isTrue);
     });
 
-    // PRD-SC-01 §C2 — when the first `processPreKeyBundle` fails with
-    // UntrustedIdentityException and the retry also fails (here: due to a
-    // bundle whose signed-pre-key signature does NOT verify against the
-    // bundle's identity key), the second exception must propagate.
-    test('buildSession rethrows when retry after identity rotation also fails (e.g. invalid signed pre-key signature)', () async {
-      // Pre-seed aliceStore with a STALE identity for Bob so the first
-      // trust check fails → UntrustedIdentityException is thrown.
+    test('buildSession propagates an invalid signature after the verifier accepted a changed key', () async {
       final IdentityKeyPair staleBobIdentity = generateIdentityKeyPair();
       await aliceStore.saveIdentity(bobAddress, staleBobIdentity.getPublicKey());
 
-      // Corrupt bundle: identity = Bob's REAL identity, but the signed
-      // pre-key signature was generated with a DIFFERENT identity. Bundle
-      // is internally inconsistent.
+      // Identity = Bob's real key, signed prekey signature made with another.
       final IdentityKeyPair bobIdentity = await bobStore.getIdentityKeyPair();
-      final IdentityKeyPair otherIdentity = generateIdentityKeyPair();
       final ECKeyPair otherSignedPreKeyPair = Curve.generateKeyPair();
-      final Uint8List wrongSignature = Curve.calculateSignature(
-        otherIdentity.getPrivateKey(), // wrong signing key
-        otherSignedPreKeyPair.publicKey.serialize(),
-      );
-
       final PreKeyBundle inconsistentBundle = PreKeyBundle(
         await bobStore.getLocalRegistrationId(),
         kSignalDeviceId,
@@ -150,38 +137,29 @@ void main() {
         Curve.generateKeyPair().publicKey,
         2,
         otherSignedPreKeyPair.publicKey,
-        wrongSignature,
-        bobIdentity.getPublicKey(), // identity says Bob, signature says other
+        Curve.calculateSignature(generateIdentityKeyPair().getPrivateKey(), otherSignedPreKeyPair.publicKey.serialize()),
+        bobIdentity.getPublicKey(),
       );
+      final FakeIdentityVerifier verifier = FakeIdentityVerifier();
+      final SignalSessionService service = SignalSessionService(protocolStore: aliceStore, identityVerifier: verifier);
 
-      // First processPreKeyBundle: trust check fails (stale identity vs
-      // bundle.identity) → UntrustedIdentityException.
-      // Retry after saving Bob's identity: trust passes, but signature
-      // check throws InvalidKeyException — buildSession rethrows that.
-      await expectLater(aliceSessionService.buildSession(bobAddress, inconsistentBundle), throwsA(isA<InvalidKeyException>()));
+      await expectLater(service.buildSession(bobAddress, inconsistentBundle), throwsA(isA<InvalidKeyException>()));
 
-      // Side effect: the rotated identity was persisted before the retry.
-      final IdentityKey? stored = await aliceStore.getIdentity(bobAddress);
-      expect(stored, isNotNull);
-      expect(stored!.serialize(), equals(bobIdentity.getPublicKey().serialize()), reason: 'identity was rotated before the failing retry');
+      // This store has no transactions, so the accepted replacement stays and is reported.
+      expect((await aliceStore.getIdentity(bobAddress))!.serialize(), bobIdentity.getPublicKey().serialize());
+      expect(verifier.replacements, hasLength(1));
     });
 
-    // AM-1720 Phase 1a — this covers the DEFAULT `allowIdentityRotation: true`
-    // path, i.e. the authenticated callers (`ensureSession`,
-    // `ensureSessionWithBundle`). Their behaviour is deliberately unchanged: a
-    // changed peer identity is still auto-accepted so a legitimate reinstall /
-    // account restore recovers. Only the unauthenticated heal path opts out —
-    // see the `allowIdentityRotation: false` test below.
-    test('buildSession handles UntrustedIdentityException by saving identity and retrying (allowIdentityRotation: true)', () async {
+    test('buildSession replaces a pinned key the verifier accepts', () async {
       // First, save a different identity for Bob so Alice's store considers
       // Bob's real key untrusted on the first attempt.
       final IdentityKeyPair differentIdentity = generateIdentityKeyPair();
       await aliceStore.saveIdentity(bobAddress, differentIdentity.getPublicKey());
 
-      // Mark Bob's address as "not trusted" for sending by overriding isTrustedIdentity
-      // Since InMemoryIdentityKeyStore returns false when the stored key differs,
-      // buildSession should catch UntrustedIdentityException, save the new key, and retry.
-      await aliceSessionService.buildSession(bobAddress, bobPreKeyBundle);
+      await SignalSessionService(
+        protocolStore: aliceStore,
+        identityVerifier: FakeIdentityVerifier(),
+      ).buildSession(bobAddress, bobPreKeyBundle);
 
       expect(await aliceSessionService.hasSession(bobAddress), isTrue);
 
@@ -227,12 +205,12 @@ void main() {
         expect(await spyStore.isTrustedIdentity(bobAddress, bundleIdentity, Direction.receiving), isFalse);
       });
 
-      test('default (allowIdentityRotation: true) still rotates and builds — authenticated path regression guard', () async {
+      test('allowIdentityRotation: true rotates and builds once the verifier accepts', () async {
         final _SaveIdentitySpyStore spyStore = _SaveIdentitySpyStore(
           identityKeyPair: generateIdentityKeyPair(),
           localAddressId: generateRegistrationId(false),
         );
-        final SignalSessionService service = SignalSessionService(protocolStore: spyStore);
+        final SignalSessionService service = SignalSessionService(protocolStore: spyStore, identityVerifier: FakeIdentityVerifier());
 
         final IdentityKey stale = generateIdentityKeyPair().getPublicKey();
         await spyStore.saveIdentity(bobAddress, stale);
@@ -318,7 +296,10 @@ void main() {
         final CiphertextMessage encrypted = await aliceToBobCipher.encrypt(Uint8List.fromList(utf8.encode('hello bob')));
         final PreKeySignalMessage message = PreKeySignalMessage(encrypted.serialize());
 
-        await expectLater(bobSessionService.processPreKeyMessage(aliceAddress, message.serialize()), throwsA(isA<UntrustedIdentityException>()));
+        await expectLater(
+          bobSessionService.processPreKeyMessage(aliceAddress, message.serialize()),
+          throwsA(isA<UntrustedIdentityException>()),
+        );
       });
     });
   });

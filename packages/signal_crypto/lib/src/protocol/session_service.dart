@@ -4,7 +4,11 @@ import 'package:signal_crypto/signal_types.dart';
 
 import 'package:pipe_log/pipe_log.dart';
 import 'package:signal_crypto/src/protocol/session_crypto_mutex.dart';
+import '../facade/identity_change_decisions.dart';
+import '../facade/models/peer_device_binding.dart';
+import '../facade/peer_identity_verifier.dart';
 import '../store/signal_protocol_store.dart';
+import 'peer_identity_gate.dart';
 import 'rust_signal_engine.dart';
 
 /// Protocol-level Signal session management.
@@ -18,36 +22,55 @@ class SignalSessionService {
   final LogFn? _onLog;
   final RustSignalEngine _engine = const RustSignalEngine();
 
-  SignalSessionService({required SignalProtocolStore protocolStore, LogFn? onLog}) : _protocolStore = protocolStore, _onLog = onLog;
+  final PeerIdentityGate? _gate;
+
+  /// [identityVerifier] judges peer identity keys; without one a first contact
+  /// is pinned and a changed key is refused. [identityChanges] is the account's
+  /// decision store, used to apply an accepted change.
+  SignalSessionService({
+    required SignalProtocolStore protocolStore,
+    PeerIdentityVerifier? identityVerifier,
+    IdentityChangeDecisions? identityChanges,
+    LogFn? onLog,
+  }) : _protocolStore = protocolStore,
+       _onLog = onLog,
+       _gate = identityVerifier == null
+           ? null
+           : PeerIdentityGate(store: protocolStore, verifier: identityVerifier, changes: identityChanges, onLog: onLog);
 
   /// Builds a new session from a [preKeyBundle].
   ///
-  /// [allowIdentityRotation] controls what happens when the bundle carries an
-  /// identity key that does NOT match the one already pinned for [address]
-  /// (libsignal raises [UntrustedIdentityException] from
-  /// `processPreKeyBundle`):
+  /// The verifier, when set, is asked about the bundle's identity key and
+  /// [binding] before anything is written. Its refusal or deferral throws a
+  /// [PeerIdentityException].
   ///
-  ///  * `true` (default, the AUTHENTICATED callers) — the new identity is saved
-  ///    over the pinned one and the build is retried once. This is TOFU-style
-  ///    auto-accept: it is what makes a legitimate peer reinstall / account
-  ///    restore recover without user action. Every auto-accept is logged with
-  ///    the `[identityRotation]` tag (AM-1720 Phase 1a observability) so the
-  ///    real-world rate can be measured before block-vs-warn is decided.
-  ///  * `false` (the UNAUTHENTICATED heal path) — nothing is saved and the
+  /// [allowIdentityRotation] controls a bundle whose identity key does NOT
+  /// match the one pinned for [address]:
+  ///
+  ///  * `true` (default) — the pin is replaced only if the verifier accepts the
+  ///    new key; without a verifier a [PeerIdentityRefusedException] is thrown.
+  ///  * `false` (preview and heal paths) — the verifier is not asked and the
   ///    [UntrustedIdentityException] propagates. A decrypt failure is
-  ///    attacker-triggerable, so it must never be able to drive a pinned
-  ///    identity back to a freshly-fetched one (Global Plan §31/§33/§35).
-  ///
-  /// This flag governs rotation only. High-level restore/device-removal
-  /// handlers preserve pins (AM-3218). Explicit low-level identity removal is
-  /// still available and must not be used to bypass trust decisions.
-  Future<void> buildSession(SignalProtocolAddress address, PreKeyBundle preKeyBundle, {bool allowIdentityRotation = true}) {
-    return sessionCryptoMutex.run(
-      address.getName(),
-      () => runProtocolTransaction(
-        _protocolStore,
-        () => _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation),
-      ),
+  ///    attacker-triggerable, so it must never drive a pinned identity to a
+  ///    freshly fetched one.
+  Future<void> buildSession(
+    SignalProtocolAddress address,
+    PreKeyBundle preKeyBundle, {
+    bool allowIdentityRotation = true,
+    PeerDeviceBinding? binding,
+  }) {
+    Future<void> apply() => _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+    final PeerIdentityGate? gate = _gate;
+    if (gate == null) {
+      return sessionCryptoMutex.run(address.getName(), () => runProtocolTransaction(_protocolStore, apply));
+    }
+    return gate.run(
+      address: address,
+      identityKey: preKeyBundle.getIdentityKey(),
+      binding: binding,
+      source: PeerIdentitySource.outboundBundle,
+      allowReplacement: allowIdentityRotation,
+      apply: apply,
     );
   }
 
@@ -62,30 +85,10 @@ class SignalSessionService {
     try {
       await _engine.processPreKeyBundle(_protocolStore, address, preKeyBundle);
       _onLog?.call(LogLevel.info, 'buildSession: success');
-    } on UntrustedIdentityException catch (e) {
-      // AM-1720 Phase 1a — the unauthenticated (heal) path must not rotate.
-      // Rethrow BEFORE touching the identity store: the pin survives, and the
-      // caller degrades to a failed rebuild instead of a silent trust change.
-      if (!allowIdentityRotation) {
-        _onLog?.call(
-          LogLevel.warn,
-          '[identityRotation] buildSession: REFUSED — peer identity changed on an unauthenticated path, '
-          'pinned identity kept',
-        );
-        rethrow;
-      }
-      // Observability for the deferred block-vs-warn decision: count how often a
-      // changed peer identity is auto-accepted in the field. Address tag only —
-      // never key bytes, fingerprints, or handles.
-      _onLog?.call(LogLevel.warn, '[identityRotation] buildSession: auto-accepting changed peer identity — saving and retrying');
-      await _protocolStore.saveIdentity(address, e.key);
-      try {
-        await _engine.processPreKeyBundle(_protocolStore, address, preKeyBundle);
-        _onLog?.call(LogLevel.info, '[identityRotation] buildSession: success after identity rotation');
-      } catch (retryError) {
-        _onLog?.call(LogLevel.warn, 'buildSession: retry failed error=${retryError.runtimeType}');
-        rethrow;
-      }
+    } on UntrustedIdentityException {
+      _onLog?.call(LogLevel.warn, '[identityRotation] buildSession: REFUSED — peer identity changed, pinned identity kept');
+      if (!allowIdentityRotation) rethrow;
+      throw PeerIdentityRefusedException(address, preKeyBundle.getIdentityKey());
     } catch (e) {
       _onLog?.call(LogLevel.warn, 'buildSession: failed error=${e.runtimeType}');
       rethrow;
@@ -95,10 +98,20 @@ class SignalSessionService {
   /// Processes an inbound `PreKeySignalMessage` ([preKeySignalMessage] is its
   /// serialized form) to establish a session; the message's plaintext is
   /// discarded.
-  Future<void> processPreKeyMessage(SignalProtocolAddress address, Uint8List preKeySignalMessage) {
-    return sessionCryptoMutex.run(
-      address.getName(),
-      () => runProtocolTransaction(_protocolStore, () => _processPreKeyMessageLocked(address, preKeySignalMessage)),
+  Future<void> processPreKeyMessage(SignalProtocolAddress address, Uint8List preKeySignalMessage) async {
+    final Uint8List input = Uint8List.fromList(preKeySignalMessage);
+    Future<void> apply() => _processPreKeyMessageLocked(address, input);
+    final PeerIdentityGate? gate = _gate;
+    final Uint8List? claimed = gate == null ? null : (await _engine.inspect(input)).identityKey;
+    if (gate == null || claimed == null) {
+      return sessionCryptoMutex.run(address.getName(), () => runProtocolTransaction(_protocolStore, apply));
+    }
+    return gate.run(
+      address: address,
+      identityKey: IdentityKey.fromBytes(claimed, 0),
+      source: PeerIdentitySource.inboundPreKeyMessage,
+      allowReplacement: true,
+      apply: apply,
     );
   }
 

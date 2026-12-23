@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../codec/codec_decrypt_failure.dart';
 import '../codec/codec_registry.dart';
@@ -1501,6 +1502,8 @@ class InboundPipe {
   /// quarantined (kept, never hard-deleted) for content re-request (IT-8).
   Future<void> _handleDecryptFailure(InboundEntry entry, CodecDecryptFailure failure) async {
     switch (failure.retryClass) {
+      case InboundRetryClass.deferred:
+        await _deferOrGiveUp(entry, failure);
       case InboundRetryClass.retryable:
         await _retryOrQuarantine(entry, reason: 'decrypt-retryable: ${failure.reason}', groupId: failure.groupId);
       case InboundRetryClass.quarantine:
@@ -1606,8 +1609,20 @@ class InboundPipe {
   /// PRD-235 IT-2a — schedule a bounded, backed-off retry; once
   /// [_maxInboundAttempts] is reached the row is quarantined (kept) rather than
   /// retried forever or deleted.
-  Future<void> _retryOrQuarantine(InboundEntry entry, {required String reason, String? groupId}) async {
-    final int nextAttempts = entry.attempts + 1;
+  /// Keeps a deferred event pending, one attempt short of the cap at most. Past
+  /// the quarantine TTL it gives up through the ordinary exhausted-retry path.
+  Future<void> _deferOrGiveUp(InboundEntry entry, CodecDecryptFailure failure) async {
+    final int nowMs = (await _clock.now()).millisecondsSinceEpoch;
+    final String reason = 'decrypt-deferred: ${failure.reason}';
+    if (nowMs - entry.timestamp > _quarantineTtlMs) {
+      await _retryOrQuarantine(entry, reason: reason, groupId: failure.groupId, priorAttempts: _maxInboundAttempts - 1);
+      return;
+    }
+    await _reschedule(entry, attempts: math.min(entry.attempts + 1, _maxInboundAttempts - 1), reason: reason);
+  }
+
+  Future<void> _retryOrQuarantine(InboundEntry entry, {required String reason, String? groupId, int? priorAttempts}) async {
+    final int nextAttempts = (priorAttempts ?? entry.attempts) + 1;
     if (nextAttempts >= _maxInboundAttempts) {
       _log(LogLevel.warn, 'inbound retries exhausted → quarantine: eventId=${entry.eventId} attempts=$nextAttempts');
       // PRD-235D IT-1 — a retryable failure that exhausts its budget is a terminal

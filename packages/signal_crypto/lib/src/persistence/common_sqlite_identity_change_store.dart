@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:signal_crypto/signal_types.dart';
+import 'package:signal_crypto/src/facade/identity_change_decisions.dart';
 import 'package:signal_crypto/src/facade/models/identity_change.dart';
 import 'package:signal_crypto/src/persistence/common_sqlite_operation_queue.dart';
 import 'package:signal_crypto/src/persistence/cypher_key_entity.dart';
@@ -24,7 +25,7 @@ import 'package:sqlite3/common.dart';
 /// reads for other peers. Other isolates/raw stores remain
 /// outside this boundary. This storage prerequisite does not activate approval
 /// or change automatic trust policy (AM-3192).
-class CommonSqliteIdentityChangeStore {
+class CommonSqliteIdentityChangeStore implements IdentityChangeDecisions {
   CommonSqliteIdentityChangeStore(this._db, {required Future<void> Function() afterWrite})
     : _afterWrite = afterWrite,
       _operations = CommonSqliteOperationQueue.forDatabase(_db);
@@ -37,6 +38,7 @@ class CommonSqliteIdentityChangeStore {
 
   /// Retains the trusted pin/session; duplicates retain rejection and revision.
   /// First-use identities are deliberately outside this replacement-key API.
+  @override
   Future<IdentityChange?> observe(String peerId, IdentityKey candidate) {
     IdentityChangeRecord.validatePeerId(peerId);
     final Uint8List bytes = IdentityChangeRecord.validatePublicKey(Uint8List.fromList(candidate.serialize()));
@@ -72,6 +74,7 @@ class CommonSqliteIdentityChangeStore {
 
   /// Returns rejected/stale decisions too; neither is permission to trust TOFU.
   /// Waits for any participating mutation and its durability barrier.
+  @override
   Future<IdentityChange?> get(String peerId) {
     IdentityChangeRecord.validatePeerId(peerId);
     return _withPeer(
@@ -85,9 +88,11 @@ class CommonSqliteIdentityChangeStore {
 
   /// Accepts only the exact displayed snapshot, atomically invalidating its
   /// session. A stale snapshot returns false without changing trust.
+  @override
   Future<bool> accept(IdentityChange expected) => _decide(expected, accept: true);
 
   /// Retains the old pin/session and persists rejection across redelivery.
+  @override
   Future<bool> reject(IdentityChange expected) => _decide(expected, accept: false);
 
   Future<bool> _decide(IdentityChange expected, {required bool accept}) {

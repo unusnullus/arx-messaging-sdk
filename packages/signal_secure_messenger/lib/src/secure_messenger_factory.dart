@@ -49,6 +49,8 @@ class SecureMessengerFactory {
     EncryptionPolicy? encryptionPolicy,
     NativeFileCipher? nativeFileCipher,
     SecureMessengerConfig config = const SecureMessengerConfig(),
+    PeerIdentityVerifier? identityVerifier,
+    IdentityChangeDecisions? identityChanges,
   }) async {
     // AM-1809 — start loading the Rust Signal library now, so the first
     // message does not pay for it and synchronous signature verification runs
@@ -90,12 +92,23 @@ class SecureMessengerFactory {
 
     final SignalCodec signalCodec = SignalCodec(
       encryptionService: SignalEncryptionService(protocolStore: protocolStore, onLog: encryptionLog),
-      decryptionService: SignalDecryptionService(protocolStore: protocolStore, eventSink: eventStream, onLog: decryptionLog),
+      decryptionService: SignalDecryptionService(
+        protocolStore: protocolStore,
+        eventSink: eventStream,
+        onLog: decryptionLog,
+        identityVerifier: identityVerifier,
+        identityChanges: identityChanges,
+      ),
       compressionService: CompressionService(),
       preKeyProvider: preKeyProvider,
       encryptionPolicy: effectivePolicy,
       eventSink: eventStream,
-      sessionService: SignalSessionService(protocolStore: protocolStore, onLog: sessionLog),
+      sessionService: SignalSessionService(
+        protocolStore: protocolStore,
+        identityVerifier: identityVerifier,
+        identityChanges: identityChanges,
+        onLog: sessionLog,
+      ),
       bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog, initiatePqxdh: config.postQuantumEnabled),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,

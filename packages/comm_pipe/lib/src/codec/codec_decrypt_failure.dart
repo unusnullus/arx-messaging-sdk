@@ -21,6 +21,11 @@ enum InboundRetryClass {
   /// IT-2b may hard-delete once a terminal-outcome ledger proves the original
   /// committed.
   duplicate,
+
+  /// The codec cannot decide yet (AM-5073: the sender's identity is not yet
+  /// verified, e.g. offline). Retry with backoff without spending the retry
+  /// budget; quarantine only once the event is older than the quarantine TTL.
+  deferred,
 }
 
 /// Thrown by a codec (via the app's crypto adapter) when a decrypt fails, so the

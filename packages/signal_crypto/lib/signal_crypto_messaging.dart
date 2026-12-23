@@ -42,6 +42,8 @@ export 'src/facade/crypto_key_manager.dart';
 export 'src/facade/decrypt_failure_kind.dart';
 export 'src/facade/encryption_policy.dart';
 export 'src/facade/exceptions.dart';
+export 'src/facade/identity_change_decisions.dart';
+export 'src/facade/peer_identity_verifier.dart';
 export 'src/facade/models/pre_key_batch_payload.dart';
 export 'src/facade/models/registration_key_payload.dart';
 export 'src/facade/models/remote_pre_key_data.dart';

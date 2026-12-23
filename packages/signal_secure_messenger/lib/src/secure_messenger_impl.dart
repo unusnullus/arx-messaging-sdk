@@ -365,6 +365,7 @@ class SecureMessengerImpl
     required String signedPreKeySignature,
     String? oneTimePreKey,
     int? oneTimePreKeyId,
+    PeerDeviceBinding? binding,
   }) => _session.ensureSessionWithBundle(
     peerId: peerId,
     identityKey: identityKey,
@@ -373,6 +374,7 @@ class SecureMessengerImpl
     signedPreKeySignature: signedPreKeySignature,
     oneTimePreKey: oneTimePreKey,
     oneTimePreKeyId: oneTimePreKeyId,
+    binding: binding,
   );
 
   @override

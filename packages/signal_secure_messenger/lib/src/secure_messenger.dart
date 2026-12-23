@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:signal_crypto/signal_crypto.dart' show PeerDeviceBinding;
 
 import 'types/file_encryption_result.dart';
 import 'types/secure_channel_event.dart';
@@ -247,6 +248,7 @@ abstract interface class SecureMessenger {
     required String signedPreKeySignature,
     String? oneTimePreKey,
     int? oneTimePreKeyId,
+    PeerDeviceBinding? binding,
   });
 
   /// Removes the Signal session for [peerId], e.g. a removed linked device.

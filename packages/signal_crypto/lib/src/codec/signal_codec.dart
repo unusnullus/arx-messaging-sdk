@@ -7,6 +7,7 @@ import '../facade/crypto_event_stream.dart';
 import '../facade/encryption_policy.dart';
 import '../facade/exceptions.dart';
 import '../facade/models/remote_pre_key_data.dart';
+import '../facade/peer_identity_verifier.dart';
 import 'event_decode_rejected.dart';
 import 'group_message_frame.dart';
 import '../facade/pre_key_provider.dart';
@@ -75,7 +76,8 @@ class SignalCodec {
   ///
   /// Pipeline: JSON → gzip → [encrypt if policy] → base64.
   /// Auto-establishes session if missing (via [InternalSessionManager]).
-  /// Throws [SessionNotEstablished] if session establishment fails.
+  /// Throws [SessionNotEstablished] if session establishment fails, or a
+  /// [PeerIdentityException] if the recipient's identity key is not admitted.
   Future<String> encode(Map<String, dynamic> payload, {required String recipientId, required String eventTypeWireValue}) async {
     final bool willEncrypt = _encryptionPolicy.shouldEncrypt(eventTypeWireValue);
     _onLog?.call(
@@ -125,7 +127,8 @@ class SignalCodec {
   /// Decodes an encoded payload from a sender.
   ///
   /// Pipeline: base64 → [decrypt if policy] → gunzip → JSON.
-  /// On failure: throws [DecryptionFailure] but NEVER modifies the session.
+  /// On failure: throws [DecryptionFailure] but NEVER modifies the session. A
+  /// [PeerIdentityException] passes through unwrapped.
   Future<Map<String, dynamic>> decode(String encodedPayload, {required String senderId, required String eventTypeWireValue}) async {
     final bool willDecrypt = _encryptionPolicy.shouldEncrypt(eventTypeWireValue);
     _onLog?.call(
@@ -167,7 +170,7 @@ class SignalCodec {
             'sessionRegenerated=${result.sessionRegenerated}',
           );
         } catch (e) {
-          if (e is DecryptionFailure) rethrow;
+          if (e is DecryptionFailure || e is PeerIdentityException) rethrow;
           throw DecryptionFailure(peerId: senderId, reason: e.toString(), kind: classifyDecryptFailure(e));
         }
       } else {

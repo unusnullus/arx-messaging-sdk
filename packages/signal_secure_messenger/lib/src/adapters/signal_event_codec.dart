@@ -47,6 +47,10 @@ class SignalEventCodec implements EventCodec {
         }
       }
       return await _codec.decode(encodedPayload, senderId: senderId, eventTypeWireValue: type.wireValue);
+    } on signal_crypto.PeerIdentityDeferredException catch (e) {
+      throw CodecDecryptFailure(retryClass: InboundRetryClass.deferred, reason: e.toString());
+    } on signal_crypto.PeerIdentityRefusedException catch (e) {
+      throw CodecDecryptFailure(retryClass: InboundRetryClass.quarantine, reason: e.toString());
     } on signal_crypto.EventDecodeRejected catch (rejection) {
       throw DecodeRejectedException(reason: _mapRejectionReason(rejection.reason), eventType: rejection.eventType);
     } on signal_crypto.DecryptionFailure catch (failure) {

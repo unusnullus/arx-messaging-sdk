@@ -10,6 +10,7 @@ import 'package:sqlite3/common.dart' show SqliteException;
 import 'package:sqlite_async/sqlite_async.dart' show SqliteWriteContext;
 import 'package:test/test.dart';
 
+import '../support/fake_identity_verifier.dart';
 import 'signal_test_helper.dart';
 
 void main() {
@@ -237,7 +238,7 @@ void main() {
     expect((await SignalDecryptionService(protocolStore: pair.bobStore).decryptBytes(ciphertext, pair.aliceAddress)).bytes, <int>[9]);
   });
 
-  test('failed legacy rotation retry restores the original pin and session', () async {
+  test('a failed build after an accepted change restores the original pin and session', () async {
     final IdentityKey pin = (await store.getIdentity(pair.bobAddress))!;
     final Uint8List before = (await store.loadSession(pair.bobAddress)).serialize();
     final PreKeyBundle valid = await _bundle(pair.bobStore);
@@ -251,9 +252,14 @@ void main() {
       Uint8List(64),
       generateIdentityKeyPair().getPublicKey(),
     );
-    // The first attempt refuses the changed pin; the legacy retry replaces it
-    // and then fails signature verification. Neither write may survive failure.
-    await expectLater(sessions.buildSession(pair.bobAddress, invalid), throwsA(isA<InvalidKeyException>()));
+    // The verifier accepts the new key, which then fails signature
+    // verification. Neither write may survive the failure.
+    final FakeIdentityVerifier verifier = FakeIdentityVerifier();
+    await expectLater(
+      SignalSessionService(protocolStore: store, identityVerifier: verifier).buildSession(pair.bobAddress, invalid),
+      throwsA(isA<InvalidKeyException>()),
+    );
+    expect(verifier.replacements, isEmpty);
     expect((await store.getIdentity(pair.bobAddress))!.serialize(), pin.serialize());
     expect((await store.loadSession(pair.bobAddress)).serialize(), before);
   });

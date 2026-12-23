@@ -67,6 +67,8 @@ abstract final class SecureMessengerDI {
     Clock? clock,
     NativeFileCipher? nativeFileCipher,
     SecureMessengerConfig config = const SecureMessengerConfig(),
+    PeerIdentityVerifier? identityVerifier,
+    IdentityChangeDecisions? identityChanges,
   }) async {
     // AM-1809 — start loading the Rust Signal library now, so the first
     // message does not pay for it and synchronous signature verification runs
@@ -124,6 +126,7 @@ abstract final class SecureMessengerDI {
     // ── Protocol store ──────────────────────────────────────────
     final SignalProtocolStore resolvedProtocolStore;
     Future<void> Function()? wipeProtocolStore;
+    IdentityChangeDecisions? resolvedIdentityChanges = identityChanges;
     if (protocolStore != null) {
       resolvedProtocolStore = protocolStore;
     } else {
@@ -141,6 +144,7 @@ abstract final class SecureMessengerDI {
         sessionOnLog: sessionLog,
       );
       wipeProtocolStore = keyDb.dao.deleteAll;
+      resolvedIdentityChanges ??= keyDb.identityChanges;
     }
 
     final EncryptionPolicy effectivePolicy =
@@ -170,12 +174,23 @@ abstract final class SecureMessengerDI {
 
     final SignalCodec signalCodec = SignalCodec(
       encryptionService: SignalEncryptionService(protocolStore: resolvedProtocolStore, onLog: encryptionLog),
-      decryptionService: SignalDecryptionService(protocolStore: resolvedProtocolStore, eventSink: eventStream, onLog: decryptionLog),
+      decryptionService: SignalDecryptionService(
+        protocolStore: resolvedProtocolStore,
+        eventSink: eventStream,
+        onLog: decryptionLog,
+        identityVerifier: identityVerifier,
+        identityChanges: resolvedIdentityChanges,
+      ),
       compressionService: CompressionService(),
       preKeyProvider: preKeyProvider,
       encryptionPolicy: effectivePolicy,
       eventSink: eventStream,
-      sessionService: SignalSessionService(protocolStore: resolvedProtocolStore, onLog: sessionLog),
+      sessionService: SignalSessionService(
+        protocolStore: resolvedProtocolStore,
+        identityVerifier: identityVerifier,
+        identityChanges: resolvedIdentityChanges,
+        onLog: sessionLog,
+      ),
       bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog, initiatePqxdh: config.postQuantumEnabled),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,

@@ -1,5 +1,9 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+// ignore: depend_on_referenced_packages
+// ignore: depend_on_referenced_packages
+import 'package:signal_crypto/signal_types.dart';
 // ignore: depend_on_referenced_packages
 import 'package:signal_crypto/testing.dart';
 import 'package:signal_secure_messenger/signal_secure_messenger.dart';
@@ -103,4 +107,49 @@ void main() {
       );
     });
   });
+
+  test('create wires the identity verifier to outbound session builds, with the binding (AM-5073)', () async {
+    final _RefusingVerifier verifier = _RefusingVerifier();
+    final IdentityKeyPair peer = generateIdentityKeyPair();
+    final ECKeyPair signed = Curve.generateKeyPair();
+    final InMemoryProtocolStore store = _newStore();
+    final SecureMessenger messenger = await SecureMessengerFactory.create(
+      appEventTypeRegistry: kTestEventTypeRegistry,
+      inboundTransport: FakeInboundTransport(),
+      outboundTransport: FakeOutboundTransport(),
+      eventStore: FakeEventStore(),
+      protocolStore: store,
+      fetchPreKeys: (String _) async => throw UnimplementedError(),
+      uploadPreKeys: (PreKeyBatchPayload _) async {},
+      identityVerifier: verifier,
+    );
+    addTearDown(messenger.dispose);
+
+    await expectLater(
+      messenger.ensureSessionWithBundle(
+        peerId: 'peer',
+        identityKey: base64Encode(peer.getPublicKey().serialize()),
+        signedPreKey: base64Encode(signed.publicKey.serialize()),
+        signedPreKeyId: 1,
+        signedPreKeySignature: base64Encode(Curve.calculateSignature(peer.getPrivateKey(), signed.publicKey.serialize())),
+        binding: const PeerDeviceBinding(scheme: 'eip712_v1', payload: '{}', signature: '0x00'),
+      ),
+      throwsA(isA<PeerIdentityRefusedException>()),
+    );
+    expect(verifier.requests.single.binding!.scheme, 'eip712_v1');
+    expect(await store.getIdentity(verifier.requests.single.address), isNull);
+  });
+}
+
+class _RefusingVerifier implements PeerIdentityVerifier {
+  final List<PeerIdentityRequest> requests = <PeerIdentityRequest>[];
+
+  @override
+  Future<PeerIdentityDecision> judge(PeerIdentityRequest request) async {
+    requests.add(request);
+    return PeerIdentityDecision.refuse;
+  }
+
+  @override
+  void identityReplaced(PeerIdentityReplacement replacement) {}
 }

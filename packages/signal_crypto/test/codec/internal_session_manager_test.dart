@@ -331,7 +331,11 @@ void main() {
       await manager.rebuildSession(bobPeerId);
 
       expect(await sessionService.hasSession(bobAddr), isTrue, reason: 'a fresh session exists after rebuild');
-      expect((await aliceStore.loadSession(bobAddr)).serialize(), isNot(equals(originalRecord)), reason: 'a new session replaced the old one');
+      expect(
+        (await aliceStore.loadSession(bobAddr)).serialize(),
+        isNot(equals(originalRecord)),
+        reason: 'a new session replaced the old one',
+      );
       final DecryptionResult result = await SignalDecryptionService(protocolStore: aliceStore).decryptBytes(delayed, bobAddr);
       expect(result.bytes, <int>[2], reason: 'libsignal retains the previous session for delayed authenticated ciphertext');
       await Future<void>.delayed(Duration.zero);
@@ -383,27 +387,18 @@ void main() {
       );
     });
 
-    test('resetPeerSession + ensureSession still adopts a changed identity (legacy policy unchanged)', () async {
+    test('resetPeerSession + ensureSession refuses a changed identity without a verifier', () async {
       final InternalSessionManager manager = buildManager();
       final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
 
       final IdentityKey stale = generateIdentityKeyPair().getPublicKey();
       await aliceStore.saveIdentity(bobAddr, stale);
 
-      // The restore reset now retains the pin. Legacy session establishment
-      // still auto-accepts a changed key separately. AM-3192 must replace that
-      // legacy policy with explicit approval and retry.
       await manager.resetPeerSession(bobPeerId);
-      await manager.ensureSession(bobPeerId);
+      await expectLater(manager.ensureSession(bobPeerId), throwsA(isA<PeerIdentityRefusedException>()));
 
-      expect(await sessionService.hasSession(bobAddr), isTrue);
-      final IdentityKey? stored = await aliceStore.getIdentity(bobAddr);
-      expect(stored, isNotNull);
-      expect(
-        stored!.serialize(),
-        equals(bobIdentity.getPublicKey().serialize()),
-        reason: 'legacy establishment still auto-accepts the new identity',
-      );
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+      expect((await aliceStore.getIdentity(bobAddr))!.serialize(), stale.serialize());
     });
 
     for (final bool changedIdentity in <bool>[true, false]) {
@@ -615,25 +610,20 @@ void main() {
       expect(await sessionService.hasSession(bobAddr), isFalse);
     });
 
-    // AM-1720 Phase 1a — the bundle path is an AUTHENTICATED sibling-device
-    // establish (`me/presence`), not a heal, so it keeps the default
-    // `allowIdentityRotation: true`. Guards against the flag being threaded
-    // through this call site by mistake.
-    test('ensureSessionWithBundle: still rotates a changed identity (default rotation policy)', () async {
+    test('ensureSessionWithBundle: refuses a changed identity without a verifier', () async {
       final InternalSessionManager manager = buildManager(provider: _FailingPreKeyProvider());
       final SignalProtocolAddress bobAddr = addressParser.parse(bobPeerId);
 
       final IdentityKey stale = generateIdentityKeyPair().getPublicKey();
       await aliceStore.saveIdentity(bobAddr, stale);
 
-      await manager.ensureSessionWithBundle(
-        bobPeerId,
-        bobBundle(oneTimePreKeyPair: bobOneTimePreKeyPair, oneTimePreKeyId: oneTimePreKeyId),
+      await expectLater(
+        manager.ensureSessionWithBundle(bobPeerId, bobBundle(oneTimePreKeyPair: bobOneTimePreKeyPair, oneTimePreKeyId: oneTimePreKeyId)),
+        throwsA(isA<PeerIdentityRefusedException>()),
       );
 
-      expect(await sessionService.hasSession(bobAddr), isTrue);
-      final IdentityKey? stored = await aliceStore.getIdentity(bobAddr);
-      expect(stored!.serialize(), equals(bobIdentity.getPublicKey().serialize()));
+      expect(await sessionService.hasSession(bobAddr), isFalse);
+      expect((await aliceStore.getIdentity(bobAddr))!.serialize(), stale.serialize());
     });
 
     test('two sibling addresses (same account, different installation_token) get independent sessions', () async {

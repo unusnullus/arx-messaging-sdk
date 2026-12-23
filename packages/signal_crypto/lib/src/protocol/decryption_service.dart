@@ -6,9 +6,12 @@ import 'package:signal_crypto/signal_types.dart';
 import '../facade/crypto_event_stream.dart';
 import 'package:pipe_log/pipe_log.dart';
 import '../facade/exceptions.dart';
+import '../facade/identity_change_decisions.dart';
+import '../facade/peer_identity_verifier.dart';
 import '../store/signal_protocol_store.dart';
 import 'decrypt_failure_classifier.dart';
 import 'decryption_result.dart';
+import 'peer_identity_gate.dart';
 import 'rust_signal_engine.dart';
 import 'session_crypto_mutex.dart';
 
@@ -38,18 +41,26 @@ class SignalDecryptionService {
   final bool _allowIdentityRotation;
   final RustSignalEngine _engine = const RustSignalEngine();
 
-  /// Notification previews must set [allowIdentityRotation] to false: they
-  /// cannot approve a replacement identity. The default preserves the legacy
-  /// foreground policy until durable blocking and approval are integrated.
+  final PeerIdentityGate? _gate;
+
+  /// [identityVerifier] judges the identity key of every PreKey message before
+  /// it is processed; without one a first contact is pinned and a changed key
+  /// is refused. Notification previews set [allowIdentityRotation] to false:
+  /// they never replace a pinned key.
   SignalDecryptionService({
     required SignalProtocolStore protocolStore,
     CryptoEventSink? eventSink,
     LogFn? onLog,
     bool allowIdentityRotation = true,
+    PeerIdentityVerifier? identityVerifier,
+    IdentityChangeDecisions? identityChanges,
   }) : _protocolStore = protocolStore,
        _eventSink = eventSink,
        _onLog = onLog,
-       _allowIdentityRotation = allowIdentityRotation;
+       _allowIdentityRotation = allowIdentityRotation,
+       _gate = identityVerifier == null
+           ? null
+           : PeerIdentityGate(store: protocolStore, verifier: identityVerifier, changes: identityChanges, onLog: onLog);
 
   /// Decrypts [ciphertext] from [sender].
   ///
@@ -60,26 +71,78 @@ class SignalDecryptionService {
   /// S3 (comm-loss audit 2026-08-08) — serialized per peer with the outbound
   /// encrypt path via [sessionCryptoMutex] so a concurrent decode + encode for
   /// the same session cannot interleave their load→ratchet→store and clobber the
-  /// ratchet. All work here is local (no network is held under the lock).
+  /// ratchet. All work here is local (no network is held under the lock): the
+  /// verifier is asked about a PreKey message with the lock released.
+  ///
+  /// Throws a [PeerIdentityException] when the sender's identity key is not
+  /// admitted. Nothing is consumed or written, so the same bytes can be
+  /// decrypted again later.
   Future<DecryptionResult> decryptBytes(Uint8List ciphertext, SignalProtocolAddress sender) {
-    return sessionCryptoMutex.run(sender.getName(), () async {
-      final List<CryptoEvent> events = <CryptoEvent>[];
-      final DecryptionResult result;
+    final PeerIdentityGate? gate = _gate;
+    if (gate != null) {
+      return _decryptJudged(gate, Uint8List.fromList(ciphertext), sender);
+    }
+    return sessionCryptoMutex.run(
+      sender.getName(),
+      () => _publishing(
+        (List<CryptoEvent> events) => runProtocolTransaction(_protocolStore, () => _decryptBytesLocked(ciphertext, sender, events)),
+      ),
+    );
+  }
+
+  Future<DecryptionResult> _decryptJudged(PeerIdentityGate gate, Uint8List ciphertext, SignalProtocolAddress sender) async {
+    final IdentityKey? claimed = await _claimedIdentity(ciphertext);
+    return _publishing((List<CryptoEvent> events) async {
+      Future<DecryptionResult> apply() => _decryptBytesLocked(ciphertext, sender, events);
+      if (claimed == null) {
+        return sessionCryptoMutex.run(sender.getName(), () => runProtocolTransaction(_protocolStore, apply));
+      }
       try {
-        result = await runProtocolTransaction(_protocolStore, () => _decryptBytesLocked(ciphertext, sender, events));
-      } catch (error) {
-        // Failure callbacks may trigger recovery. Publish only after rollback;
-        // a failed commit must never advertise a refreshed secure channel.
-        for (final CryptoEvent event in events.whereType<PeerSecureChannelDecryptFailed>()) {
-          _eventSink?.add(event);
+        return await gate.run(
+          address: sender,
+          identityKey: claimed,
+          source: PeerIdentitySource.inboundPreKeyMessage,
+          allowReplacement: _allowIdentityRotation,
+          apply: apply,
+        );
+      } on PeerIdentityRefusedException {
+        if (events.isEmpty) {
+          events.add(PeerSecureChannelDecryptFailed(sender.getName(), kind: DecryptFailureKind.untrustedIdentity));
         }
         rethrow;
       }
-      for (final CryptoEvent event in events) {
+    });
+  }
+
+  /// The identity key a PreKey message claims; null for a whisper, and for
+  /// unreadable bytes, which the decrypt itself reports.
+  Future<IdentityKey?> _claimedIdentity(Uint8List ciphertext) async {
+    final Uint8List? key;
+    try {
+      key = (await _engine.inspect(ciphertext)).identityKey;
+    } on MalformedCiphertextException {
+      return null;
+    }
+    return key == null ? null : IdentityKey.fromBytes(key, 0);
+  }
+
+  Future<DecryptionResult> _publishing(Future<DecryptionResult> Function(List<CryptoEvent> events) decrypt) async {
+    final List<CryptoEvent> events = <CryptoEvent>[];
+    final DecryptionResult result;
+    try {
+      result = await decrypt(events);
+    } catch (error) {
+      // Failure callbacks may trigger recovery. Publish only after rollback;
+      // a failed commit must never advertise a refreshed secure channel.
+      for (final CryptoEvent event in events.whereType<PeerSecureChannelDecryptFailed>()) {
         _eventSink?.add(event);
       }
-      return result;
-    });
+      rethrow;
+    }
+    for (final CryptoEvent event in events) {
+      _eventSink?.add(event);
+    }
+    return result;
   }
 
   /// Keeps the peer lock through decrypt, normalization/sealing, paired commit
@@ -99,46 +162,80 @@ class SignalDecryptionService {
     final SignalProtocolAddress address = SignalProtocolAddress(sender.getName(), sender.getDeviceId());
     sessionCryptoMutex.checkNotInGuardedOperation();
     boundary.checkCanStart();
-    return sessionCryptoMutex.runGuarded(address.getName(), (void Function() checkCurrent) async {
-      final List<CryptoEvent> events = <CryptoEvent>[];
-      final _ReceivePreparation preparation = _ReceivePreparation(() async {
-        checkCurrent();
-        final DecryptionResult result = await _decryptBytesLocked(input, address, events, allowIdentityRotation: false);
-        checkCurrent();
-        final FutureOr<Uint8List> output = normalizeAndSeal(result);
-        final Uint8List sealed = output is Future<Uint8List> ? await output : output;
-        // A caught nested service call must refuse the overlay BEFORE SQL.
-        checkCurrent();
-        return Uint8List.fromList(sealed);
-      });
-      try {
-        await boundary.persist(
-          preparation.run,
-          checkCurrent: () {
+    Future<void> prepare(Future<void> Function()? judged) =>
+        sessionCryptoMutex.runGuarded(address.getName(), (void Function() checkCurrent) async {
+          final List<CryptoEvent> events = <CryptoEvent>[];
+          final _ReceivePreparation preparation = _ReceivePreparation(() async {
             checkCurrent();
-            preparation.checkCurrent();
-          },
-        );
-        preparation.checkCompleted();
-        checkCurrent();
-      } catch (error, stack) {
-        // Notification failures must not replace the persistence/cipher error.
-        for (final CryptoEvent event in events.whereType<PeerSecureChannelDecryptFailed>()) {
+            await judged?.call();
+            final DecryptionResult result = await _decryptBytesLocked(input, address, events, allowIdentityRotation: false);
+            checkCurrent();
+            final FutureOr<Uint8List> output = normalizeAndSeal(result);
+            final Uint8List sealed = output is Future<Uint8List> ? await output : output;
+            // A caught nested service call must refuse the overlay BEFORE SQL.
+            checkCurrent();
+            return Uint8List.fromList(sealed);
+          });
           try {
-            _eventSink?.add(event);
-          } catch (_) {
-            // Preserve the failure that caused this prepared receive to fail.
+            await boundary.persist(
+              preparation.run,
+              checkCurrent: () {
+                checkCurrent();
+                preparation.checkCurrent();
+              },
+            );
+            preparation.checkCompleted();
+            checkCurrent();
+          } catch (error, stack) {
+            // Notification failures must not replace the persistence/cipher error.
+            for (final CryptoEvent event in events.whereType<PeerSecureChannelDecryptFailed>()) {
+              try {
+                _eventSink?.add(event);
+              } catch (_) {
+                // Preserve the failure that caused this prepared receive to fail.
+              }
+            }
+            preparation.rethrowFailure();
+            Error.throwWithStackTrace(error, stack);
+          } finally {
+            preparation.revoke();
           }
-        }
-        preparation.rethrowFailure();
-        Error.throwWithStackTrace(error, stack);
-      } finally {
-        preparation.revoke();
+          for (final CryptoEvent event in events) {
+            _eventSink?.add(event);
+          }
+        });
+    final PeerIdentityGate? gate = _gate;
+    if (gate == null) {
+      return prepare(null);
+    }
+    return _judgeBeforePreparing(gate, input, address).then(prepare);
+  }
+
+  /// Asks the verifier before the preparation scope opens (it may not wait on
+  /// the network inside it). A changed key is not asked about: this path never
+  /// replaces a pin. The returned check runs inside the scope.
+  Future<Future<void> Function()?> _judgeBeforePreparing(PeerIdentityGate gate, Uint8List input, SignalProtocolAddress address) async {
+    final IdentityKey? claimed = await _claimedIdentity(input);
+    if (claimed == null) {
+      return null;
+    }
+    final IdentityKey? pinned = await sessionCryptoMutex.run(address.getName(), () => _protocolStore.getIdentity(address));
+    if (pinned != null && pinned != claimed) {
+      return null;
+    }
+    await gate.judge(
+      PeerIdentityRequest(
+        address: address,
+        identityKey: claimed,
+        pinnedIdentityKey: pinned,
+        source: PeerIdentitySource.inboundPreKeyMessage,
+      ),
+    );
+    return () async {
+      if (await _protocolStore.getIdentity(address) != pinned) {
+        throw PeerIdentityDeferredException(address, claimed);
       }
-      for (final CryptoEvent event in events) {
-        _eventSink?.add(event);
-      }
-    });
+    };
   }
 
   Future<DecryptionResult> _decryptBytesLocked(
@@ -173,12 +270,7 @@ class SignalDecryptionService {
           'decryptBytes: PreKeySignalMessage cipherBytes=${ciphertext.length} '
           'version=${info.messageVersion} kyber=${info.kyberPreKeyId != null}',
         );
-        bytes = await _decryptPreKeyWithIdentityRotation(
-          sender,
-          info,
-          ciphertext,
-          allowIdentityRotation: allowIdentityRotation ?? _allowIdentityRotation,
-        );
+        bytes = await _decryptPreKey(sender, info, ciphertext, allowIdentityRotation: allowIdentityRotation ?? _allowIdentityRotation);
         events.add(PeerSecureChannelRefreshed(senderRegistrationId));
       } else {
         bytes = await _engine.decrypt(_protocolStore, sender, info, ciphertext);
@@ -248,13 +340,10 @@ class SignalDecryptionService {
   }
 
   /// A PreKey message carries the sender's claimed identity; it is not proof
-  /// that a replacement key belongs to the previously trusted peer.
-  ///
-  /// Preview callers disable rotation and propagate the trust failure before
-  /// any identity/session write. The legacy foreground policy still replaces
-  /// the pin and retries once (AM-1720 Phase 1a); AM-3192 must replace that policy
-  /// with durable blocking, approval and retry before claiming protection there.
-  Future<Uint8List> _decryptPreKeyWithIdentityRotation(
+  /// that a replacement key belongs to the previously trusted peer, so this
+  /// never replaces a pin. A verifier-accepted change is applied by
+  /// [PeerIdentityGate] before the engine runs.
+  Future<Uint8List> _decryptPreKey(
     SignalProtocolAddress sender,
     SignalCiphertextInfo info,
     Uint8List ciphertext, {
@@ -263,21 +352,10 @@ class SignalDecryptionService {
     try {
       return await _engine.decrypt(_protocolStore, sender, info, ciphertext);
     } on UntrustedIdentityException catch (e) {
-      if (!allowIdentityRotation) {
-        rethrow;
-      }
-      _onLog?.call(
-        LogLevel.warn,
-        '[identityRotation] decryptBytes: PreKeySignalMessage carries a changed peer identity '
-        '— auto-accepting (inbound PreKey path) and retrying',
-      );
-      await _protocolStore.saveIdentity(sender, e.key);
-      if (await _protocolStore.containsSession(sender)) {
-        await _protocolStore.deleteSession(sender);
-      }
-      final Uint8List bytes = await _engine.decrypt(_protocolStore, sender, info, ciphertext);
-      _onLog?.call(LogLevel.info, '[identityRotation] decryptBytes: PreKeySignalMessage decoded after auto-accepted identity change');
-      return bytes;
+      final IdentityKey? claimed = e.key;
+      if (!allowIdentityRotation || claimed == null) rethrow;
+      _onLog?.call(LogLevel.warn, '[identityRotation] decryptBytes: REFUSED — peer identity changed, pinned identity kept');
+      throw PeerIdentityRefusedException(sender, claimed);
     }
   }
 }
@@ -313,7 +391,9 @@ final class _ReceivePreparation {
   Future<Uint8List> _run() async {
     try {
       final Uint8List result = await _prepare();
-      if (!_active) throw StateError('Prepared receive callback expired');
+      if (!_active) {
+        throw StateError('Prepared receive callback expired');
+      }
       rethrowFailure();
       _completed = true;
       return result;
@@ -326,12 +406,16 @@ final class _ReceivePreparation {
 
   void checkCompleted() {
     rethrowFailure();
-    if (!_started || !_completed) throw StateError('Persistence did not await prepared receive');
+    if (!_started || !_completed) {
+      throw StateError('Persistence did not await prepared receive');
+    }
   }
 
   void checkCurrent() {
     rethrowFailure();
-    if (!_active) throw StateError('Prepared receive callback expired');
+    if (!_active) {
+      throw StateError('Prepared receive callback expired');
+    }
   }
 
   void rethrowFailure() {

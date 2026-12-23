@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:signal_crypto/signal_crypto.dart';
 import 'package:signal_crypto/signal_crypto_codec.dart';
 import 'package:test/test.dart';
+import '../support/fake_identity_verifier.dart';
 
 import 'helpers/codec_test_env.dart';
 import 'package:signal_crypto/testing.dart' show ensureSignalRustLoaded;
@@ -157,7 +158,8 @@ void main() {
         preKeyProvider: freshProvider,
         encryptionPolicy: kTestPolicy,
         eventSink: env.aliceEventStream,
-        sessionService: env.aliceSessionService,
+        // The fresh bundle carries a new identity key; the host accepts it.
+        sessionService: SignalSessionService(protocolStore: env.aliceStore, identityVerifier: FakeIdentityVerifier()),
       );
 
       await env.aliceCodec.encode(<String, dynamic>{'msg': '2'}, recipientId: kBobPeerId, eventTypeWireValue: kEncryptedWireValue);
