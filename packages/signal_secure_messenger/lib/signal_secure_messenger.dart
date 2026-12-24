@@ -58,7 +58,22 @@ export 'package:signal_crypto/signal_types.dart' show MissingKyberPreKeyExceptio
 
 // Persistence types exposed for one-time data migration (SignalKeysMigrator in lib/)
 export 'package:signal_crypto/signal_crypto.dart'
-    show SignalKeyDatabase, CypherKeyDao, CypherKeyEntity, CypherKeyType, LegacySignalImportException, LegacySignalImportFailure;
+    show
+        SignalKeyDatabase,
+        SignalKeyCipher,
+        SignalKeyStoreException,
+        SignalKeyStoreFailure,
+        SignalKeyStoreKind,
+        SignalKeyStorePaths,
+        SignalStoreMigrator,
+        SignalStoreMigrationResult,
+        SignalStoreMigrationStep,
+        SignalStoreLease,
+        CypherKeyDao,
+        CypherKeyEntity,
+        CypherKeyType,
+        LegacySignalImportException,
+        LegacySignalImportFailure;
 
 // Re-exports from comm_pipe (so app never imports comm_pipe directly)
 export 'package:comm_pipe/comm_pipe.dart'

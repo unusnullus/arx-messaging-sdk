@@ -4,7 +4,10 @@ import 'package:sqlite3/common.dart';
 import 'package:sqlite_async/sqlite_async.dart';
 
 import 'cypher_key_dao.dart';
+import 'signal_key_cipher.dart';
 import 'signal_key_open_factory.dart';
+import 'signal_key_store_files.dart';
+import 'signal_key_store_paths.dart';
 import 'sqlite_reader_pool_drain.dart';
 
 const String _createTableSql = '''
@@ -79,15 +82,82 @@ class SignalKeyDatabase {
   ///
   /// [encryptionKey] — AM-1809: SQLCipher passphrase, see
   /// [SignalKeyOpenFactory.encryptionKey]. `null` keeps the plain database.
-  static Future<SignalKeyDatabase> open(String path, {LogFn? onLog, bool readOnly = false, String? encryptionKey}) async {
-    final SignalKeyOpenFactory factory = SignalKeyOpenFactory(path: path, encryptionKey: encryptionKey);
+  ///
+  /// [cipher] — AM-5081: SQLCipher raw key and salt for the encrypted form of
+  /// the store. [path] stays the base name (`<stem>.db`); which file is opened
+  /// follows [SignalKeyStorePaths.kind]: the encrypted file when it exists
+  /// (keyed), else the base file (without a key: it is not converted yet, see
+  /// `SignalStoreMigrator`).
+  ///
+  /// [createIfMissing] — whether a store that does not exist may be created.
+  /// Defaults to true without a [cipher], as before, and to false with one.
+  /// Creating with a [cipher] makes the encrypted file and retires the base
+  /// name.
+  ///
+  /// Throws [SignalKeyStoreException] when the files, the key and the loaded
+  /// library do not fit. No existing file is changed by such a failure.
+  static Future<SignalKeyDatabase> open(
+    String path, {
+    LogFn? onLog,
+    bool readOnly = false,
+    String? encryptionKey,
+    SignalKeyCipher? cipher,
+    bool? createIfMissing,
+  }) async {
+    if (encryptionKey != null && cipher != null) {
+      throw ArgumentError('Give encryptionKey or cipher, not both');
+    }
+    final bool inMemory = path.isEmpty || path == ':memory:';
+    if (inMemory && cipher != null) {
+      throw ArgumentError('A cipher needs a database file');
+    }
+    final bool create = !readOnly && (createIfMissing ?? cipher == null);
+    final SignalKeyOpenFactory factory;
+    bool retireBase = false;
+    if (inMemory || encryptionKey != null) {
+      factory = SignalKeyOpenFactory(path: path, encryptionKey: encryptionKey, createIfMissing: createIfMissing ?? true);
+    } else {
+      final SignalKeyStorePaths paths = SignalKeyStorePaths(path);
+      if (cipher != null) {
+        checkCipherAvailable(cipher);
+      }
+      final SignalKeyStoreKind kind = paths.kind;
+      switch (kind) {
+        case SignalKeyStoreKind.encrypted:
+          if (cipher == null) {
+            throw const SignalKeyStoreException(SignalKeyStoreFailure.encryptedWithoutKey);
+          }
+          checkEncryptedStore(paths, cipher);
+          factory = SignalKeyOpenFactory(path: paths.encryptedPath, cipher: cipher, createIfMissing: false);
+        case SignalKeyStoreKind.plaintext:
+          try {
+            checkPlaintextStore(paths);
+          } on SignalKeyStoreException {
+            // Converted since [kind] was read.
+            if (paths.kind != SignalKeyStoreKind.encrypted) {
+              rethrow;
+            }
+            return open(path, onLog: onLog, readOnly: readOnly, cipher: cipher, createIfMissing: createIfMissing);
+          }
+          factory = SignalKeyOpenFactory(path: paths.basePath, createIfMissing: false);
+        case SignalKeyStoreKind.missing:
+          if (!create) {
+            throw const SignalKeyStoreException(SignalKeyStoreFailure.storeMissing);
+          }
+          factory = SignalKeyOpenFactory(path: cipher == null ? paths.basePath : paths.encryptedPath, cipher: cipher);
+          retireBase = cipher != null;
+      }
+    }
     factory.verifyKey(readOnly: readOnly);
     final SqliteDatabase database = SqliteDatabase.withFactory(factory, maxReaders: kSignalKeyDbMaxReaders);
     final SignalKeyDatabase instance = SignalKeyDatabase._(database, onLog: onLog);
-    onLog?.call(LogLevel.debug, 'SignalKeyDatabase.open readOnly=$readOnly encrypted=${encryptionKey != null}');
+    onLog?.call(LogLevel.debug, 'SignalKeyDatabase.open readOnly=$readOnly encrypted=${instance.isEncrypted}');
     if (!readOnly) {
       try {
         await instance._migrate();
+        if (retireBase) {
+          retireBaseStore(SignalKeyStorePaths(path));
+        }
       } catch (_) {
         await database.close();
         rethrow;
@@ -150,6 +220,15 @@ CREATE TABLE SignalKeyMigration (
   /// The underlying connection, exposed for advanced use cases.
   SqliteConnection get connection => _database;
 
+  /// Whether this handle is keyed.
+  bool get isEncrypted {
+    final SignalKeyOpenFactory? factory = switch (_database.openFactory) {
+      final SignalKeyOpenFactory factory => factory,
+      _ => null,
+    };
+    return factory?.cipher != null || factory?.encryptionKey != null;
+  }
+
   /// The file this handle was opened against (empty / `:memory:` for the
   /// in-memory test databases). AM-1859 — the key that lets a caller close the
   /// handles belonging to one account without holding a reference to them.
@@ -188,7 +267,7 @@ CREATE TABLE SignalKeyMigration (
     }
     final List<SignalKeyDatabase> matches = <SignalKeyDatabase>[
       for (final SignalKeyDatabase db in _live)
-        if (db.path == path) db,
+        if (SignalKeyStorePaths(db.path).basePath == SignalKeyStorePaths(path).basePath) db,
     ];
     int closed = 0;
     for (final SignalKeyDatabase db in matches) {

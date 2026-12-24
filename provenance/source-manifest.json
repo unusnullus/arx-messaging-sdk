@@ -2444,9 +2444,9 @@
       "source_path": "packages/signal_crypto/lib/signal_crypto.dart",
       "path": "packages/signal_crypto/lib/signal_crypto.dart",
       "source_sha256": "def94d3cf26868417483ed6160adc8dea76c781a083e68dd9774df0cd23e1482",
-      "candidate_sha256": "39ceb795949e671b8f3ef02cf493a1c1f15bf295118a1bcd5a5e8a2cc2feb705",
+      "candidate_sha256": "d15fcad1a3250fd5174f4cd65c83a34264f2cc1e90839c0076ef62737ba61bb4",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: export the SQLCipher key store types and the store migrator."
     },
     {
       "source_path": "packages/signal_crypto/lib/signal_crypto_codec.dart",
@@ -2496,9 +2496,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "source_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "candidate_sha256": "24e40f9600f4156b6722311d12309b021517555f534105b8cf71d9173c55fcd2",
+      "candidate_sha256": "1a40824973f0c32d2c4c5cacf4e7bc44a599669acd8724209d2957f91264fd0f",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: a refused identity key is remembered for ten minutes, without another bundle fetch."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode.dart",
@@ -2856,16 +2856,17 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "source_sha256": "d1a4a91c8fdd0c6ce28eca8924b618788d9379a8e114feeeee79cdee1340a95c",
-      "candidate_sha256": "817249b59bdbc1ce6dd4c326d04e3e0f29e5c13bd2a410cc7e99c8a65df40b2b",
+      "candidate_sha256": "5a59476e14ff11f5c642bd10328e990bcdc2961d05ad2eb64f14b356be8dff02",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5081: raw-key SQLCipher store under its own file name, typed open errors, createIfMissing."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
       "path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
       "source_sha256": "ea87a2e8234c6c0985ef71ac017dc55090c687fafe0113d7a05587a6d5fbade6",
-      "candidate_sha256": "ea87a2e8234c6c0985ef71ac017dc55090c687fafe0113d7a05587a6d5fbade6",
-      "adaptation": null
+      "candidate_sha256": "7e97198d4a345084171f2225082404d1941a8c814699a8bca4f4e98b8b79ccca",
+      "adaptation": null,
+      "sdk_change": "AM-5081: apply the raw-key cipher on every connection; never create a store that must exist."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlcipher_key.dart",
@@ -3177,9 +3178,9 @@
       "source_path": "packages/signal_crypto/pubspec.yaml",
       "path": "packages/signal_crypto/pubspec.yaml",
       "source_sha256": "56a9604ce40b985e1071698c1f58714078f631eae1d7e72994d20813317e8a7b",
-      "candidate_sha256": "e9f7e32a85f17ffb6bb0ed809aeb3e87acdc167da63a84256ba9d65dfb37bdbd",
+      "candidate_sha256": "6e33ad11a0997aa83d7f580ffe92c2ed875907b7b81ec896615b607bcfcc7341",
       "adaptation": null,
-      "sdk_change": "AM-1809: own Signal value types. AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: own Signal value types. AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5081: depend on ffi for the exclusive rename and directory fsync."
     },
     {
       "source_path": "packages/signal_crypto/test/boundary/export_boundary_test.dart",
@@ -3862,9 +3863,9 @@
       "source_path": "packages/signal_secure_messenger/lib/signal_secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/signal_secure_messenger.dart",
       "source_sha256": "eb5a8d0c6a62f7771a3df62c7e2a7cc23da6d50d32ece16cc5bb3ae2d1393fa0",
-      "candidate_sha256": "7d4b3274f1be20876ed65e5b7cb0989157b6fc142fb69ba91e0bcf88ef5eb3ab",
+      "candidate_sha256": "3483d15da9ec48a70a6c956dd1a40daf8240b5311bda8f4f1bc15ca8798c02d2",
       "adaptation": null,
-      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: export the SQLCipher key store types and the store migrator."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/signal_secure_messenger_codec.dart",
@@ -3938,9 +3939,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "source_sha256": "74b4fa6b80952f2f038a30ac1115d066f1a34e33b43b4384fdeea2376622eb8a",
-      "candidate_sha256": "f2ceb2e578731c92277c95a1fdbb3ac3de46950a089b4378c8b6d0aa7acf0a33",
+      "candidate_sha256": "b6b2a5c4f0ea7c3c79ceb03e80b2331069fbf56ea3695719a55b1fee18be9e44",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: key the protocol store separately from the event store."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/file_key_blob.dart",
@@ -4050,9 +4051,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "source_sha256": "3d7e78143307a5b11e0cc0605a4f3463b6f405a1237500d56b3f3c126013c439",
-      "candidate_sha256": "2d7f84e5e3d4f1a34998fa408a6f7b758d3dc0fbd2e6976e7ecf2381cb6db512",
+      "candidate_sha256": "08be6b456747ef0210feeefd88f5d4001d88edfe409ac7461ed3f1541d6fd7b5",
       "adaptation": null,
-      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: add protocolStoreEncryptionKey and createProtocolStoreIfMissing."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_suspend_outcome.dart",

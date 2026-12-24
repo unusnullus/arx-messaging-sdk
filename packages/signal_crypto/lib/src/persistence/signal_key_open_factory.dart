@@ -1,6 +1,8 @@
+import 'package:sqlite_async/sqlite3.dart' as sqlite;
 import 'package:sqlite_async/sqlite3_common.dart';
 import 'package:sqlite_async/sqlite_async.dart';
 
+import 'signal_key_cipher.dart';
 import 'sqlcipher_key.dart';
 
 /// sqlite_async open factory for `signal_keys.db`.
@@ -17,21 +19,39 @@ import 'sqlcipher_key.dart';
 /// [pragmaStatements], and the open fails unless the loaded SQLite is
 /// SQLCipher and the key opens the file (see [applySqlCipherKey]). `null`
 /// (default, arx) keeps the plain database the iOS NSE reads.
+///
+/// [cipher] — AM-5081: a raw key and salt instead of a passphrase, applied the
+/// same way on every connection (see [SignalKeyCipher]). The two are exclusive.
+///
+/// [createIfMissing] — false for a store that must already exist: no connection
+/// of the pool, now or later, creates the file.
 class SignalKeyOpenFactory extends DefaultSqliteOpenFactory {
   static const int busyTimeoutMs = 5000;
   static const int foregroundAutoCheckpointPages = 1000;
 
   final String? encryptionKey;
 
-  const SignalKeyOpenFactory({required super.path, this.encryptionKey});
+  final SignalKeyCipher? cipher;
+  final bool createIfMissing;
+
+  const SignalKeyOpenFactory({required super.path, this.encryptionKey, this.cipher, this.createIfMissing = true})
+    : assert(encryptionKey == null || cipher == null, 'Give encryptionKey or cipher, not both');
 
   @override
   CommonDatabase openDB(SqliteOpenOptions options) {
-    final CommonDatabase db = super.openDB(options);
+    final SignalKeyCipher? raw = cipher;
+    raw?.setUpIsolate?.call();
+    final CommonDatabase db = createIfMissing
+        ? super.openDB(options)
+        : sqlite.sqlite3.open(path, mode: options.readOnly ? sqlite.OpenMode.readOnly : sqlite.OpenMode.readWrite, mutex: false);
     final String? key = encryptionKey;
-    if (key != null) {
+    if (key != null || raw != null) {
       try {
-        applySqlCipherKey(db, key, debugName: 'signal_keys.db');
+        if (raw != null) {
+          applySignalKeyCipher(db, raw);
+        } else {
+          applySqlCipherKey(db, key!, debugName: 'signal_keys.db');
+        }
       } catch (_) {
         db.dispose();
         rethrow;
@@ -48,7 +68,7 @@ class SignalKeyOpenFactory extends DefaultSqliteOpenFactory {
   /// and again as an uncaught zone error. Checking first keeps that path for
   /// genuinely unexpected failures. Costs one extra key derivation at open.
   void verifyKey({bool readOnly = false}) {
-    if (encryptionKey == null) {
+    if (encryptionKey == null && cipher == null) {
       return;
     }
     // primaryConnection: true is what lets SQLite create a missing file.
