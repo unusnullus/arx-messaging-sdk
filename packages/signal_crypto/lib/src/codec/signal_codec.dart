@@ -44,6 +44,9 @@ class SignalCodec {
   /// `payload_decode/uncompressed_json_fallback.dart`.
   final bool _acceptUncompressedPayloads;
 
+  /// [rememberRefusedIdentities]: whether a device whose identity key was refused
+  /// is left alone for ten minutes. Pass false only if the host remembers refusals
+  /// itself: every key fetch spends one of the device's one-time prekeys.
   SignalCodec({
     required SignalEncryptionService encryptionService,
     required SignalDecryptionService decryptionService,
@@ -56,6 +59,7 @@ class SignalCodec {
     SignalAddressParser? addressParser,
     LogFn? onLog,
     bool acceptUncompressedPayloads = false,
+    bool rememberRefusedIdentities = true,
   }) : _encryptionService = encryptionService,
        _decryptionService = decryptionService,
        _compressionService = compressionService,
@@ -70,6 +74,7 @@ class SignalCodec {
          addressParser: addressParser ?? SignalAddressParser(),
          eventSink: eventSink,
          onLog: onLog,
+         rememberRefusedIdentities: rememberRefusedIdentities,
        );
 
   /// Encodes a payload for a recipient.

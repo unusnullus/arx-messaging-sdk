@@ -154,6 +154,12 @@ class SecureMessengerConfig {
   /// Defaults to `false`.
   final bool acceptUncompressedPayloads;
 
+  /// AM-5073 — whether a device whose identity key the verifier refused is left
+  /// alone for ten minutes. Set false only if the host's `PreKeyProvider`
+  /// remembers refusals itself: every key fetch spends one of the device's
+  /// one-time prekeys.
+  final bool rememberRefusedIdentities;
+
   /// Has no effect (AM-5076). Every new session needs a Kyber prekey, so the
   /// messenger always generates Kyber keys and always starts PQXDH sessions;
   /// the backend must accept the Kyber fields (`api-v3-kyber-prekeys.md`).
@@ -186,6 +192,7 @@ class SecureMessengerConfig {
     this.protocolStoreEncryptionKey,
     this.createProtocolStoreIfMissing,
     this.acceptUncompressedPayloads = false,
+    this.rememberRefusedIdentities = true,
     this.postQuantumEnabled,
   });
 }

@@ -67,7 +67,10 @@ request with `replacesPinnedKey`, and use the callback for the notice.
 ## Retrying
 
 Nothing is consumed by a refusal or a deferral, so the same call, with the same
-ciphertext, succeeds once the verifier accepts.
+ciphertext, succeeds once the verifier accepts. A new session with a refused device is not
+tried again for ten minutes, because every key fetch spends one of its one-time prekeys. A
+host whose `PreKeyProvider` remembers refusals itself sets
+`SecureMessengerConfig.rememberRefusedIdentities` to false and decides when to ask again.
 
 In an inbound pipe, a deferred event stays pending and is retried with backoff (at most
 five minutes apart) without using up the retry limit; after seven days it is quarantined.
