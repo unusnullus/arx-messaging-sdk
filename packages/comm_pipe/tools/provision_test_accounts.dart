@@ -1,6 +1,4 @@
 #!/usr/bin/env dart
-// ignore_for_file: avoid_print
-
 // AM-3361 — creates the fixed accounts the live suites sign in to, ONCE.
 //
 // Each account is a fresh wallet enrolled with a signed `POST /v3/restore` under a
@@ -27,13 +25,16 @@ import 'dart:io';
 import 'package:comm_pipe/comm_pipe.dart';
 
 import 'utils/dev_defaults.dart';
+import 'utils/registration_cli.dart';
 import 'utils/registration_helper.dart';
 import 'utils/test_account_pool.dart';
 
 /// The most identities one suite takes: the fanout suite's sender and five receivers.
 const int kDefaultPoolSize = 6;
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) => runRegistrationCli(() => _provision(args), recovery: 'Re-run with the same --out file to resume.');
+
+Future<void> _provision(List<String> args) async {
   final Map<String, String> options = _parse(args);
   final String baseUrl = options['base-url'] ?? kDefaultBaseUrl;
   final int count = int.tryParse(options['count'] ?? '') ?? kDefaultPoolSize;
@@ -56,27 +57,20 @@ Future<void> main(List<String> args) async {
       ? (jsonDecode(file.readAsStringSync()) as List<dynamic>).cast<Map<String, dynamic>>()
       : <Map<String, dynamic>>[];
 
-  try {
-    for (final Map<String, dynamic> entry in entries) {
-      if (entry['verified'] != true) await _finish(entry, baseUrl: baseUrl, save: () => _save(file, entries));
-    }
-    while (entries.where((Map<String, dynamic> e) => e['verified'] == true).length < count) {
-      final WalletIdentity wallet = await const WalletRegistrationUtil().resolveWallet(generateWallet: true);
-      final Map<String, dynamic> entry = <String, dynamic>{
-        'private_key': wallet.privateKey,
-        'installation_token': newInstallationToken(),
-        'registered': false,
-        'verified': false,
-      };
-      entries.add(entry);
-      _save(file, entries);
-      await _finish(entry, baseUrl: baseUrl, save: () => _save(file, entries));
-    }
-  } on TokenRegistrationException catch (e) {
-    stderr.writeln('failed: $e ${e.responseBody ?? ''}');
-    stderr.writeln('Every key so far is in $out. Re-run with the same --out to finish.');
-    exitCode = 1;
-    return;
+  for (final Map<String, dynamic> entry in entries) {
+    if (entry['verified'] != true) await _finish(entry, baseUrl: baseUrl, save: () => _save(file, entries));
+  }
+  while (entries.where((Map<String, dynamic> e) => e['verified'] == true).length < count) {
+    final WalletIdentity wallet = await const WalletRegistrationUtil().resolveWallet(generateWallet: true);
+    final Map<String, dynamic> entry = <String, dynamic>{
+      'private_key': wallet.privateKey,
+      'installation_token': newInstallationToken(),
+      'registered': false,
+      'verified': false,
+    };
+    entries.add(entry);
+    _save(file, entries);
+    await _finish(entry, baseUrl: baseUrl, save: () => _save(file, entries));
   }
 
   final List<TestAccount> pool = parseTestAccountPool(file.readAsStringSync());
