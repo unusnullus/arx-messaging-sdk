@@ -28,6 +28,14 @@ class InternalSessionManager {
   static const Duration missingKyberRetryInterval = Duration(minutes: 10);
 
   final Map<String, DateTime> _missingKyberUntil = <String, DateTime>{};
+
+  /// How long a peer whose identity key the host refused is not asked again,
+  /// for the same reason. A deferred key is not remembered: the host asked for
+  /// another try.
+  static const Duration refusedIdentityRetryInterval = Duration(minutes: 10);
+
+  final Map<String, ({DateTime until, PeerIdentityRefusedException refusal})> _refusedIdentities =
+      <String, ({DateTime until, PeerIdentityRefusedException refusal})>{};
   final DateTime Function() _now;
 
   InternalSessionManager({
@@ -58,6 +66,7 @@ class InternalSessionManager {
   ///
   /// A peer without a Kyber prekey throws [MissingKyberPreKeyException], and
   /// for [missingKyberRetryInterval] after that without another bundle fetch.
+  /// A refused identity key does the same for [refusedIdentityRetryInterval].
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     if (await _sessionService.hasUsableSession(address)) {
@@ -72,6 +81,7 @@ class InternalSessionManager {
     }
 
     _checkNotAwaitingKyber(address, peerId);
+    _checkNotRefused(peerId);
     _onLog?.call(LogLevel.info, 'ensureSession: building new session');
     final Future<void> build = _buildSession(peerId);
     _inflight[peerId] = build;
@@ -93,6 +103,7 @@ class InternalSessionManager {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     await _sessionService.deleteSession(address);
     _missingKyberUntil.remove(peerId);
+    _refusedIdentities.remove(peerId);
     _onLog?.call(LogLevel.info, 'resetPeerSession: deleted session (identity kept)');
     _eventSink.add(PeerSecureChannelReset(peerId));
   }
@@ -124,6 +135,7 @@ class InternalSessionManager {
   /// coordination and durable trust enforcement remain AM-3192 prerequisites.
   Future<void> rebuildSession(String peerId) async {
     _checkNotAwaitingKyber(_addressParser.parse(peerId), peerId);
+    _checkNotRefused(peerId);
     _onLog?.call(LogLevel.info, 'rebuildSession: fetching bundle before reset');
     final RemotePreKeyData bundle;
     try {
@@ -135,7 +147,12 @@ class InternalSessionManager {
 
     if (!bundle.hasKyberPreKey) _missingKyberUntil[peerId] = _now().add(missingKyberRetryInterval);
 
-    await _buildSessionFromBundle(peerId, bundle, allowIdentityRotation: false);
+    try {
+      await _buildSessionFromBundle(peerId, bundle, allowIdentityRotation: false);
+    } on PeerIdentityRefusedException catch (refusal) {
+      _rememberRefusal(peerId, refusal);
+      rethrow;
+    }
     _eventSink.add(PeerSecureChannelReset(peerId));
     _onLog?.call(LogLevel.info, 'rebuildSession: success');
   }
@@ -194,6 +211,7 @@ class InternalSessionManager {
       final PreKeyBundle preKeyBundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: bundle);
       await _sessionService.buildSession(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: bundle.binding);
       _missingKyberUntil.remove(peerId);
+      _refusedIdentities.remove(peerId);
       _onLog?.call(LogLevel.info, '_buildSessionFromBundle: success');
     } on PeerIdentityException {
       _onLog?.call(LogLevel.warn, '_buildSessionFromBundle: peer identity not admitted');
@@ -233,8 +251,11 @@ class InternalSessionManager {
       final PreKeyBundle bundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: remoteKeys);
       await _sessionService.buildSession(address, bundle, binding: remoteKeys.binding);
       _onLog?.call(LogLevel.info, '_buildSession: success');
-    } on PeerIdentityException {
+    } on PeerIdentityException catch (e) {
       _onLog?.call(LogLevel.warn, '_buildSession: peer identity not admitted');
+      if (e is PeerIdentityRefusedException) {
+        _rememberRefusal(peerId, e);
+      }
       rethrow;
     } on MissingKyberPreKeyException {
       rethrow;
@@ -253,6 +274,17 @@ class InternalSessionManager {
   void _checkNotAwaitingKyber(SignalProtocolAddress address, String peerId) {
     final DateTime? until = _missingKyberUntil[peerId];
     if (until != null && _now().isBefore(until)) _refuseMissingKyber(address, peerId);
+  }
+
+  void _rememberRefusal(String peerId, PeerIdentityRefusedException refusal) {
+    _refusedIdentities[peerId] = (until: _now().add(refusedIdentityRetryInterval), refusal: refusal);
+  }
+
+  void _checkNotRefused(String peerId) {
+    final ({DateTime until, PeerIdentityRefusedException refusal})? refused = _refusedIdentities[peerId];
+    if (refused != null && _now().isBefore(refused.until)) {
+      throw refused.refusal;
+    }
   }
 
   Never _refuseMissingKyber(SignalProtocolAddress address, String peerId) {

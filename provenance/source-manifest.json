@@ -2496,9 +2496,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "source_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "candidate_sha256": "24e40f9600f4156b6722311d12309b021517555f534105b8cf71d9173c55fcd2",
+      "candidate_sha256": "1a40824973f0c32d2c4c5cacf4e7bc44a599669acd8724209d2957f91264fd0f",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: a refused identity key is remembered for ten minutes, without another bundle fetch."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode.dart",
