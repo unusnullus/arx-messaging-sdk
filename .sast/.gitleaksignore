@@ -1,0 +1,8 @@
+# Gitleaks: one finding per line, as its fingerprint from the SAST report:
+#   path/to/file:rule-id:line
+# The line number is part of the fingerprint, so the entry stops matching when
+# the line moves and the finding comes back for review.
+#
+# Example (reason and ticket above each entry):
+# ISSUE-123: published Signal test vector, not a key in use
+# packages/arx_signal_rust/rust/tests/xeddsa_vectors.rs:generic-api-key:12

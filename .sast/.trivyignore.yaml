@@ -1,0 +1,15 @@
+# Trivy filesystem: IDs to ignore. Optional per entry:
+#   paths       limit the entry to these files (globs)
+#   statement   reason and ticket (required)
+#   expired_at  YYYY-MM-DD (required); after it the finding is reported again
+#
+# Example:
+# vulnerabilities:
+#   - id: CVE-2026-00000
+#     paths: ["packages/arx_signal_rust/example/pubspec.lock"]
+#     statement: "ISSUE-123: example app only, not part of the SDK; no fixed version yet"
+#     expired_at: 2027-03-31
+
+vulnerabilities: []
+misconfigurations: []
+secrets: []

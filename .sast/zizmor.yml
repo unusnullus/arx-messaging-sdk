@@ -1,0 +1,13 @@
+# zizmor: findings to ignore, as `file:line` (or `file`) per audit.
+# Only the `ignore:` lists are read; the pin policy (commit SHAs for third-party
+# actions) is fixed by the SAST workflow.
+# A `# zizmor: ignore[<audit>]` comment on the line also works and is counted.
+#
+# Example (reason and ticket above each entry):
+# rules:
+#   excessive-permissions:
+#     ignore:
+#       # ISSUE-123: the release job must write the GitHub release
+#       - prebuilt.yml:117
+
+rules: {}
