@@ -196,6 +196,7 @@ abstract final class SecureMessengerDI {
       bundleBuilder: PreKeyBundleBuilder(onLog: sessionLog),
       onLog: codecLog,
       acceptUncompressedPayloads: config.acceptUncompressedPayloads,
+      rememberRefusedIdentities: config.rememberRefusedIdentities,
     );
     locator.registerSingleton<SignalCodec>(signalCodec);
 

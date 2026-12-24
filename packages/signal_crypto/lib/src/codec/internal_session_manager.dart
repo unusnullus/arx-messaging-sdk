@@ -36,6 +36,9 @@ class InternalSessionManager {
 
   final Map<String, ({DateTime until, PeerIdentityRefusedException refusal})> _refusedIdentities =
       <String, ({DateTime until, PeerIdentityRefusedException refusal})>{};
+
+  /// False when the host remembers refusals itself.
+  final bool _rememberRefusedIdentities;
   final DateTime Function() _now;
 
   InternalSessionManager({
@@ -45,8 +48,10 @@ class InternalSessionManager {
     required SignalAddressParser addressParser,
     required CryptoEventSink eventSink,
     LogFn? onLog,
+    bool rememberRefusedIdentities = true,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now,
+  }) : _rememberRefusedIdentities = rememberRefusedIdentities,
+       _now = now ?? DateTime.now,
        _sessionService = sessionService,
        _preKeyProvider = preKeyProvider,
        _bundleBuilder = bundleBuilder,
@@ -66,7 +71,8 @@ class InternalSessionManager {
   ///
   /// A peer without a Kyber prekey throws [MissingKyberPreKeyException], and
   /// for [missingKyberRetryInterval] after that without another bundle fetch.
-  /// A refused identity key does the same for [refusedIdentityRetryInterval].
+  /// A refused identity key does the same for [refusedIdentityRetryInterval],
+  /// unless the host remembers refusals itself.
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     if (await _sessionService.hasUsableSession(address)) {
@@ -277,6 +283,7 @@ class InternalSessionManager {
   }
 
   void _rememberRefusal(String peerId, PeerIdentityRefusedException refusal) {
+    if (!_rememberRefusedIdentities) return;
     _refusedIdentities[peerId] = (until: _now().add(refusedIdentityRetryInterval), refusal: refusal);
   }
 

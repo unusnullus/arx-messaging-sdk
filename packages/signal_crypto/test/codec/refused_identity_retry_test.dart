@@ -49,19 +49,22 @@ void main() {
   late DateTime clock;
   late InternalSessionManager manager;
 
+  InternalSessionManager managerOf({bool rememberRefusedIdentities = true}) => InternalSessionManager(
+    sessionService: SignalSessionService(protocolStore: alice, identityVerifier: verifier),
+    preKeyProvider: peer,
+    bundleBuilder: PreKeyBundleBuilder(),
+    addressParser: SignalAddressParser(),
+    eventSink: _NoEvents(),
+    rememberRefusedIdentities: rememberRefusedIdentities,
+    now: () => clock,
+  );
+
   setUp(() {
     alice = InMemoryProtocolStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: generateRegistrationId(false));
     peer = _Peer();
     verifier = FakeIdentityVerifier(PeerIdentityDecision.refuse);
     clock = DateTime.utc(2026);
-    manager = InternalSessionManager(
-      sessionService: SignalSessionService(protocolStore: alice, identityVerifier: verifier),
-      preKeyProvider: peer,
-      bundleBuilder: PreKeyBundleBuilder(),
-      addressParser: SignalAddressParser(),
-      eventSink: _NoEvents(),
-      now: () => clock,
-    );
+    manager = managerOf();
   });
 
   final Matcher refused = throwsA(isA<PeerIdentityRefusedException>());
@@ -90,6 +93,14 @@ void main() {
   test('a reset asks again at once', () async {
     await expectLater(manager.ensureSession('bob'), refused);
     await manager.resetPeerSession('bob');
+    verifier.decision = PeerIdentityDecision.accept;
+    await manager.ensureSession('bob');
+    expect(peer.fetches, 2);
+  });
+
+  test('a host that remembers refusals itself decides when to ask again', () async {
+    manager = managerOf(rememberRefusedIdentities: false);
+    await expectLater(manager.ensureSession('bob'), refused);
     verifier.decision = PeerIdentityDecision.accept;
     await manager.ensureSession('bob');
     expect(peer.fetches, 2);

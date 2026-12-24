@@ -6,7 +6,7 @@ import 'package:sqlite_async/sqlite_async.dart';
 import 'cypher_key_dao.dart';
 import 'signal_key_cipher.dart';
 import 'signal_key_open_factory.dart';
-import 'signal_key_store_files.dart';
+import 'signal_key_store_files.dart' if (dart.library.js_interop) 'signal_key_store_files_web.dart';
 import 'signal_key_store_paths.dart';
 import 'sqlite_reader_pool_drain.dart';
 
