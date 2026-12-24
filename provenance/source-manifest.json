@@ -2241,9 +2241,9 @@
       "source_path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "source_sha256": "221f20e64b30ddbf3e2d67defb4f1991464127c7f23fa1861285dc12ace810c7",
-      "candidate_sha256": "48e289f1e6e33e7c58ee7104dcdced70c2620ecf07dbbb2f548b583b8da3ac66",
+      "candidate_sha256": "86dcaa734ff23d766adac765802cd638ffe78a954903710daaae853433df2925",
       "adaptation": null,
-      "sdk_change": "Update guidance for SDK contributors and consumers."
+      "sdk_change": "Update provisioning guidance and omit server responses from CLI diagnostics."
     },
     {
       "source_path": "packages/comm_pipe/tools/raw_rx.dart",
@@ -2263,8 +2263,9 @@
       "source_path": "packages/comm_pipe/tools/register_token_dart.dart",
       "path": "packages/comm_pipe/tools/register_token_dart.dart",
       "source_sha256": "ac297e580645922f6d1cbd75ec0980afb33de22aa38622ac2538d5276e8e6e3e",
-      "candidate_sha256": "ac297e580645922f6d1cbd75ec0980afb33de22aa38622ac2538d5276e8e6e3e",
-      "adaptation": null
+      "candidate_sha256": "9c0c6b50a19ee3a587414c94ea92b2e42126bfe076a0149e90e79345a6f6d301",
+      "adaptation": null,
+      "sdk_change": "Require explicit credential output and keep verbose and error diagnostics free of raw data."
     },
     {
       "source_path": "packages/comm_pipe/tools/sample_messages.json",
@@ -3178,9 +3179,9 @@
       "source_path": "packages/signal_crypto/pubspec.yaml",
       "path": "packages/signal_crypto/pubspec.yaml",
       "source_sha256": "56a9604ce40b985e1071698c1f58714078f631eae1d7e72994d20813317e8a7b",
-      "candidate_sha256": "6e33ad11a0997aa83d7f580ffe92c2ed875907b7b81ec896615b607bcfcc7341",
+      "candidate_sha256": "53681f00270ca12f09c21b272d95abb25acd80d021a2b4f44d5acce07977cc3a",
       "adaptation": null,
-      "sdk_change": "AM-1809: own Signal value types. AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5081: depend on ffi for the exclusive rename and directory fsync."
+      "sdk_change": "AM-1809: own Signal value types and use the Rust bridge for Signal. AM-5081: depend on ffi for exclusive rename and directory fsync."
     },
     {
       "source_path": "packages/signal_crypto/test/boundary/export_boundary_test.dart",
