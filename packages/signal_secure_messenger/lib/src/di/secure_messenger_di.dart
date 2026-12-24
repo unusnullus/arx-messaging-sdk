@@ -133,7 +133,9 @@ abstract final class SecureMessengerDI {
       final SignalKeyDatabase keyDb = await SignalKeyDatabase.open(
         protocolStoreDbPath!,
         onLog: keyDatabaseLog,
-        encryptionKey: config.databaseEncryptionKey,
+        encryptionKey: config.protocolStoreEncryptionKey == null ? config.databaseEncryptionKey : null,
+        cipher: config.protocolStoreEncryptionKey,
+        createIfMissing: config.createProtocolStoreIfMissing,
       );
       resolvedProtocolStore = SqliteProtocolStore(
         dao: keyDb.dao,

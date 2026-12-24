@@ -1,4 +1,5 @@
 import 'package:comm_pipe/comm_pipe.dart' show EventType, FetchDrainObserver, OutboundPipe, QuarantinedInboundEvent;
+import 'package:signal_crypto/signal_crypto.dart' show SignalKeyCipher;
 
 import '../logging/secure_messenger_log_config.dart';
 
@@ -137,6 +138,17 @@ class SecureMessengerConfig {
   /// also when the key does not open an existing file.
   final String? databaseEncryptionKey;
 
+  /// AM-5081 — SQLCipher raw key and salt for `signal_keys.db` alone, opened
+  /// from `protocolStoreDbPath` (the base name; see `SignalKeyStorePaths`). It
+  /// does not key the event store, and takes precedence over
+  /// [databaseEncryptionKey] for the protocol store.
+  final SignalKeyCipher? protocolStoreEncryptionKey;
+
+  /// AM-5081 — passed to `SignalKeyDatabase.open(createIfMissing:)`. Set false
+  /// for every messenger that must not create a store (background isolates).
+  /// `null` keeps that method's default.
+  final bool? createProtocolStoreIfMissing;
+
   /// AM-1809 — allow uncompressed pairwise JSON payloads from legacy
   /// Android clients. Forwarded to `SignalCodec.acceptUncompressedPayloads`.
   /// Defaults to `false`.
@@ -171,6 +183,8 @@ class SecureMessengerConfig {
     this.shouldResyncPreKeys,
     this.onPreKeyResyncComplete,
     this.databaseEncryptionKey,
+    this.protocolStoreEncryptionKey,
+    this.createProtocolStoreIfMissing,
     this.acceptUncompressedPayloads = false,
     this.postQuantumEnabled,
   });

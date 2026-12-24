@@ -22,6 +22,8 @@ dependencies:
   # web closure stays free of dart:ffi (cryptography/dart.dart pulls argon2's).
   crypto: ^3.0.3
   cryptography: ^2.7.0
+  # AM-5081 — exclusive rename and directory fsync for the store conversion.
+  ffi: ^2.1.0
   fixnum: ^1.1.0
   get_it: ^8.0.0
   pipe_log:
