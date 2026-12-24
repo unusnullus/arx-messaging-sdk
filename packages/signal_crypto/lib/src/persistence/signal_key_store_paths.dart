@@ -1,4 +1,4 @@
-import 'signal_key_store_files.dart';
+import 'signal_key_store_files.dart' if (dart.library.js_interop) 'signal_key_store_files_web.dart';
 
 /// Which file holds a Signal key store.
 enum SignalKeyStoreKind {

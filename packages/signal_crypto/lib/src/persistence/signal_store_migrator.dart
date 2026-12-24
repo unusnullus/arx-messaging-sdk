@@ -7,33 +7,9 @@ import 'signal_key_cipher.dart';
 import 'signal_key_file_ops.dart';
 import 'signal_key_store_files.dart';
 import 'signal_key_store_paths.dart';
+import 'signal_store_migration_types.dart';
 
-/// Takes the host's account lease. Returns its release callback, or `null`
-/// when the lease is held elsewhere.
-typedef SignalStoreLease = Future<Future<void> Function()?> Function();
-
-/// Outcomes of `SignalStoreMigrator.migrate` that are not errors.
-enum SignalStoreMigrationResult {
-  /// The plaintext store was converted and the base file retired.
-  converted,
-
-  /// The store was already encrypted and opens with this key; the base file is
-  /// retired now if it was not before.
-  alreadyEncrypted,
-
-  /// There is no store to convert.
-  noStore,
-
-  /// The lease was not available. Nothing was touched.
-  leaseUnavailable,
-
-  /// The budget ran out or the host cancelled before the commit point. The
-  /// plaintext store is as before.
-  outOfTime,
-}
-
-/// Points of a conversion at which a test can stop the process.
-enum SignalStoreMigrationStep { started, writersHeld, exported, verified, fenced, checkpointed, renamed, reopened, retired }
+export 'signal_store_migration_types.dart';
 
 /// Schema version of `signal_keys.db` this code converts. A store at any other
 /// version may still be written by an opener's own schema migration, which the

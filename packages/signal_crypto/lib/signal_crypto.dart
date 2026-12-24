@@ -65,7 +65,7 @@ export 'src/persistence/signal_key_cipher.dart' show SignalKeyCipher, SignalKeyS
 export 'src/persistence/signal_key_database.dart';
 export 'src/persistence/signal_key_open_factory.dart';
 export 'src/persistence/signal_key_store_paths.dart' show SignalKeyStoreKind, SignalKeyStorePaths;
-export 'src/persistence/signal_store_migrator.dart';
+export 'src/persistence/signal_store_migrator.dart' if (dart.library.js_interop) 'src/persistence/signal_store_migrator_web.dart';
 export 'package:signal_crypto/src/persistence/sqlite_identity_change_store.dart';
 export 'src/persistence/sqlite_reader_pool_drain.dart';
 export 'src/persistence/cypher_key_dao.dart';
