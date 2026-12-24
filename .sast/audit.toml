@@ -1,0 +1,10 @@
+# cargo-audit: RustSec advisories to ignore, for every Cargo.lock
+# (packages/arx_signal_rust). Prefer upgrading the crate.
+#
+# Example (reason and ticket next to each ID):
+# ignore = [
+#   "RUSTSEC-2026-0000", # ISSUE-123: affected function not used; no fixed release yet
+# ]
+
+[advisories]
+ignore = []
