@@ -309,11 +309,11 @@ class ReleaseTest(unittest.TestCase):
             url = request.full_url
             base = 'https://app.arx.pro/'
             self.assertTrue(url.startswith(base))
-            response = io.BytesIO(self.files[url[len(base) :]])
-            response.geturl = lambda: url
-            return response
+            return io.BytesIO(self.files[url[len(base) :]])
 
-        with patch.object(cli, 'urlopen', side_effect=read) as request:
+        with patch.object(cli, 'build_opener') as opener:
+            request = opener.return_value.open
+            request.side_effect = read
             text = self.command('--web', '--report', self.report, status=2)
             self.assertIn('MATCH  Signal', text)
             self.assertNotIn('MATCH  Archive', text)
