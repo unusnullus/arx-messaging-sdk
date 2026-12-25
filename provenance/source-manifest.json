@@ -2182,8 +2182,9 @@
       "source_path": "packages/comm_pipe/tools/ci/wait_for_earlier_feature_tests.py",
       "path": "packages/comm_pipe/tools/ci/wait_for_earlier_feature_tests.py",
       "source_sha256": "5bf9ac2d2547f06ec849a191d79efa02f74c5112a27591a0307313a8b909d222",
-      "candidate_sha256": "5bf9ac2d2547f06ec849a191d79efa02f74c5112a27591a0307313a8b909d222",
-      "adaptation": null
+      "candidate_sha256": "9519a2049380d6cd4851d7c4e17d5caff51e79ef93ea92fc3924c1a647d05e6a",
+      "adaptation": null,
+      "sdk_change": "AM-5226: restrict authenticated queue reads to the GitHub.com API and reject redirects before following them."
     },
     {
       "source_path": "packages/comm_pipe/tools/comm_rx.dart",

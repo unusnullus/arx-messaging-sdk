@@ -4,6 +4,8 @@ Use the original distribution file and a Git clone of this SDK. The verifier
 keeps the file on your computer. It reads release metadata and the matching
 JSON attachment from [SDK Releases](https://github.com/unusnullus/arx-messaging-sdk/releases).
 It sends no file contents, local paths or file hashes to GitHub.
+Only release attachments can redirect, and only to GitHub's HTTPS file servers.
+The release listing and live Web checks reject redirects.
 
 ## Quick start
 
