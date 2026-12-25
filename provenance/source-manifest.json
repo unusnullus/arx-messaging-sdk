@@ -4435,9 +4435,9 @@
       "source_path": ".github/actions/setup-chrome-for-testing/action.yml",
       "path": ".github/actions/setup-chrome-for-testing/action.yml",
       "source_sha256": "26a4908c94a14095749db07c6697752636c45375a653fc3da34194dfadefce15",
-      "candidate_sha256": "47e3185f016ac01ab788a2178ee18f661f3ae98108a68c70b531dcd57c41ae80",
+      "candidate_sha256": "1b9cef2f4dd964241791d52624ddd0e3ff8a55cd8cc963c80b7086e03a0e32af",
       "adaptation": null,
-      "sdk_change": "AOPS-161: comment names no runner fleet; behaviour unchanged."
+      "sdk_change": "AM-5222: validate the runner temp path and scope the pinned browser to the Chrome test command."
     }
   ],
   "excluded": [
