@@ -1,8 +1,55 @@
-# Gitleaks: one finding per line, as its fingerprint from the SAST report:
-#   path/to/file:rule-id:line
-# The line number is part of the fingerprint, so the entry stops matching when
-# the line moves and the finding comes back for review.
-#
-# Example (reason and ticket above each entry):
-# ISSUE-123: published Signal test vector, not a key in use
-# packages/arx_signal_rust/rust/tests/xeddsa_vectors.rs:generic-api-key:12
+# Reviewed findings for directory scans only. The SDK gate checks the full
+# file hashes in provenance/secret-scan-review.json without applying this list.
+
+# AM-5220: Cargo dependency name libcrux-secrets next to a package checksum.
+packages/arx_signal_rust/rust/Cargo.lock:generic-api-key:1179
+
+# AM-5220: Frozen XEdDSA interoperability vectors generated from synthetic test identities.
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:8
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:17
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:26
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:35
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:44
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:53
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:62
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:71
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:80
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:89
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:98
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:107
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:116
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:125
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:134
+packages/arx_signal_rust/test/fixtures/xeddsa_vectors.json:generic-api-key:143
+
+# AM-5220: Cargo dependency name libcrux-secrets next to a package checksum.
+packages/arx_signal_rust/web/Cargo.lock:generic-api-key:928
+
+# AM-5220: Expected SHA-256 replay key derived from the fixed receive-context fixture.
+packages/comm_pipe/test/receive_context_binding_test.dart:generic-api-key:14
+
+# AM-5220: Disposable wallet key used only in offline tests with synthetic tokens.
+packages/comm_pipe/test/tools/live_integration_config_test.dart:generic-api-key:103
+packages/comm_pipe/test/tools/test_account_pool_test.dart:generic-api-key:8
+
+# AM-5220: Dummy header value used to verify that transport logs omit credentials.
+packages/comm_pipe/test/transport/request_header_log_test.dart:generic-api-key:10
+
+# AM-5220: Synthetic session recorded with in-memory peers for compatibility tests.
+packages/signal_crypto/test/fixtures/rust_v0_74_1_classical_session.dart:generic-api-key:21
+
+# AM-5220: Placeholder public keys returned by the mock registration adapter.
+packages/signal_secure_messenger/test/adapters/crypto_registration_adapter_test.dart:generic-api-key:21
+packages/signal_secure_messenger/test/adapters/crypto_registration_adapter_test.dart:generic-api-key:210
+
+# AM-5220: Base64 JSON for a file key codec test with sequential test bytes.
+packages/signal_secure_messenger/test/file_key_blob_test.dart:grafana-api-key:21
+
+# AM-5220: Base64 JSON missing the authentication tag for a legacy decoding test.
+packages/signal_secure_messenger/test/file_key_blob_test.dart:grafana-api-key:103
+
+# AM-5220: The same incomplete JSON in the legacy compatibility cases.
+packages/signal_secure_messenger/test/file_key_blob_test.dart:grafana-api-key:188
+
+# AM-5220: Placeholder value for a constructor test.
+packages/signal_secure_messenger/test/types/file_encryption_result_test.dart:generic-api-key:10
