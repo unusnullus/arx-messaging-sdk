@@ -1,6 +1,8 @@
 # .sast/: SAST ignore files
 
-Bypasses for the static security scans of this repository. Each file is in its scanner's own format and is read only by that scanner. Every entry is commented out: these files are examples until someone adds a real bypass.
+Each external scanner reads its own file. Only Gitleaks has active exceptions.
+The SDK also [checks each Gitleaks fingerprint against the reviewed file hash](../docs/security-review.md).
+The other files contain examples.
 
 **Fix the finding first.** Add an entry only for a false positive or an accepted risk, keep it as narrow as possible, and put the reason and issue reference in a comment above it.
 

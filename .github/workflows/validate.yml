@@ -156,7 +156,9 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum -c -
           mkdir -p /tmp/sdk-scanner
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp/sdk-scanner
-          PATH="/tmp/sdk-scanner:$PATH" python3 scripts/scan_secrets.py
+          export PATH="/tmp/sdk-scanner:$PATH"
+          python3 scripts/test_scan_secrets.py
+          python3 scripts/scan_secrets.py
 
   generated-bindings:
     runs-on: ubuntu-24.04
