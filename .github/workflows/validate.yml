@@ -82,7 +82,9 @@ jobs:
           cargo install wasm-bindgen-cli --version 0.2.100 --locked
       - name: Chrome
         run: |
-          bash scripts/test_web.sh
+          chrome_dir="$RUNNER_TEMP/chrome-for-testing"
+          test -x "$chrome_dir/google-chrome"
+          CHROME_EXECUTABLE="$chrome_dir/chrome-for-testing" PATH="$chrome_dir:$PATH" bash scripts/test_web.sh
           git diff --exit-code -- packages/arx_signal_rust/lib/src/web/pkg
       - name: Firefox
         env:
