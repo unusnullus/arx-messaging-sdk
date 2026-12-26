@@ -1030,19 +1030,11 @@ class InboundPipe {
         }
       }
 
-      // PRD-240 A4 — claim the whole batch with ONE storage write instead of
-      // one UPDATE per row. Rows another pass claimed in the meantime are
-      // absent from [claimed] and skipped below, exactly as a `false` return
-      // from the per-row markProcessing used to be.
-      final Set<String> claimed = await _store.markProcessingMany(
-        entries.map((InboundEntry entry) => entry.eventId).toList(growable: false),
-      );
-
       // PRD-240 A4 — dispatched rows are advanced processing → processed in
       // one batched UPDATE after the loop instead of one UPDATE per event.
-      // Crash semantics are unchanged: a crash mid-pass leaves the batch
-      // `processing`, which [requeueInFlight] already re-delivers (handlers
-      // are idempotent by event/message id).
+      // A crash mid-pass leaves the dispatched rows `processing`, which
+      // [requeueInFlight] re-delivers (handlers are idempotent by
+      // event/message id).
       final List<String> dispatchedEventIds = <String>[];
 
       for (final entry in entries) {
@@ -1050,35 +1042,24 @@ class InboundPipe {
         // Bounding `shutdown` means a slow pass can be DETACHED and resume
         // after the host has closed the store, so without this a detached
         // pass would keep dispatching envelopes and writing to a closed
-        // store. Stopping here is safe by construction: remaining rows stay
-        // `processing`, which is exactly the state `requeueInFlight`
-        // re-delivers on next start, and handlers are idempotent.
+        // store. Stopping here is safe by construction: the remaining rows
+        // were never claimed and are still `pending`.
         if (_shutdownRequested) {
-          _log(
-            LogLevel.info,
-            'inbound pass abandoned mid-batch: shutdown wait resolved, store may be closing (rows stay `processing` for redelivery)',
-          );
+          _log(LogLevel.info, 'inbound pass abandoned mid-batch: shutdown wait resolved, store may be closing (the rest stays `pending`)');
           break;
         }
 
         // Halted for suspend: the previous event finished, this one is not
         // started — in particular not decoded, which is a Signal key store
-        // read and commit. The rows this pass claimed and never touched go
-        // straight back to `pending`, unlike the shutdown bail-out above: left
-        // `processing`, every later start would count a requeue against them,
-        // and a few app switches during a catch-up would push a row past
-        // `requeueInFlight`'s cap into `failed`.
+        // read and commit. The rest was never claimed and is still `pending`.
         if (_haltedForSuspend) {
-          final List<InboundEntry> untouched = entries
-              .skip(entries.indexOf(entry))
-              .where((InboundEntry e) => claimed.contains(e.eventId))
-              .toList(growable: false);
-          _log(LogLevel.info, 'inbound pass halted mid-batch for suspend: ${untouched.length} untouched row(s) back to pending');
-          await _releaseUntouchedClaims(untouched, nowMs: nowMs);
+          _log(LogLevel.info, 'inbound pass halted mid-batch for suspend: ${entries.length - entries.indexOf(entry)} row(s) stay pending');
           break;
         }
 
-        if (!claimed.contains(entry.eventId)) {
+        // Claimed when its turn comes, not with the whole batch ahead: only an
+        // event that was started counts as delivered ([requeueInFlight]).
+        if (!await _store.markProcessing(entry.eventId)) {
           _log(LogLevel.debug, 'skipping inbound event already processing: eventId=${entry.eventId} eventName=${entry.eventName}');
           continue;
         }
@@ -1480,20 +1461,6 @@ class InboundPipe {
       }
     } catch (error) {
       _log(LogLevel.error, 'parked redelivery failed (entries stay parked): ${error.runtimeType}');
-    }
-  }
-
-  /// Returns rows a halted pass claimed but never decoded to `pending`,
-  /// eligible at once and with their attempt count unchanged: they did not
-  /// fail, they were not started. Best effort per row — one that cannot be
-  /// released stays `processing`, which the next start requeues.
-  Future<void> _releaseUntouchedClaims(List<InboundEntry> untouched, {required int nowMs}) async {
-    for (final InboundEntry entry in untouched) {
-      try {
-        await _store.markRetryable(entry.eventId, attempts: entry.attempts, nextAttemptAt: nowMs, lastError: 'halted-for-suspend');
-      } catch (error) {
-        _log(LogLevel.warn, 'could not release a halted claim (stays processing): eventId=${entry.eventId} error=${error.runtimeType}');
-      }
     }
   }
 

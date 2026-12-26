@@ -1141,6 +1141,17 @@ class EventStoreSqlite
 
   @override
   Future<int> requeueInFlight() async {
+    // Rows an earlier version stopped trying are tried again, once: from now
+    // on the cap below writes another reason.
+    _exec(
+      '''
+      UPDATE $_inboundTable
+      SET status = ?, requeue_count = 0, last_error = NULL
+      WHERE status = ? AND last_error = ?
+      ''',
+      <Object?>[_inboundPending, _inboundFailed, 'commit-ledger: exceeded requeue cap ($_maxInboundRequeues)'],
+    );
+
     // PRD-235C W4 — poison cap: a durable event whose app commit never succeeds
     // (commit_ledger keeps it PROCESSING) would otherwise be re-delivered every
     // session forever. Quarantine rows already requeued [_maxInboundRequeues]
@@ -1153,7 +1164,7 @@ class EventStoreSqlite
       ''',
       <Object?>[
         _inboundFailed,
-        'commit-ledger: exceeded requeue cap ($_maxInboundRequeues)',
+        'commit-ledger: requeue cap ($_maxInboundRequeues) reached',
         _inboundProcessing,
         _inboundProcessed,
         _inboundAcked,
