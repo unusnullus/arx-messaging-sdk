@@ -282,7 +282,11 @@ class SecureMessengerImpl
       haltInboundPass: haltInboundPass,
       drainTimeout: drainTimeout,
     );
-    final KeyDbSuspendOutcome keys = await SignalKeyDatabase.quiesceAllForSuspend();
+    // AM-5305 — behind a write that hangs it would hang too, past the time the host has, and run on when the host is back. What is
+    // not folded back now is folded back at the next pause.
+    final KeyDbSuspendOutcome keys = pipe.isKeyStoreQuiet
+        ? await SignalKeyDatabase.quiesceAllForSuspend()
+        : const KeyDbSuspendOutcome(drained: false, drainMs: 0, checkpointed: false);
     return SecureMessengerSuspendOutcome(
       pipe: pipe,
       keyDbDrained: keys.drained,

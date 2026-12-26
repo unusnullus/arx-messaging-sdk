@@ -1326,18 +1326,18 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "38561986d9f3b883c5a5f1ee396c140f2fc4981740d200d0cd7957706c322a5d",
+      "candidate_sha256": "1416b84f858802fed7305ec629ed9d3c69bb3bce2320d3856b6775675e22058d",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5305: CommPipeConfig.settleEncoded, passed to the OutboundPipe; quiesceForSuspend waits for a write that runs, and clearStore discards what is in hand."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "source_sha256": "acd7770f7d3c5bab62947e3254d48ea3ab17198519e01ffc600f2e605a6f48db",
-      "candidate_sha256": "9b19c0b4bb22ee37b14a19c362a5181e958a765ce409fddd7868bbf5a4090f4c",
+      "candidate_sha256": "77a1f8efd869dcc5ece454f5dfbe9c14fd296dda71f0ce5f9d63e3f5809d9511",
       "adaptation": null,
-      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere and acquireDecodeLease into the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
+      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere and acquireDecodeLease into the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5305: Pass CommPipeConfig.settleEncoded to the OutboundPipe."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/heartbeat/heartbeat_controller.dart",
@@ -1411,9 +1411,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "55c6a9ff48fa1e9d39ad9ac8c8157b62ea1dc8ebe0eb617acccef127afd8ba29",
+      "candidate_sha256": "84e74c19c733b466be90bed8c3bfc4c822b321762de1cf398d54d69b445d21fb",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -2822,8 +2822,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/cypher_key_dao.dart",
       "path": "packages/signal_crypto/lib/src/persistence/cypher_key_dao.dart",
       "source_sha256": "14d59b06b2854764b216871377948112859cebddd290a2f4c762c69237dfc8f3",
-      "candidate_sha256": "14d59b06b2854764b216871377948112859cebddd290a2f4c762c69237dfc8f3",
-      "adaptation": null
+      "candidate_sha256": "0f10e067422cddf19315dcab49ab1ee27d42f9d5e841ef73ad1a362d4ef5c1be",
+      "adaptation": null,
+      "sdk_change": "AM-5305: Add writeThrough, a commit that syncs everything committed before it."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/cypher_key_entity.dart",
@@ -2867,9 +2868,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
       "path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
       "source_sha256": "ea87a2e8234c6c0985ef71ac017dc55090c687fafe0113d7a05587a6d5fbade6",
-      "candidate_sha256": "7e97198d4a345084171f2225082404d1941a8c814699a8bca4f4e98b8b79ccca",
+      "candidate_sha256": "6b3584ceffa772a74c4e37b50dcfaa4b825346bc5efadd8f959404f6326973f0",
       "adaptation": null,
-      "sdk_change": "AM-5081: apply the raw-key cipher on every connection; never create a store that must exist."
+      "sdk_change": "AM-5081: apply the raw-key cipher on every connection; never create a store that must exist. AM-5305: Set checkpoint_fullfsync, so that a checkpoint is as durable as writeThrough."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlcipher_key.dart",
@@ -3033,9 +3034,9 @@
       "source_path": "packages/signal_crypto/lib/src/store/signal_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_protocol_store.dart",
       "source_sha256": "170bdf2dba4c60e7554143c668d1d2f3dad6273992254818424336251c86016c",
-      "candidate_sha256": "9ee1532090f66024e7fa839f977214a10c0ac5d0f53139e15dc2458c8a739456",
+      "candidate_sha256": "325c5c364356adc56e20b72308d555dfb96424b220e377b884964e411528ff8c",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: Add WriteThroughProtocolStore and writeThroughOf."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_sender_key_store.dart",
@@ -3095,9 +3096,9 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_protocol_store.dart",
       "source_sha256": "c1324921a2c3be3b249f201b0549c52b1ddec0c0706ba645a27a2850dea13153",
-      "candidate_sha256": "d3dd57c7bacacd46d6650766a2732ab2c9bfc16f208b299344acbfe9be80e8fc",
+      "candidate_sha256": "be6989d0deb03ee7fe12a66ef5785d199247543b4421e72af7f5077b59b1828e",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5305: Offer writeThrough."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_sender_key_store.dart",
@@ -3531,8 +3532,9 @@
       "source_path": "packages/signal_crypto/test/persistence/signal_key_open_factory_test.dart",
       "path": "packages/signal_crypto/test/persistence/signal_key_open_factory_test.dart",
       "source_sha256": "c2f59ad4a2ba3fc50d0ecc19c004865dfb20c35b2219f9f6f385375e73c71022",
-      "candidate_sha256": "c2f59ad4a2ba3fc50d0ecc19c004865dfb20c35b2219f9f6f385375e73c71022",
-      "adaptation": null
+      "candidate_sha256": "09782f3f974304a96848764b123923511d96e116bf37617279528daf4b136ff6",
+      "adaptation": null,
+      "sdk_change": "AM-5305: Expect checkpoint_fullfsync."
     },
     {
       "source_path": "packages/signal_crypto/test/persistence/sqlcipher_key_test.dart",
@@ -3942,9 +3944,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "source_sha256": "74b4fa6b80952f2f038a30ac1115d066f1a34e33b43b4384fdeea2376622eb8a",
-      "candidate_sha256": "0016976c6386adcdab777d02b6c04b8e6bfe50dd015bdb67bbcc7a0c6801ad1f",
+      "candidate_sha256": "ee2a5d36b15d555e69604fbcafad7c0ee3352cfe074f4bc5631ed0bc1d440454",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: key the protocol store separately from the event store. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: key the protocol store separately from the event store. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5305: Pass the key store's writeThrough into CommPipeConfig.settleEncoded."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/file_key_blob.dart",
@@ -4014,26 +4016,26 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "source_sha256": "ae0f723b61c3e6d5d5f3d0d2e0cb550ea385d9a6e0520a33f9622bcfd90311bd",
-      "candidate_sha256": "609457418ed82ce0e36753877d5544a88dd5f798c3b0dac520d1fb07625a7a98",
+      "candidate_sha256": "2fc1a393bf45d3f1056a62a7f4d86b069f89b91018bcbc6e449384da57076175",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: Document that encryptPayload does not write through."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "source_sha256": "f9e48d5a8e877665cc4726f2503b8ae09d8ad70546520eaeaa1b14e23a294dda",
-      "candidate_sha256": "bda2e8f477c3b2c712bbdb8298cb4a571b32e1a8e5ec58bc8aac43d43fa54715",
+      "candidate_sha256": "2cbc4371564c8c6e29da3ab3c9bebefc0a499bc16d5abd8f22584ab08dd36642",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: Pass the key store's writeThrough into CommPipeConfig.settleEncoded."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "source_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "candidate_sha256": "28275c46b17c96380a33e70e1734bbcce956230f8dbd00103670faad1bc2ea3c",
+      "candidate_sha256": "32b3a7032c427d27320336fce92249cab2598e1fe3d20348011a2ab41de87792",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: No checkpoint of the key store at a pause while a write is under way in it."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/file_encryption_result.dart",

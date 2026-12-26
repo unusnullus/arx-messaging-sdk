@@ -15,7 +15,7 @@ import 'sqlite_signed_pre_key_store.dart';
 
 /// SQLite-backed aggregate [SignalProtocolStore] that delegates to the four
 /// individual SQLite store implementations.
-class SqliteProtocolStore extends SignalProtocolStore implements TransactionalProtocolStore {
+class SqliteProtocolStore extends SignalProtocolStore implements TransactionalProtocolStore, WriteThroughProtocolStore {
   final CypherKeyDao _dao;
   final SqliteIdentityKeyStore _identityKeyStore;
   final SqlitePreKeyStore _preKeyStore;
@@ -51,6 +51,9 @@ class SqliteProtocolStore extends SignalProtocolStore implements TransactionalPr
   /// Keeping this instance also preserves decorated store behavior.
   @override
   Future<T> runProtocolTransaction<T>(Future<T> Function() operation) => _dao.runTransaction(operation);
+
+  @override
+  Future<void> writeThrough() => _dao.writeThrough();
 
   // --- IdentityKeyStore ---
 

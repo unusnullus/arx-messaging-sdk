@@ -139,6 +139,7 @@ class SecureMessengerFactory {
         wasHandledElsewhere: config.wasHandledElsewhere,
         acquireDecodeLease: config.acquireDecodeLease,
         acquireEncodeLease: config.acquireEncodeLease,
+        settleEncoded: writeThroughOf(protocolStore),
       ),
       store: eventStore,
       transports: TransportBundle(inbound: inboundTransport, outbound: outboundTransport, fetch: fetchInboundTransport),

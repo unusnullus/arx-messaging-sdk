@@ -248,6 +248,7 @@ abstract final class SecureMessengerDI {
         wasHandledElsewhere: config.wasHandledElsewhere,
         acquireDecodeLease: config.acquireDecodeLease,
         acquireEncodeLease: config.acquireEncodeLease,
+        settleEncoded: writeThroughOf(resolvedProtocolStore),
       ),
     );
 

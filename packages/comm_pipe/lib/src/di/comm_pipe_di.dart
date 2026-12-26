@@ -80,6 +80,7 @@ abstract final class CommPipeDI {
         clock: clock,
         onLog: config.outboundOnLog,
         acquireEncodeLease: config.acquireEncodeLease,
+        settleEncoded: config.settleEncoded,
       ),
     );
 

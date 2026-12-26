@@ -42,7 +42,12 @@ class CommPipeSuspendOutcome {
   /// Wall time spent in [CommPipe.quiesceForSuspend].
   final int elapsedMs;
 
-  const CommPipeSuspendOutcome({required this.drained, required this.checkpointed, required this.elapsedMs});
+  /// AM-5305 — `false` when a write of the state behind outbound events was
+  /// still under way in the key store at the end: whatever the host does there
+  /// next waits for it.
+  final bool isKeyStoreQuiet;
+
+  const CommPipeSuspendOutcome({required this.drained, required this.checkpointed, required this.elapsedMs, this.isKeyStoreQuiet = true});
 }
 
 /// Retry policy for failed outbound events.
@@ -193,6 +198,12 @@ class CommPipeConfig {
   /// this process join it, or such a send waits for its own pass.
   final Future<void Function()?> Function()? acquireEncodeLease;
 
+  /// AM-5305 — called when encrypted events are stored, and before a batch leaves that has others: returns once the state the
+  /// codec advanced for them is on the storage device, so that the next start goes on where this one stopped. One call covers
+  /// every event encoded before it. When it fails or hangs, and while the host is being suspended, they leave anyway. Goes by the
+  /// event's own type, not by an encryption policy that differs from it.
+  final Future<void> Function()? settleEncoded;
+
   /// AM-2066 — set membership only, independent of any feature flag: is this a
   /// content type the app persists? Lets the pipe tell "not durable content"
   /// apart from "durable content, ledger currently off", which decides whether
@@ -234,6 +245,7 @@ class CommPipeConfig {
     this.wasHandledElsewhere,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
+    this.settleEncoded,
   });
 
   /// PRD-CP-43 — assembled [HeartbeatConfig] for the inbound pipe.
@@ -347,6 +359,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       clock: clock,
       onLog: config.outboundOnLog,
       acquireEncodeLease: config.acquireEncodeLease,
+      settleEncoded: config.settleEncoded,
     );
 
     final InboundPipe inbound = InboundPipe(
@@ -455,7 +468,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   }
 
   /// Prepares the pipe for OS suspension: stops accepting new work (when
-  /// [stopTransports]), awaits the in-flight inbound pass, then reclaims WAL.
+  /// [stopTransports]), awaits the in-flight inbound pass and a write to the key
+  /// store that runs behind outbound events, then reclaims WAL.
   ///
   /// [stopTransports] must be `false` while a call is live — inbound signaling
   /// has to survive the pause. The drain and the checkpoint still run.
@@ -488,7 +502,11 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
         _inbound.haltForSuspend();
       }
     }
-    final bool drained = await _inbound.drainForSuspend(timeout: drainTimeout);
+    final (bool drained, _) = await (
+      _inbound.drainForSuspend(timeout: drainTimeout),
+      // AM-5305 — the write behind outbound events goes to the key store, which the host closes off after this.
+      _outbound.quiesceForSuspend(timeout: drainTimeout),
+    ).wait;
     bool checkpointed = false;
     final EventStore? store = _store;
     if (store == null) {
@@ -510,13 +528,20 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       }
     }
     watch.stop();
-    return CommPipeSuspendOutcome(drained: drained, checkpointed: checkpointed, elapsedMs: watch.elapsedMilliseconds);
+    return CommPipeSuspendOutcome(
+      drained: drained,
+      checkpointed: checkpointed,
+      elapsedMs: watch.elapsedMilliseconds,
+      // Asked now: somebody may have encrypted since, and in a call sending goes on.
+      isKeyStoreQuiet: _outbound.isKeyStoreQuiet,
+    );
   }
 
   /// Re-enables store-owned WAL reclaim after a [quiesceForSuspend] cycle.
   ///
   /// Safe to call when no store is attached. Errors are swallowed by the host.
   Future<void> resumeFromSuspend() async {
+    _outbound.resumeFromSuspend();
     final EventStore? store = _store;
     if (store != null) {
       await store.configureAutoReclaim(enabled: true);
@@ -545,6 +570,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   Future<void> clearStore() async {
     final EventStore? store = _store;
     if (store == null) return;
+    _outbound.discardRunning();
     await store.clear();
   }
 

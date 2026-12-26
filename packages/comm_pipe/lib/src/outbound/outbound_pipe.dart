@@ -276,6 +276,7 @@ class OutboundPipe {
     Duration submittedSweepStartupGrace = kDefaultSubmittedSweepStartupGrace,
     OutboundPipeLog? onLog,
     Future<void Function()?> Function()? acquireEncodeLease,
+    Future<void> Function()? settleEncoded,
   }) : _store = store,
        _transport = transport,
        _codecs = codecs,
@@ -291,10 +292,37 @@ class OutboundPipe {
        _submittedSweepStartupGrace = submittedSweepStartupGrace,
        _batcher = Batcher(store: store, config: batchConfig),
        _onLog = onLog,
-       _acquireEncodeLease = acquireEncodeLease;
+       _acquireEncodeLease = acquireEncodeLease,
+       _settleEncoded = settleEncoded;
 
   /// AM-497 (PRD-332 D9) — see [CommPipeConfig.acquireEncodeLease].
   final Future<void Function()?> Function()? _acquireEncodeLease;
+
+  /// AM-5305 — see [CommPipeConfig.settleEncoded].
+  final Future<void> Function()? _settleEncoded;
+
+  /// AM-5305 — how long a send waits for [_settleEncoded]. On a storage device that hangs it is short, until one call is in time.
+  static const Duration _settlePatience = Duration(seconds: 5);
+  static const Duration _shortSettlePatience = Duration(seconds: 1);
+  Duration _settleWait = _settlePatience;
+
+  /// AM-5305 — the calls that have not come back yet, whether a send still waits for them or not.
+  final Set<Future<void>> _settling = <Future<void>>{};
+
+  /// AM-5305 — those of [_settling] that took too long. Until all are back no other is made.
+  final Set<Future<void>> _lateSettles = <Future<void>>{};
+  bool get _isSettleStuck => _lateSettles.isNotEmpty;
+
+  /// AM-5305 — whether [_settleStored] is at work, and whether events were stored since its last write began.
+  bool _isSettlingStored = false;
+  bool _hasStoredSince = false;
+
+  /// AM-5305 — from [quiesceForSuspend] on no write is started: the host closes the key store off. Everything leaves all the same.
+  /// Until [resumeFromSuspend], the next [start], or until somebody begins to encrypt again, which writes to that store itself.
+  bool _isPaused = false;
+
+  /// AM-5305 — raised by [discardRunning]: what was read or encoded before is not wanted any more.
+  int _generation = 0;
 
   /// Start the periodic batch-send loop.
   ///
@@ -309,6 +337,7 @@ class OutboundPipe {
     }
     _batchTimer?.cancel();
     _maybeHasWork = true;
+    _isPaused = false;
     // AM-3011 — the startup grace starts on the FIRST start of the process and
     // is never restarted. `start` is also the reconnect path, so restarting it
     // here would re-arm the grace on every background→foreground cycle and a
@@ -504,17 +533,22 @@ class OutboundPipe {
     // the transport does.
     try {
       final Completer<void>? inFlight = _sendingDone;
-      if (inFlight == null || inFlight.isCompleted) {
+      // AM-5305 — the write beside the storing as well: the host may close the key store next. Not one that is late already.
+      final List<Future<void>> writes = <Future<void>>[
+        for (final Future<void> settling in _settling)
+          if (!_lateSettles.contains(settling)) settling.catchError((Object _) {}),
+      ];
+      if ((inFlight == null || inFlight.isCompleted) && writes.isEmpty) {
         outcome = OutboundShutdownOutcome.idle;
       } else {
         try {
-          await inFlight.future.timeout(grace);
+          await Future.wait<void>(<Future<void>>[if (inFlight != null) inFlight.future, ...writes]).timeout(grace);
           outcome = OutboundShutdownOutcome.drained;
         } on TimeoutException {
           outcome = OutboundShutdownOutcome.timedOut;
           _log(
             LogLevel.warn,
-            'outbound shutdown timed out after ${grace.inMilliseconds}ms with a batch still in flight — '
+            'outbound shutdown timed out after ${grace.inMilliseconds}ms with a batch or the write behind it still in flight — '
             'detaching the send; its rows keep their queued state and are retried next session '
             '(at-least-once, deduplicated server-side by event id)',
           );
@@ -574,6 +608,9 @@ class OutboundPipe {
     Map<String, dynamic> metadata = const {},
     String? eventId,
   }) async {
+    // AM-5305 — before the first await: a wipe or a pause from here on is one that came meanwhile.
+    final int generation = _generation;
+    if (type.encrypt) _isPaused = false;
     final bool scoped = _registry.fromWireValue(type.wireValue)?.recipientScopedId == true;
     final EventStore store = _store;
     if (scoped) {
@@ -623,6 +660,7 @@ class OutboundPipe {
         metadata: metadata,
         eventId: eventId,
         recipientScoped: scoped,
+        generation: generation,
       );
     } finally {
       _suppliedIdsEnqueuing.removeAll(claims);
@@ -648,10 +686,12 @@ class OutboundPipe {
     required Map<String, dynamic> metadata,
     required String? eventId,
     required bool recipientScoped,
+    required int generation,
   }) async {
     final codec = _codecs.resolve(type, override: options.codec);
     final String groupId = recipientScoped ? eventId! : await _generateId();
     final ticketsByRecipient = <String, SendTicket>{};
+    bool hasStoredEncrypted = false;
 
     for (final recipient in recipients) {
       final String resolvedEventId = eventId ?? await _generateId();
@@ -670,6 +710,11 @@ class OutboundPipe {
         },
       );
       ticketsByRecipient[recipient] = ticket;
+      // AM-5305 — the store was cleared meanwhile: nothing of this event is wanted any more.
+      if (generation != _generation) {
+        _statusTracker.advance(storedId, EventStatus.failed);
+        continue;
+      }
 
       // AM-497 (PRD-332 D9) — an encrypted event advances this peer's Signal session, which the push handler in another
       // process may advance too, so the encode (and the seqno that orders it) runs under the host's lease, one recipient at
@@ -707,6 +752,10 @@ class OutboundPipe {
           _statusTracker.advance(storedId, EventStatus.failed);
           continue;
         }
+        if (generation != _generation) {
+          _statusTracker.advance(storedId, EventStatus.failed);
+          continue;
+        }
         seqno = type.encrypt ? await _store.allocateSeqno(recipient) : null;
       } finally {
         _releaseEncodeLease(releaseEncodeLease);
@@ -718,6 +767,11 @@ class OutboundPipe {
       final String? replaceKey = options.replaceKey;
       if (replaceKey != null) {
         final List<OutboundEntry> superseded = await _store.findReplaceableByKey(replaceKey, recipient);
+        // What it would replace is from after the wipe.
+        if (generation != _generation) {
+          _statusTracker.advance(storedId, EventStatus.failed);
+          continue;
+        }
         final List<OutboundEntry> removable = superseded
             .where((OutboundEntry e) => !_inFlightEventIds.contains(e.eventId))
             .toList(growable: false);
@@ -749,6 +803,10 @@ class OutboundPipe {
         replaceKey: replaceKey,
       );
 
+      if (generation != _generation) {
+        _statusTracker.advance(storedId, EventStatus.failed);
+        continue;
+      }
       try {
         await _store.enqueue(entry);
       } catch (_) {
@@ -756,6 +814,7 @@ class OutboundPipe {
         rethrow;
       }
       _maybeHasWork = true;
+      if (type.encrypt) hasStoredEncrypted = true;
       // Correlate sends and rejections by wire ID (AM-1936). Never format
       // payloads, recipient addresses or ACK contents for diagnostics.
       if (type == EventType.commPipeAck) {
@@ -766,6 +825,7 @@ class OutboundPipe {
       }
     }
 
+    if (_settleEncoded != null && hasStoredEncrypted) unawaited(_settleStored());
     return ticketsByRecipient;
   }
 
@@ -822,6 +882,77 @@ class OutboundPipe {
     await _flush();
   }
 
+  /// AM-5305 — for a host about to be suspended: starts no write to the key store any more and waits, [timeout] at most, for one
+  /// that runs. What leaves meanwhile leaves without.
+  Future<void> quiesceForSuspend({required Duration timeout}) async {
+    _isPaused = true;
+    if (_isSettleStuck) return;
+    try {
+      await Future.wait<void>(<Future<void>>[
+        for (final Future<void> settling in _settling) settling.catchError((Object _) {}),
+      ]).timeout(timeout);
+    } on TimeoutException {
+      // [isKeyStoreQuiet] tells.
+    }
+  }
+
+  /// AM-5305 — the host is back.
+  void resumeFromSuspend() => _isPaused = false;
+
+  /// AM-5305 — whether no write of the state behind outbound events is under way in the key store now.
+  bool get isKeyStoreQuiet => _settling.isEmpty;
+
+  /// AM-5305 — for a host that clears the store: a batch in hand is not sent any more, and an event in hand not stored.
+  void discardRunning() => _generation++;
+
+  /// AM-5305 — an unknown type counts as encrypted, and so does an event with a sequence number, which only those get.
+  bool _isEncrypted(OutboundEnvelope envelope) => envelope.seqno != null || (_registry.fromWireValue(envelope.type)?.encrypt ?? true);
+
+  /// AM-5305 — settles the state of events right after they are stored, beside everything else: a batch may be long in coming, and
+  /// until then nothing else would do it. Events stored while it is at work share one more write.
+  Future<void> _settleStored() async {
+    _hasStoredSince = true;
+    if (_isSettlingStored) return;
+    _isSettlingStored = true;
+    while (_hasStoredSince && !_isSettleStuck && !_isPaused && _lifecycle == OutboundPipeLifecycle.running) {
+      _hasStoredSince = false;
+      await _settle();
+    }
+    _isSettlingStored = false;
+  }
+
+  /// AM-5305 — the state the events encoded so far were encoded with is on the storage device, once for all of them. Returns
+  /// whether it is. When it cannot be done, or not in time, they are sent all the same.
+  Future<bool> _settle() async {
+    if (_isSettleStuck) {
+      _log(LogLevel.debug, 'outbound: events go on without the state behind them written through, the last write still hangs');
+      return false;
+    }
+    try {
+      final Future<void> settling = _settleEncoded!();
+      _settling.add(settling);
+      settling.whenComplete(() => _settling.remove(settling)).ignore();
+      await settling.timeout(
+        _settleWait,
+        onTimeout: () {
+          _lateSettles.add(settling);
+          settling.whenComplete(() => _lateSettles.remove(settling)).ignore();
+          throw TimeoutException('settleEncoded', _settleWait);
+        },
+      );
+      _settleWait = _settlePatience;
+      return true;
+    } catch (error) {
+      if (_isSettleStuck) _settleWait = _shortSettlePatience;
+      _log(
+        LogLevel.warn,
+        'outbound: events go on before the state behind them is written through: ${error.runtimeType}'
+        '${_isSettleStuck ? ' (the write, or its turn in the store, takes too long; the next ones do not wait for it)' : ''}',
+      );
+      return false;
+    }
+  }
+
   /// Returns `true` when a non-empty batch was processed (successfully or
   /// not), `false` when there was nothing to send or a flush was already in
   /// flight.
@@ -842,10 +973,13 @@ class OutboundPipe {
     _sendingDone = sendingDone;
     _sendingStopwatch = Stopwatch()..start();
     _stallClock = OutboundStallClock(tick: _batchInterval);
+    final int generation = _generation;
+    bool mustStay() => generation != _generation || _lifecycle == OutboundPipeLifecycle.shutdown;
 
     try {
-      final batch = await _batcher.buildBatch(excluding: _held.keys.toSet());
+      final List<OutboundEnvelope> batch = await _batcher.buildBatch(excluding: _held.keys.toSet());
       if (batch.isEmpty) return false;
+      if (mustStay()) return true;
 
       for (final envelope in batch) {
         _inFlightEventIds.add(envelope.outboxId);
@@ -859,6 +993,17 @@ class OutboundPipe {
           );
         }
         _statusTracker.advance(envelope.outboxId, EventStatus.sending);
+      }
+
+      // AM-5305 — the batch was read before, so all of it was encoded before this. It does not ask what [_settleStored] has done
+      // already: one more small write is cheaper than being wrong about it, and another process may have queued the rows.
+      if (_settleEncoded != null && !_isPaused && batch.any(_isEncrypted)) await _settle();
+      if (mustStay()) {
+        // Nothing went out, and nobody is left with `sending`: the rows wait for the next start, or a wipe has taken them.
+        for (final OutboundEnvelope envelope in batch) {
+          _statusTracker.advance(envelope.outboxId, generation == _generation ? EventStatus.queued : EventStatus.failed);
+        }
+        return true;
       }
 
       BatchResult result;

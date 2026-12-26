@@ -19,7 +19,7 @@ void main() {
     expect(auto.last, contains('0'));
   });
 
-  test('open() applies wal_autocheckpoint = 0 and busy_timeout = 5000', () async {
+  test('open() applies wal_autocheckpoint = 0, busy_timeout = 5000 and checkpoint_fullfsync', () async {
     final String path = _tempDbPath();
     addTearDown(() {
       final File f = File(path);
@@ -31,6 +31,10 @@ void main() {
     addTearDown(db.close);
     expect(await db.debugReadWalAutocheckpoint(), 0);
     expect(await db.debugReadBusyTimeout(), SignalKeyOpenFactory.busyTimeoutMs);
+    final Object? fullCheckpoint = await db.connection.writeLock(
+      (SqliteWriteContext c) async => (await c.get('PRAGMA checkpoint_fullfsync')).columnAt(0),
+    );
+    expect(fullCheckpoint, 1);
   });
 }
 
