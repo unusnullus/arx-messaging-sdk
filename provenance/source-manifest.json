@@ -1616,8 +1616,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "source_sha256": "bf619ace4b1729f3189e03edb10f45ed67b1eea534d81642937c3a3e19cfac19",
-      "candidate_sha256": "bf619ace4b1729f3189e03edb10f45ed67b1eea534d81642937c3a3e19cfac19",
-      "adaptation": null
+      "candidate_sha256": "5f2da5d60295813680b955e55a9aabe9f37963f4b1c8cb728e90b95aec666ae4",
+      "adaptation": null,
+      "sdk_change": "AM-5290: End an unanswered upgrade when its connection is closed."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_web.dart",
@@ -2150,8 +2151,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/windows_pusher_connection_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/windows_pusher_connection_test.dart",
       "source_sha256": "ef94db34291d1f3c2b019df1b1f8f8ba2241d633c93abe825ab6419a25d1ad16",
-      "candidate_sha256": "ef94db34291d1f3c2b019df1b1f8f8ba2241d633c93abe825ab6419a25d1ad16",
-      "adaptation": null
+      "candidate_sha256": "e67cd7d9c6dd84625eeb211fd6dfce2023cf44f5152e3132e5ea971bb145f0d4",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Verify that unanswered upgrades do not pile up."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",

@@ -44,6 +44,9 @@ class WindowsPusherConnection implements PusherChannelsConnection {
 
   bool _closed = false;
   bool _opening = false;
+
+  /// Makes the upgrade. Until it is through there is no socket to close: ending this ends the request.
+  final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   WebSocket? _socket;
   Socket? _raw;
   StreamSubscription<dynamic>? _subscription;
@@ -69,7 +72,7 @@ class WindowsPusherConnection implements PusherChannelsConnection {
     required PusherChannelsConnectionOnEventCallback onEventCallback,
   }) async {
     try {
-      final ({WebSocket webSocket, Socket raw}) opened = await _upgrade(uri);
+      final ({WebSocket webSocket, Socket raw}) opened = await _upgrade(uri, _client);
       if (_closed) {
         _abandon(opened.webSocket, opened.raw);
         return;
@@ -129,6 +132,7 @@ class WindowsPusherConnection implements PusherChannelsConnection {
     if (_closed) return;
     _closed = true;
     _pending.clear();
+    if (_opening) _client.close(force: true);
     await _subscription?.cancel();
     final WebSocket? socket = _socket;
     final Socket? raw = _raw;
@@ -170,12 +174,11 @@ class WindowsPusherConnection implements PusherChannelsConnection {
 /// Client handshake, kept here so the TCP socket stays reachable.
 /// `WebSocket.connect` does not return the socket, and without it a timed-out
 /// close cannot abort the fd.
-Future<({WebSocket webSocket, Socket raw})> _upgrade(Uri uri) async {
+Future<({WebSocket webSocket, Socket raw})> _upgrade(Uri uri, HttpClient client) async {
   if (!uri.isScheme('ws') && !uri.isScheme('wss')) {
     throw WebSocketException("Unsupported URL scheme '${uri.scheme}'");
   }
   final Uri httpUri = uri.replace(scheme: uri.isScheme('wss') ? 'https' : 'http');
-  final HttpClient client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   try {
     final String key = base64Encode(List<int>.generate(16, (_) => Random.secure().nextInt(256)));
     final HttpClientRequest request = await client.openUrl('GET', httpUri);
