@@ -1212,7 +1212,7 @@ class _PusherChannelsRuntimeRunner {
       _connected = true;
       _connectedSince = DateTime.now();
       _refreshDeadline?.cancel();
-      _reconnect.onLifecycleEstablished();
+      _reconnect.onSocketEstablished();
       // PRD-253 WS-0 — `info`, not `debug`: at the production `commPipeInbound`
       // level `establishedConnection` was invisible, which made "the socket came
       // back but the channel never did" impossible to see in a capture.
@@ -1310,8 +1310,11 @@ class _PusherChannelsRuntimeRunner {
         // that it did, so the next `establishedConnection` re-subscribes and
         // the ack watchdog is not left armed against a dead attempt.
         _subscribed = false;
+        // AM-5290 — only a refusal is final. Another failure reaches the ladder through [PusherChannelBinding.subscriptionErrors] below; from an
+        // adapter that reports it here alone, the ack deadline notices it.
+        if (!isChannelAuthRefusal(error)) return;
         _cancelSubscriptionAckTimer();
-        // PRD-125 §6.4 — auth failure is non-recoverable. Halt the
+        // PRD-125 §6.4 — a refused token is non-recoverable. Halt the
         // reconnect controller so we do not loop on the same expired
         // token; an external token refresh + re-connect is required.
         // AM-2622 — that re-connect recovers only because the channel reads
@@ -1340,6 +1343,7 @@ class _PusherChannelsRuntimeRunner {
         // It now means "confirmed by the server", not "we called subscribe()".
         _subscribed = true;
         _cancelSubscriptionAckTimer();
+        _reconnect.onLifecycleEstablished();
         final int released = _releaseSubscriptionWaiters();
         config.onLog?.call(LogLevel.info, 'subscription succeeded (released $released waiter(s))');
       }),

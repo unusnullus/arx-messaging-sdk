@@ -1549,17 +1549,17 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "source_sha256": "27d8a30ab0a2d18301cf4f8d483cdad7f6709a8e345fb93f3ec26171939d4935",
-      "candidate_sha256": "9252c00524bb88e791df35ae914b8a73024c71f5cae8b58606f70b9102d31a97",
+      "candidate_sha256": "5741e91172a5b79b9612537f303ffb939ddc70cd6a8723cf2507346e3f1829f5",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Go on reconnecting after a failed hard reset, with every delay in the policy. AM-5290: Begin the slow poll after a time waited, also across the heartbeat's rebuilds."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Go on reconnecting after a failed hard reset, with every delay in the policy. AM-5290: Begin the slow poll after a time waited, also across the heartbeat's rebuilds. AM-5290: Keep the delays until a subscription is confirmed, which also lifts a halt."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "source_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "candidate_sha256": "49eeaecf95700df7e42271e30764eed624318e06bcfc85bb471b5e5de146ee0d",
+      "candidate_sha256": "b031d0329cc348d7ab416cfa92ba02f5c5fcd8eb2f2aa63e9943b3ce1423a132",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
@@ -1594,8 +1594,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_client_adapter.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_client_adapter.dart",
       "source_sha256": "92663d56e5f891769bd6c5d267f11a5d4eb5d5590eb72c0ca7009af8255d1490",
-      "candidate_sha256": "92663d56e5f891769bd6c5d267f11a5d4eb5d5590eb72c0ca7009af8255d1490",
-      "adaptation": null
+      "candidate_sha256": "cb938d920ebcf5d78fd6ba0b02908f26f92dcb97c68a9b1a12d11da82aeb008f",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Tell a refused authorization from a failed one."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_frame_policy.dart",
@@ -2126,14 +2127,15 @@
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_client_adapter_auth_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_client_adapter_auth_test.dart",
       "source_sha256": "f586eda8117497e817657b5fb94960698aebd3cdbbd323e675b59989ff1401c9",
-      "candidate_sha256": "f586eda8117497e817657b5fb94960698aebd3cdbbd323e675b59989ff1401c9",
-      "adaptation": null
+      "candidate_sha256": "7c6e448d57c137a28ad7d4228deace0d7682da0bd8ec34cc94e8756693d16684",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Verify which failed authorizations halt."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "source_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "candidate_sha256": "35706c4a0cbb355d66db81e4d5b08b616322ec7ff7f760003f46991b134decaa",
+      "candidate_sha256": "d313941f8ef8dd2062ef19e9352046b1dad3a68fc609105d592960b8854c1ec9",
       "adaptation": null,
       "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Verify that a hung hard reset is followed by another."
     },
@@ -2155,7 +2157,7 @@
       "source_path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "source_sha256": "da09700db7ec3200b2932a26a06b19c75c35858318d0d20347d8761938a1c3d0",
-      "candidate_sha256": "aa340274ba7e5931e5a7fe5d243019edf50e2c87d4c655db85d9280a2a73407c",
+      "candidate_sha256": "641f40317d1c173ac8ee97c418a8744e3f9d18f81dffac8be4e24deb5c10ee5c",
       "adaptation": null,
       "sdk_change": "AM-5290: Verify reconnecting while the server is away."
     },

@@ -135,9 +135,10 @@ enum ReconnectAttemptKind { refresh, hardReset }
 /// Reconnect orchestrator for the Pusher inbound transport.
 ///
 /// Owns no transport state of its own: callers drive it via [onError]
-/// (transport reported a connection error), [onLifecycleEstablished]
-/// (transport reached `establishedConnection`), [markAuthFailure]
-/// (auth delegate produced an error — non-recoverable), [stop] (called
+/// (transport reported a connection error), [onSocketEstablished]
+/// (transport reached `establishedConnection`), [onLifecycleEstablished]
+/// (its subscription is confirmed), [markAuthFailure]
+/// (the server refused the authorization — non-recoverable), [stop] (called
 /// from `disconnect()` / `dispose()`), and [resume] (called from a
 /// fresh `connect()`).
 ///
@@ -303,11 +304,21 @@ class PusherInboundReconnectController {
     });
   }
 
-  /// Resets attempt tracking when the underlying client confirms a
-  /// fresh `establishedConnection` lifecycle transition. Cancels any
-  /// pending reconnect timer — the connection is healthy again.
+  /// The socket is up, its subscription not confirmed yet. Cancels any pending reconnect timer and keeps the backoff: while the server
+  /// refuses or fails the subscription each new socket would otherwise start it anew, and the client would come back every half second.
+  void onSocketEstablished() {
+    _actionFailed = false;
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
+  }
+
+  /// Resets attempt tracking when the connection delivers again: the socket
+  /// is up and its subscription confirmed. Cancels any
+  /// pending reconnect timer — the connection is healthy again. A halt ends
+  /// with it: the server has accepted the token.
   void onLifecycleEstablished() {
     _actionFailed = false;
+    _halted = false;
     final bool hadProgress = _attempts > 0 || _consecutiveSameTypeErrors > 0;
     _waited = Duration.zero;
     _attempts = 0;

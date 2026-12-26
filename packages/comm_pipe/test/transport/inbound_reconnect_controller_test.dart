@@ -501,6 +501,18 @@ void main() {
         expect(clock.scheduledDelays.last, const Duration(milliseconds: 500));
       });
 
+      test('a confirmed subscription lifts a halt', () {
+        controller
+          ..markAuthFailure()
+          ..onSocketEstablished();
+        expect(controller.isHalted, isTrue);
+        controller
+          ..onLifecycleEstablished()
+          ..onError(const SocketException('cut'));
+        expect(controller.isHalted, isFalse);
+        expect(controller.hasPendingAttempt, isTrue);
+      });
+
       test('the longest delays are spread, not gathered at 15 s', () async {
         final List<Duration> delays = <Duration>[];
         for (int i = 0; i < 100; i++) {

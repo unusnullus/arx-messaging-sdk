@@ -251,17 +251,63 @@ void main() {
       expect(logs.any((String l) => l.contains('subscription not acknowledged')), isFalse);
     });
 
-    test('T4-d: an auth failure clears the confirmed flag and halts the ladder', () async {
-      transport = build();
+    for (final int status in <int>[401, 403]) {
+      test('T4-d: a refused authorization ($status) clears the confirmed flag and halts the ladder', () async {
+        transport = build();
+        await transport.connect();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+
+        fake.refuseAuth(PusherChannelAuthRejected(status));
+        await pump();
+
+        expect(logs.any((String l) => l.contains('auth failed')), isTrue);
+        expect(logs.any((String l) => l.contains('reconnect halted: auth failure')), isTrue);
+        expect(logs.any((String l) => l.contains('reconnect scheduled')), isFalse);
+      });
+    }
+
+    for (final Object failure in <Object>[
+      const PusherChannelAuthRejected(503),
+      const PusherChannelAuthRejected(429),
+      const PusherChannelAuthRejected(200),
+      StateError('no network'),
+      TimeoutException('no answer'),
+    ]) {
+      test('AM-5290: an authorization that failed otherwise ($failure) is tried again', () async {
+        transport = build();
+        await transport.connect();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+
+        fake.refuseAuth(failure);
+        await pump();
+
+        expect(logs.any((String l) => l.contains('reconnect halted')), isFalse);
+        expect(logs.where((String l) => l.contains('reconnect scheduled')), hasLength(1));
+      });
+    }
+
+    test('AM-5290: while authorizations fail the delays grow, and a confirmed subscription begins anew', () async {
+      transport = build(
+        reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(milliseconds: 1), maxDelay: Duration(milliseconds: 1)),
+      );
       await transport.connect();
+      String last() => logs.lastWhere((String l) => l.contains('reconnect scheduled'));
+      for (int i = 1; i < 6; i++) {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(503));
+        await Future<void>.delayed(const Duration(milliseconds: 6));
+        expect(last(), contains('attempt=$i '));
+      }
       fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
       await pump();
-
-      fake.failAuth('401 Unauthorized');
+      fake.emitSubscriptionSucceeded('private-test');
       await pump();
-
-      expect(logs.any((String l) => l.contains('auth failed')), isTrue);
-      expect(logs.any((String l) => l.contains('reconnect halted: auth failure')), isTrue);
+      fake.errorHandler!(StateError('cut'), () {});
+      await pump();
+      expect(last(), contains('attempt=1 '));
     });
 
     // ── §8.6: teardown is not order-sensitive ──────────────────────────
@@ -935,7 +981,11 @@ class _FakeClientAdapter implements PusherClientAdapter {
 
   void emitSubscriptionError(String data) => _errors.add(data);
 
-  void failAuth(Object error) => _authFailedSink?.call(error);
+  /// As the real adapter reports it: to the sink, and as an error of the subscription.
+  void refuseAuth(Object error) {
+    _authFailedSink?.call(error);
+    _errors.add('channel authorization refused (${error.runtimeType})');
+  }
 
   Future<void> dispose() async {
     if (!_lifecycleForCurrentClient.isClosed) await _lifecycleForCurrentClient.close();
