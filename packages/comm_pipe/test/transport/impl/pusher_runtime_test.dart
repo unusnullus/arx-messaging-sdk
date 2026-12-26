@@ -332,6 +332,27 @@ void main() {
       expect(connectsAfterTimeout, 1);
     });
 
+    test('AM-5290: a hard reset whose connect hangs is followed by another, until a stop', () async {
+      transport = build(
+        connectTimeout: const Duration(milliseconds: 20),
+        reconnectPolicy: const PusherInboundReconnectPolicy(
+          initialDelay: Duration(milliseconds: 1),
+          maxDelay: Duration(milliseconds: 1),
+          idleDelay: Duration(milliseconds: 1),
+          hardResetAfterRepeatedErrors: 1,
+        ),
+      );
+      await transport.connect();
+      fake.hangConnect = true;
+      fake.errorHandler!(StateError('boom'), () {});
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(logs.where((String l) => l.contains('performing hard reset')).length, greaterThan(2));
+      await transport.disconnect();
+      final int connects = fake.connectCalls;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(fake.connectCalls, connects);
+    });
+
     group('a stop outlives what was in progress', () {
       test('lifecycle events after a stop change nothing, and a socket they report is closed', () async {
         transport = build();

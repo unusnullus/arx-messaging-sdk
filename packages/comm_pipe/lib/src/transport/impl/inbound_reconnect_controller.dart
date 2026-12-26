@@ -37,21 +37,25 @@ String formatInboundConnectionError({required Object? error, required String? la
 
 /// Tunable parameters for [PusherInboundReconnectController].
 ///
-/// Defaults: backoff 500 ms → 1 s → 2 s → 5 s → 10 s, capped at 15 s,
-/// ± 20 % jitter, hard-reset after 3 consecutive errors of the same
-/// runtime type.
+/// All the numbers are here. Defaults: 500 ms → [growth] (1 s → 2 s → 5 s → 10 s) → [maxDelay] (15 s) for about the first four minutes,
+/// then [idleDelay] (a minute). Whoever waits for a server that was restarted should not wait much longer than it did, and not everybody
+/// should come back in the same second: hence the short [maxDelay] and the large [jitterFraction]. The minute is for the battery, when
+/// a server stays away. Hard reset after 3 consecutive errors of the same runtime type.
 class PusherInboundReconnectPolicy {
-  /// First backoff delay (attempt 1). Subsequent attempts grow by the
-  /// schedule defined inside the controller (1 s, 2 s, 5 s, 10 s) and
-  /// are capped at [maxDelay].
+  /// First backoff delay (attempt 1). Subsequent attempts grow by [growth]
+  /// and are capped at [maxDelay].
   final Duration initialDelay;
 
-  /// Hard cap on the backoff delay regardless of attempt count.
+  /// The delays of attempts 2 to 5. From then on it is [maxDelay].
+  static const List<Duration> growth = <Duration>[Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 5), Duration(seconds: 10)];
+
+  /// Hard cap on the backoff delay regardless of attempt count, jitter included.
   final Duration maxDelay;
 
-  /// Symmetric jitter applied to every scheduled delay. With
-  /// [jitterFraction] = 0.2 and a base of 1 s the actual delay is
-  /// uniformly chosen from [800 ms, 1200 ms].
+  /// Jitter applied to every backoff delay. With [jitterFraction] = 0.5
+  /// and a base of 1 s the actual delay is uniformly chosen from
+  /// [500 ms, 1500 ms]; near [maxDelay] from half of the base to [maxDelay].
+  /// The [idleDelay] keeps ± 20 %.
   final double jitterFraction;
 
   /// Number of consecutive errors with the same `runtimeType` after
@@ -78,9 +82,9 @@ class PusherInboundReconnectPolicy {
   const PusherInboundReconnectPolicy({
     this.initialDelay = const Duration(milliseconds: 500),
     this.maxDelay = const Duration(seconds: 15),
-    this.jitterFraction = 0.2,
+    this.jitterFraction = 0.5,
     this.hardResetAfterRepeatedErrors = 3,
-    this.idleAfterAttempts = 8,
+    this.idleAfterAttempts = 25,
     this.idleDelay = const Duration(seconds: 60),
   }) : assert(idleAfterAttempts > 0, 'idleAfterAttempts must be >= 1');
 }
@@ -193,6 +197,9 @@ class PusherInboundReconnectController {
   bool _stopped = false;
   bool _halted = false;
   bool _actionInFlight = false;
+
+  /// Whether the action that is running has failed, by an error that came meanwhile. The next attempt is scheduled when it is over.
+  bool _actionFailed = false;
   Duration? _lastScheduledDelay;
   ReconnectAttemptKind? _lastScheduledKind;
 
@@ -239,8 +246,7 @@ class PusherInboundReconnectController {
     // connectivity edge; this poll is the safety net for
     // predicate/transport disagreement.
     if (!isNetworkAvailable()) {
-      if (_actionInFlight || _pendingTimer != null) return;
-      _scheduleIdleProbe(reason: 'network unavailable');
+      _scheduleNext();
       return;
     }
 
@@ -252,7 +258,20 @@ class PusherInboundReconnectController {
       _lastErrorTypeName = typeName;
     }
 
-    if (_actionInFlight || _pendingTimer != null) {
+    _scheduleNext();
+  }
+
+  /// Schedules the next attempt, unless one is pending. While an action runs this only notes that it failed: a hard reset is awaited, and
+  /// the error of its own connect arrives before it is over. Dropping that error left nothing scheduled at all.
+  void _scheduleNext() {
+    if (_stopped || _halted) return;
+    if (_actionInFlight) {
+      _actionFailed = true;
+      return;
+    }
+    if (_pendingTimer != null) return;
+    if (!isNetworkAvailable()) {
+      _scheduleIdleProbe(reason: 'network unavailable');
       return;
     }
 
@@ -268,7 +287,7 @@ class PusherInboundReconnectController {
     onLog?.call(
       LogLevel.warn,
       'reconnect scheduled: attempt=$_attempts kind=${kind.name} delayMs=${delay.inMilliseconds} '
-      'consecutiveSameType=$_consecutiveSameTypeErrors errorType=$typeName',
+      'consecutiveSameType=$_consecutiveSameTypeErrors errorType=$_lastErrorTypeName',
     );
     onAttemptScheduled?.call();
 
@@ -282,6 +301,7 @@ class PusherInboundReconnectController {
   /// fresh `establishedConnection` lifecycle transition. Cancels any
   /// pending reconnect timer — the connection is healthy again.
   void onLifecycleEstablished() {
+    _actionFailed = false;
     final bool hadProgress = _attempts > 0 || _consecutiveSameTypeErrors > 0;
     _attempts = 0;
     _consecutiveSameTypeErrors = 0;
@@ -298,6 +318,7 @@ class PusherInboundReconnectController {
   /// tight loop. Cancels any pending timer.
   void markAuthFailure() {
     if (_halted) return;
+    _actionFailed = false;
     _halted = true;
     _pendingTimer?.cancel();
     _pendingTimer = null;
@@ -309,6 +330,7 @@ class PusherInboundReconnectController {
   /// underlying client has been torn down.
   void stop() {
     if (_stopped) return;
+    _actionFailed = false;
     _stopped = true;
     _pendingTimer?.cancel();
     _pendingTimer = null;
@@ -318,6 +340,7 @@ class PusherInboundReconnectController {
   /// connection cycle starts with clean attempt counters and the
   /// auth-halt and stop flags cleared.
   void resume() {
+    _actionFailed = false;
     _stopped = false;
     _halted = false;
     _attempts = 0;
@@ -330,7 +353,7 @@ class PusherInboundReconnectController {
   /// predicate reports offline. Coalescing works exactly like a normal
   /// attempt: the pending timer suppresses further [onError] scheduling.
   void _scheduleIdleProbe({required String reason}) {
-    final Duration delay = _jitter(policy.idleDelay);
+    final Duration delay = _idleDelay();
     _lastScheduledDelay = delay;
     _lastScheduledKind = ReconnectAttemptKind.refresh;
     onLog?.call(LogLevel.warn, 'reconnect idle probe scheduled ($reason): delayMs=${delay.inMilliseconds}');
@@ -344,41 +367,26 @@ class PusherInboundReconnectController {
   Duration _computeDelay(int attempt) {
     // PRD-229 A3 — prolonged-outage floor: past the ladder, settle on
     // the slow idle poll instead of hammering at maxDelay forever.
-    // Deliberately BEFORE the maxDelay clamp (idleDelay > maxDelay).
-    if (attempt >= policy.idleAfterAttempts) {
-      return _jitter(policy.idleDelay);
-    }
+    if (attempt >= policy.idleAfterAttempts) return _idleDelay();
 
-    Duration base;
-    switch (attempt) {
-      case 1:
-        base = policy.initialDelay;
-        break;
-      case 2:
-        base = const Duration(seconds: 1);
-        break;
-      case 3:
-        base = const Duration(seconds: 2);
-        break;
-      case 4:
-        base = const Duration(seconds: 5);
-        break;
-      case 5:
-        base = const Duration(seconds: 10);
-        break;
-      default:
-        base = policy.maxDelay;
-    }
-    if (base > policy.maxDelay) base = policy.maxDelay;
-    return _jitter(base);
+    final int step = attempt - 2;
+    final Duration base = step < 0
+        ? policy.initialDelay
+        : step < PusherInboundReconnectPolicy.growth.length
+        ? PusherInboundReconnectPolicy.growth[step]
+        : policy.maxDelay;
+    return _between(base * (1 - policy.jitterFraction), base * (1 + policy.jitterFraction));
   }
 
-  Duration _jitter(Duration base) {
-    final double jitterRange = policy.jitterFraction * 2.0;
-    final double multiplier = 1.0 + (_clock.nextDouble() * jitterRange - policy.jitterFraction);
-    final int jitteredMs = (base.inMilliseconds * multiplier).round();
-    return Duration(milliseconds: jitteredMs);
+  /// Uniformly between [low] and [high]. The part above the policy's maxDelay is not cut off but spread below it: cut off, everybody who
+  /// waits longest would come back at the same time.
+  Duration _between(Duration low, Duration high) {
+    final Duration top = high < policy.maxDelay ? high : policy.maxDelay;
+    final Duration bottom = low < top ? low : top;
+    return bottom + (top - bottom) * _clock.nextDouble();
   }
+
+  Duration _idleDelay() => policy.idleDelay * (0.8 + 0.4 * _clock.nextDouble());
 
   Future<void> _runAction(ReconnectAttemptKind kind) async {
     if (_stopped || _halted) return;
@@ -398,9 +406,14 @@ class PusherInboundReconnectController {
         }
       });
     } catch (error) {
+      _actionFailed = true;
       onLog?.call(LogLevel.error, 'reconnect action failed: kind=${kind.name} error=${error.runtimeType}');
     } finally {
       _actionInFlight = false;
+      if (_actionFailed) {
+        _actionFailed = false;
+        _scheduleNext();
+      }
     }
   }
 }

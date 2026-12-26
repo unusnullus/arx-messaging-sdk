@@ -132,8 +132,8 @@ class PusherChannelsRuntimeConfig {
 
   /// Reconnect policy applied to inbound transport errors. Default is
   /// the conservative production policy (500 ms initial → 15 s cap,
-  /// ± 20 % jitter, hard reset after 3 consecutive same-type errors,
-  /// PRD-229 A3: 60 s idle poll from attempt 8).
+  /// ± 50 % jitter, hard reset after 3 consecutive same-type errors,
+  /// PRD-229 A3: 60 s idle poll from attempt 25).
   final PusherInboundReconnectPolicy reconnectPolicy;
 
   /// PRD-229 A3 — optional connectivity predicate injected by the app
@@ -1108,10 +1108,12 @@ class _PusherChannelsRuntimeRunner {
     if (_disposed || _stopped) return;
     try {
       await _client.connect().timeout(config.connectTimeout);
-    } on TimeoutException {
+    } on TimeoutException catch (error) {
       config.onLog?.call(LogLevel.error, 'hard reset: connect timed out after ${config.connectTimeout.inSeconds}s');
+      _reconnect.onError(error);
     } catch (error) {
       config.onLog?.call(LogLevel.error, 'hard reset: connect threw: ${error.runtimeType}');
+      _reconnect.onError(error);
     }
   }
 
