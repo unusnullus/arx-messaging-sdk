@@ -778,6 +778,88 @@ void main() {
       );
     });
 
+    group('AM-5290: a rebuild that waits for the old client to close', () {
+      /// The clients that were told to connect, by number: a rebuild discards one and makes the next.
+      int connectsOfTheLastClient() => fake.connectsByClient[fake.recycleCalls] ?? 0;
+
+      Future<void> healthy() async {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.emitSubscriptionSucceeded('private-test');
+        await pump();
+      }
+
+      setUp(() async {
+        transport = build(disconnectTimeout: const Duration(milliseconds: 60));
+        await transport.connect();
+        await healthy();
+        fake.hangDisconnect = true;
+      });
+
+      for (final (String name, Future<void> Function() overtake) in <(String, Future<void> Function())>[
+        ('another rebuild', () => transport.rebuild()),
+        (
+          'a stop and a start',
+          () async {
+            await transport.disconnect();
+            await transport.connect();
+          },
+        ),
+      ]) {
+        test('$name overtakes it: the client that stays is connected', () async {
+          final Future<void> first = transport.rebuild();
+          await pump();
+          fake.hangDisconnect = false;
+          await overtake();
+          await healthy();
+          await first;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          expect(connectsOfTheLastClient(), greaterThan(0), reason: 'connected=${transport.isConnected}');
+          await healthy();
+          expect(transport.isConnected, isTrue);
+          expect(logs.where((String l) => l.contains('subscription succeeded')).length, greaterThan(1));
+        });
+      }
+
+      test('one whose connect already hangs does not hold up the next', () async {
+        fake
+          ..hangDisconnect = false
+          ..hangConnect = true;
+        unawaited(transport.rebuild());
+        await pump();
+        expect((fake.recycleCalls, connectsOfTheLastClient()), (1, 1));
+        fake.hangConnect = false;
+        unawaited(transport.rebuild());
+        await pump();
+        expect((fake.recycleCalls, connectsOfTheLastClient()), (2, 1));
+      });
+
+      test('a stop during it is the last word', () async {
+        final Future<void> first = transport.rebuild();
+        await pump();
+        final int connects = fake.connectCalls;
+        await transport.disconnect();
+        await first;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(fake.connectCalls, connects);
+        expect(transport.isConnected, isFalse);
+      });
+
+      test('of two rebuilds one that begins anew decides the delays', () async {
+        for (int i = 0; i < 3; i++) {
+          fake.errorHandler!(StateError('away'), () {});
+          await pump();
+        }
+        final Future<void> first = transport.rebuild(keepBackoff: true);
+        await pump();
+        fake.hangDisconnect = false;
+        await Future.wait(<Future<void>>[first, transport.rebuild()]);
+        fake.errorHandler!(StateError('away'), () {});
+        await pump();
+        expect(logs.lastWhere((String l) => l.contains('reconnect scheduled')), contains('attempt=1 '));
+      });
+    });
+
     // ── The absolute floor: discard the client entirely ────────────────
 
     test('T9-a: rebuild() discards the client and re-subscribes the NEW lifecycle stream', () async {
@@ -1011,6 +1093,9 @@ class _FakeClientAdapter implements PusherClientAdapter {
   final StreamController<String> _errors = StreamController<String>.broadcast();
 
   int connectCalls = 0;
+
+  /// How often each client was told to connect, by the number of clients before it.
+  final Map<int, int> connectsByClient = <int, int>{};
   int disconnectCalls = 0;
   int subscribeCalls = 0;
   int unsubscribeCalls = 0;
@@ -1044,6 +1129,7 @@ class _FakeClientAdapter implements PusherClientAdapter {
   @override
   Future<void> connect() {
     connectCalls++;
+    connectsByClient.update(recycleCalls, (int n) => n + 1, ifAbsent: () => 1);
     if (hangConnect) return Completer<void>().future;
     final Completer<void>? gate = connectGate;
     if (gate != null) return gate.future;

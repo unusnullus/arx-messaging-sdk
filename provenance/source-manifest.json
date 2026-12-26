@@ -1557,9 +1557,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "source_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "candidate_sha256": "f7071969dc2574730d33cfc07711d5652209de7aa6fb1dcd82d86f7ad296a1db",
+      "candidate_sha256": "b74f9694c936c909835f368ad0eec998e0356d8ad21872f4a6ec5d297701c9bb",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization. AM-5290: Limit every connection from the moment it begins."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization. AM-5290: Limit every connection from the moment it begins. AM-5290: Share a rebuild that waits for the old client."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
@@ -2135,7 +2135,7 @@
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "source_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "candidate_sha256": "9a388c48a96ba9b0dc510c728274ca21cf6574312701c1baa0aea1853704c334",
+      "candidate_sha256": "e399e8c4094cb0b6b4cb90358d968552adc51ac7b7ecf342a8607dd1ba9b425a",
       "adaptation": null,
       "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Verify that a hung hard reset is followed by another."
     },

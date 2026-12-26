@@ -1167,42 +1167,62 @@ class _PusherChannelsRuntimeRunner {
   /// bug report says is the only thing that works.
   ///
   /// [keepBackoff]: see [InboundTransport.rebuild].
-  Future<void> rebuildClient({bool keepBackoff = false}) async {
-    if (_disposed) return;
-    config.onLog?.call(LogLevel.warn, 'transport rebuild: discarding the Pusher client and reconnecting from scratch');
+  Future<void> rebuildClient({bool keepBackoff = false}) {
+    // Two at once, after a wake-up on another network: the second shares the one that is running. Each would discard the client of the other.
+    _rebuildKeepsBackoff = keepBackoff && (_rebuilding == null || _rebuildKeepsBackoff);
+    return _rebuilding ??= _rebuildClient();
+  }
 
-    // Tear down everything that belongs to the old client, and do it before the
-    // first await so no in-flight lifecycle event can act on half-old state.
+  /// Until the new client is there. Its connect may take its time: whoever asks then gets another one.
+  Future<void>? _rebuilding;
+  bool _rebuildKeepsBackoff = false;
+
+  /// Everything that belongs to the client there is now. The first part is done before the first await, so no in-flight lifecycle event can
+  /// act on half-old state.
+  Future<void> _forgetClient() async {
     _newConnectionTry();
-    await _lifecycleSubscription.cancel();
+    final Future<void> cancelled = _lifecycleSubscription.cancel();
     _connected = false;
     _connecting = false;
     _lastLifecycle = null;
     _connectedSince = null;
     _latestRefresh = null; // Belongs to the old client; a fresh one re-supplies it.
     _reconnect.stop();
+    await cancelled;
     await _cancelChannelSubscriptions();
+  }
 
+  Future<void> _rebuildClient() async {
+    if (_disposed) return;
+    config.onLog?.call(LogLevel.warn, 'transport rebuild: discarding the Pusher client and reconnecting from scratch');
     try {
-      await _client.disconnect().timeout(config.disconnectTimeout);
-    } on TimeoutException {
-      config.onLog?.call(LogLevel.warn, 'transport rebuild: disconnect timed out — discarding the client anyway');
-    } catch (_) {
-      // The client may already be unusable; that is why we are here.
+      await _forgetClient();
+
+      try {
+        await _client.disconnect().timeout(config.disconnectTimeout);
+      } on TimeoutException {
+        config.onLog?.call(LogLevel.warn, 'transport rebuild: disconnect timed out — discarding the client anyway');
+      } catch (_) {
+        // The client may already be unusable; that is why we are here.
+      }
+
+      // Once more: a stop and a start may have connected the old client while this waited for it.
+      await _forgetClient();
+      await _client.recycle();
+      if (_disposed) return;
+
+      // A fresh client means a fresh lifecycle stream — re-subscribe or we would
+      // never hear `establishedConnection` again.
+      _client.registerConnectionErrorHandler(_handleConnectionError);
+      _lifecycleSubscription = _client.lifecycleStream.listen((PusherChannelsClientLifeCycleState state) {
+        unawaited(_handleLifecycle(state));
+      });
+    } finally {
+      _rebuilding = null;
     }
 
-    await _client.recycle();
-    if (_disposed) return;
-
-    // A fresh client means a fresh lifecycle stream — re-subscribe or we would
-    // never hear `establishedConnection` again.
-    _client.registerConnectionErrorHandler(_handleConnectionError);
-    _lifecycleSubscription = _client.lifecycleStream.listen((PusherChannelsClientLifeCycleState state) {
-      unawaited(_handleLifecycle(state));
-    });
-
     if (_stopped) return;
-    await _connect(keepAttempts: keepBackoff);
+    await _connect(keepAttempts: _rebuildKeepsBackoff);
   }
 
   Future<void> _handleLifecycle(PusherChannelsClientLifeCycleState state) async {
