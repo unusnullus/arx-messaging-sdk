@@ -135,7 +135,49 @@ class SignalCodec {
   /// Pipeline: base64 → [decrypt if policy] → gunzip → JSON.
   /// On failure: throws [DecryptionFailure] but NEVER modifies the session. A
   /// [PeerIdentityException] passes through unwrapped.
-  Future<Map<String, dynamic>> decode(String encodedPayload, {required String senderId, required String eventTypeWireValue}) async {
+  Future<Map<String, dynamic>> decode(String encodedPayload, {required String senderId, required String eventTypeWireValue}) =>
+      _decode(encodedPayload, senderId: senderId, eventTypeWireValue: eventTypeWireValue);
+
+  /// AM-5301 — [decode], but [store] is awaited with the payload before the
+  /// one-time key that opened it is stored as used
+  /// ([SignalDecryptionService.decryptBytes], `beforeCommit`). If [store]
+  /// throws, the key is as before and this throws a [DecryptionFailure]. Not
+  /// called for a type that is not encrypted, on a protocol store without
+  /// transactions, nor for a payload that cannot be
+  /// read: that one fails as in [decode], with its key used.
+  Future<Map<String, dynamic>> decodeStoring(
+    String encodedPayload, {
+    required String senderId,
+    required String eventTypeWireValue,
+    required Future<void> Function(Map<String, dynamic> payload) store,
+  }) => _decode(encodedPayload, senderId: senderId, eventTypeWireValue: eventTypeWireValue, store: store);
+
+  /// PRD-141 Phase D2 — the decrypt before it stays on the calling (UI) isolate
+  /// because the libsignal session store is not isolate-portable, but the
+  /// post-decrypt plaintext pipeline (gunzip → utf8 → jsonDecode) is pure
+  /// byte/string work. For large payloads it is worth moving off the UI
+  /// isolate; small payloads decode inline because `Isolate.run`'s
+  /// spawn + copy cost would dominate the tiny parse it replaces. The
+  /// threshold is a named constant so it can be re-tuned from a trace.
+  Future<Map<String, dynamic>> _readPayload(Uint8List bytes, String eventTypeWireValue) async {
+    if (_acceptUncompressedPayloads && !hasGzipMagic(bytes)) {
+      final Map<String, dynamic> payload = decodeUncompressedJson(bytes);
+      _onLog?.call(
+        LogLevel.info,
+        'decode: non-gzip payload accepted (AM-1809 fallback) eventType=$eventTypeWireValue '
+        'bytes=${bytes.length}',
+      );
+      return payload;
+    }
+    return decodeOffThread(bytes.length) ? decodeCompressedJsonOffThread(bytes) : decodeCompressedJson(bytes);
+  }
+
+  Future<Map<String, dynamic>> _decode(
+    String encodedPayload, {
+    required String senderId,
+    required String eventTypeWireValue,
+    Future<void> Function(Map<String, dynamic> payload)? store,
+  }) async {
     final bool willDecrypt = _encryptionPolicy.shouldEncrypt(eventTypeWireValue);
     _onLog?.call(
       LogLevel.debug,
@@ -164,10 +206,26 @@ class SignalCodec {
       _onLog?.call(LogLevel.debug, 'decode: base64 decoded eventType=$eventTypeWireValue wireBytes=${wireBytes.length}');
 
       Uint8List decompressInput;
+      Map<String, dynamic>? stored;
       if (willDecrypt) {
         try {
           final SignalProtocolAddress address = _addressParser.parse(senderId);
-          final DecryptionResult result = await _decryptionService.decryptBytes(wireBytes, address);
+          final DecryptionResult result = store == null || !_decryptionService.canHoldBack
+              ? await _decryptionService.decryptBytes(wireBytes, address)
+              : await _decryptionService.decryptBytes(
+                  wireBytes,
+                  address,
+                  beforeCommit: (Uint8List plaintext) async {
+                    final Map<String, dynamic> payload;
+                    try {
+                      payload = await _readPayload(plaintext, eventTypeWireValue);
+                    } catch (_) {
+                      return; // Read again below, where it fails as without [store].
+                    }
+                    await store(payload);
+                    stored = payload;
+                  },
+                );
           decompressInput = result.bytes;
           _onLog?.call(
             LogLevel.debug,
@@ -184,26 +242,7 @@ class SignalCodec {
         _onLog?.call(LogLevel.debug, 'decode: plaintext (policy) eventType=$eventTypeWireValue');
       }
 
-      // PRD-141 Phase D2 — the decrypt above stays on the calling (UI) isolate
-      // because the libsignal session store is not isolate-portable, but the
-      // post-decrypt plaintext pipeline (gunzip → utf8 → jsonDecode) is pure
-      // byte/string work. For large payloads it is worth moving off the UI
-      // isolate; small payloads decode inline because `Isolate.run`'s
-      // spawn + copy cost would dominate the tiny parse it replaces. The
-      // threshold is a named constant so it can be re-tuned from a trace.
-      final Map<String, dynamic> result;
-      if (_acceptUncompressedPayloads && !hasGzipMagic(decompressInput)) {
-        result = decodeUncompressedJson(decompressInput);
-        _onLog?.call(
-          LogLevel.info,
-          'decode: non-gzip payload accepted (AM-1809 fallback) eventType=$eventTypeWireValue '
-          'bytes=${decompressInput.length}',
-        );
-      } else {
-        result = decodeOffThread(decompressInput.length)
-            ? await decodeCompressedJsonOffThread(decompressInput)
-            : decodeCompressedJson(decompressInput);
-      }
+      final Map<String, dynamic> result = stored ?? await _readPayload(decompressInput, eventTypeWireValue);
       _onLog?.call(
         LogLevel.debug,
         'decode: done eventType=$eventTypeWireValue '

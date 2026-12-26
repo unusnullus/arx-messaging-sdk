@@ -105,8 +105,10 @@ abstract final class CommPipeDI {
         onFetchDrain: config.onFetchDrain,
         beforeQuarantine: config.beforeQuarantine,
         awaitInboundCommit: config.awaitInboundCommit,
+        isDurableContent: config.isDurableContent,
         wasContentCommitted: config.wasContentCommitted,
         wasHandledElsewhere: config.wasHandledElsewhere,
+        mayKeepDecoded: config.mayKeepDecoded,
         acquireDecodeLease: config.acquireDecodeLease,
       ),
     );

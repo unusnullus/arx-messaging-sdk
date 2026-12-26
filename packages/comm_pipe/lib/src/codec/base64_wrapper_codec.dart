@@ -9,7 +9,7 @@ import 'event_codec.dart';
 /// `true`. The DI/factory layer is responsible for wiring up the
 /// registrations from a registry; this codec itself unconditionally
 /// adds (and strips) the outer base64 layer.
-class Base64WrapperCodec implements EventCodec {
+class Base64WrapperCodec implements StoringEventCodec {
   final EventCodec _inner;
 
   const Base64WrapperCodec({required EventCodec inner}) : _inner = inner;
@@ -29,5 +29,21 @@ class Base64WrapperCodec implements EventCodec {
   }) async {
     final String decoded = utf8.decode(base64Decode(encodedPayload));
     return _inner.decode(decoded, senderId: senderId, type: type, encryptionType: encryptionType);
+  }
+
+  @override
+  Future<Map<String, dynamic>> decodeStoring(
+    String encodedPayload, {
+    required String senderId,
+    required EventType type,
+    required Future<void> Function(Map<String, dynamic> payload) store,
+    String? encryptionType,
+  }) async {
+    final EventCodec inner = _inner;
+    if (inner is! StoringEventCodec) {
+      return decode(encodedPayload, senderId: senderId, type: type, encryptionType: encryptionType);
+    }
+    final String decoded = utf8.decode(base64Decode(encodedPayload));
+    return inner.decodeStoring(decoded, senderId: senderId, type: type, store: store, encryptionType: encryptionType);
   }
 }

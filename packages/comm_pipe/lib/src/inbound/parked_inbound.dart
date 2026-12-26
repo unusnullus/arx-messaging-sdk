@@ -1,3 +1,4 @@
+import '../codec/event_codec.dart';
 import '../types/envelope.dart';
 
 /// AM-3856 — one inbound event the pipe decoded and dispatched, which the host
@@ -32,8 +33,18 @@ final class ParkedInboundEntry {
   /// would have confirmed the first time.
   final bool awaitsDurableCommit;
 
-  /// How many times the pipe has handed this entry over again.
+  /// How often it was handed over again and the process ended without an answer.
   final int redeliveries;
+
+  /// AM-5301 — whether the host has shown the hole of this one, which it could
+  /// not save yet.
+  final bool isHoleShown;
+
+  /// When it was parked, in milliseconds; 0 for an entry not read from a store.
+  final int parkedAt;
+
+  /// AM-5301 — what has to be in the store for this one to be parked.
+  final ParkedInboundOrigin origin;
 
   const ParkedInboundEntry({
     required this.eventId,
@@ -43,12 +54,34 @@ final class ParkedInboundEntry {
     required this.payload,
     required this.awaitsDurableCommit,
     this.redeliveries = 0,
+    this.isHoleShown = false,
+    this.parkedAt = 0,
+    this.origin = ParkedInboundOrigin.host,
     this.cleartextChatId,
     this.parkSeq = 0,
   });
 }
 
+/// AM-5301 — where a [ParkedInboundEntry] comes from.
+enum ParkedInboundOrigin {
+  /// Its inbound row, which it replaces. Without that the store was cleared
+  /// meanwhile, and nothing may come back.
+  row,
+
+  /// It is parked already and the host gives it back: only its
+  /// [ParkedInboundEntry.redeliveries] start again. Without its entry it was
+  /// settled meanwhile.
+  parked,
+
+  /// The host had it alone.
+  host,
+}
+
 /// AM-3856 — optional store capability: keep decoded envelopes across a stop.
+///
+/// AM-5301 — also how durable content survives an end of the process: a codec
+/// that uses up a one-time key has its payload parked before that key is settled
+/// ([StoringEventCodec]), if the host lets it be kept.
 ///
 /// Lifecycle of one entry:
 ///   1. [parkDecodedInbound] writes it, and in the same transaction deletes its
@@ -57,9 +90,17 @@ final class ParkedInboundEntry {
 ///      dropped at ingest; the parked copy is now the durable one);
 ///   2. the pipe redelivers it, from the stored payload, once per session;
 ///   3. the host's commit confirmation (`markCommitted`) deletes it, or, for an
-///      entry nothing confirms, the pipe deletes it one pass after redelivery.
+///      entry nothing confirms, the pipe deletes it one pass after redelivery;
+///   4. one the host cannot save is deleted as well, once its hole is shown.
+/// An event with the id of a parked one is never taken in, also when the dedup
+/// ledger has forgotten it.
 abstract interface class DecodedInboundParkingStore {
-  /// Parks [entries] atomically. An entry already parked keeps its first copy.
+  /// Parks [entries] atomically, each as its [ParkedInboundEntry.origin] allows.
+  /// The order is that of [entries], among what is parked already.
+  /// An entry already parked keeps its first copy, and its
+  /// [ParkedInboundEntry.redeliveries] start again at zero: the host was alive
+  /// to give it back. Nothing is parked when the store was cleared since the
+  /// call.
   /// Each entry takes the `into` chat id from its inbound row, when it has one.
   /// Returns how many entries are parked after the call.
   Future<int> parkDecodedInbound(List<ParkedInboundEntry> entries);
@@ -74,6 +115,14 @@ abstract interface class DecodedInboundParkingStore {
   /// Counts one more redelivery of [eventId].
   Future<void> markParkedRedelivered(String eventId);
 
+  /// AM-5301 — the host answered that it could not save [eventId] yet: its
+  /// [ParkedInboundEntry.redeliveries] start again at zero.
+  Future<void> markParkedAnswered(String eventId);
+
+  /// AM-5301 — marks [eventId]'s hole as shown. Returns whether this call did
+  /// it: not if it was, nor if the entry is gone.
+  Future<bool> markParkedHoleShown(String eventId);
+
   /// Removes [eventId]'s parked entry, if any.
   Future<void> deleteParked(String eventId);
 }
@@ -83,6 +132,21 @@ abstract interface class DecodedInboundParkingStore {
 /// [DecodedInboundParkingStore].
 abstract interface class DecodedInboundParking {
   /// Parks [envelopes]; returns how many are parked. Never throws: an envelope
-  /// it could not park is logged and counted out.
+  /// it could not park is logged and counted out. This writes down what the
+  /// host gives, also what `mayKeepDecoded` refused: its key is used up, and
+  /// without this it would be gone.
   Future<int> parkDecodedInbound(List<Envelope> envelopes);
+}
+
+/// AM-5301 — optional facade capability: a third answer besides
+/// `confirmInboundCommitted` and `confirmInboundFailed`, for an envelope that is
+/// `Envelope.isKept`. A committed one is gone, also when the host never wants
+/// it, and so is a failed one once its hole is shown.
+abstract interface class KeptInboundRetry {
+  /// The host could not save [eventId] now and may be able to later, on a full
+  /// disk above all. Its hole shows at once, and the envelope is handed over
+  /// again at every start of the process, with `Envelope.isRetry`, for a week
+  /// after it came. Returns false when nothing is kept of it: then the host
+  /// reports it as failed. Never throws.
+  Future<bool> retryKeptInbound(String eventId, String reason);
 }

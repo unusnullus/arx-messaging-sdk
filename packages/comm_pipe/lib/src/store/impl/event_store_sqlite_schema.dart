@@ -15,7 +15,10 @@ class EventStoreSqliteSchema {
   /// The header's `application_id` when no count in the file is an earlier version's: from its creation, or once
   /// [EventStoreSqlite.requeueInFlight] has reset them. It must stay so: any other number has the counts start again. Earlier
   /// versions leave it alone, so it needs no new schema version, which they would refuse to open.
-  static const int countsAreOwn = 1;
+  static const int countsAreOwn = 2;
+
+  /// AM-5301 — the same without the parked envelopes: an AM-5288 version has only reset the rows.
+  static const int rowCountsAreOwn = 1;
 
   static const String outboundTable = 'cp_outbound_events';
   static const String inboundTable = 'cp_inbound_events';
@@ -35,6 +38,9 @@ class EventStoreSqliteSchema {
     db.execute('PRAGMA journal_mode = WAL;');
     db.execute('PRAGMA synchronous = NORMAL;');
     db.execute('PRAGMA busy_timeout = $busyTimeoutMs;');
+    // AM-5301 — decoded content passes through here until the host has committed
+    // it: what is deleted is overwritten, not only marked as free.
+    db.execute('PRAGMA secure_delete = ON;');
     // A spontaneous WAL checkpoint inside COMMIT writes the whole WAL back
     // into an App Group file; iOS kills the process (0xdead10cc) if
     // suspension lands mid-pwrite. Reclaim happens at open (TRUNCATE) and on
@@ -49,6 +55,7 @@ class EventStoreSqliteSchema {
       _createSchemaV2(db);
       db.execute('PRAGMA application_id = $countsAreOwn;');
       _setUserVersion(db, currentSchemaVersion);
+      _addParkedOrderIndex(db);
       _validateSchema(db);
       return;
     }
@@ -75,6 +82,8 @@ class EventStoreSqliteSchema {
       }
     }
 
+    _addParkedHoleShown(db);
+    _addParkedOrderIndex(db);
     _validateSchema(db);
   }
 
@@ -257,9 +266,32 @@ class EventStoreSqliteSchema {
         awaits_durable_commit INTEGER NOT NULL DEFAULT 0,
         redeliveries INTEGER NOT NULL DEFAULT 0,
         parked_at INTEGER NOT NULL,
-        cleartext_chat_id TEXT
+        cleartext_chat_id TEXT,
+        hole_shown INTEGER NOT NULL DEFAULT 0
       );
       ''');
+  }
+
+  /// AM-5301 — with content kept until the host has saved it, thousands can wait at once: neither the next place in their order nor a
+  /// page of them may read them all. Without a new version, as [_addParkedHoleShown].
+  static void _addParkedOrderIndex(sqlite.Database db) =>
+      db.execute('CREATE INDEX IF NOT EXISTS idx_cp_inbound_parked_order ON $inboundParkedTable(park_seq);');
+
+  /// AM-5301 — a column of its own and no new version, so the version before opens the file as well: it reads and writes the table
+  /// without it.
+  static void _addParkedHoleShown(sqlite.Database db) {
+    if (_columnExists(db, inboundParkedTable, 'hole_shown')) return;
+    db.execute('BEGIN IMMEDIATE;');
+    try {
+      // Another process may have been quicker.
+      if (!_columnExists(db, inboundParkedTable, 'hole_shown')) {
+        db.execute('ALTER TABLE $inboundParkedTable ADD COLUMN hole_shown INTEGER NOT NULL DEFAULT 0;');
+      }
+      db.execute('COMMIT;');
+    } catch (_) {
+      db.execute('ROLLBACK;');
+      rethrow;
+    }
   }
 
   static void _migrateV1ToV2(sqlite.Database db) {

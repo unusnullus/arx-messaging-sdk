@@ -28,6 +28,7 @@ class SecureMessengerImpl
         SecureMessenger,
         CheckedInboundQueueSettlement,
         DecodedInboundParking,
+        KeptInboundRetry,
         RecipientScopedDeliveryTracking,
         PostQuantumKeyLifecycle {
   final CommPipe _commPipe;
@@ -149,6 +150,9 @@ class SecureMessengerImpl
 
   @override
   Future<void> confirmInboundFailed(String eventId, String reason) => _commPipe.confirmInboundFailed(eventId, reason);
+
+  @override
+  Future<bool> retryKeptInbound(String eventId, String reason) => _commPipe.retryKeptInbound(eventId, reason);
 
   /// AM-3856 — see `CommPipe.parkDecodedInbound`. Call before [shutdown].
   @override

@@ -180,6 +180,14 @@ class CommPipeConfig {
   /// "not handled".
   final Future<bool> Function(String eventId)? wasHandledElsewhere;
 
+  /// AM-5301 — whether the decoded payload of an inbound event may be kept in the event store until the host confirms its
+  /// commit. The pipe asks for durable content only ([awaitInboundCommit]), after the decode and before the one-time key it
+  /// used is settled, so the content survives an end of the process at any moment. It is kept as plaintext in the event
+  /// store's file: answer `false` for whatever must never be written down. Everything that encrypts or decrypts waits for the
+  /// answer, so give it at once, and never by way of the messenger.
+  /// `null` (the default) or an error keeps nothing.
+  final FutureOr<bool> Function(EventType type, Map<String, dynamic> payload, String? sender)? mayKeepDecoded;
+
   /// AM-4509 (PRD-329 D7) — the host's lease around a decode pass: the push handler and the app can both advance the Signal
   /// ratchet, so they must never decode at once. The pipe awaits it once per pass over the pending rows (only when there is
   /// work) and calls the returned callback when the pass ends. It returns `null` when the lease could not be had: the pass
@@ -243,6 +251,7 @@ class CommPipeConfig {
     this.isDurableContent,
     this.wasContentCommitted,
     this.wasHandledElsewhere,
+    this.mayKeepDecoded,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
     this.settleEncoded,
@@ -271,7 +280,7 @@ enum CommPipeConnectionState { idle, connecting, connected, disconnected, failed
 /// );
 /// await pipe.start();
 /// ```
-class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
+class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, KeptInboundRetry {
   final CommPipeConfig config;
   final CodecRegistry _codecs;
   final StatusTracker _statusTracker;
@@ -385,6 +394,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       isDurableContent: config.isDurableContent,
       wasContentCommitted: config.wasContentCommitted,
       wasHandledElsewhere: config.wasHandledElsewhere,
+      mayKeepDecoded: config.mayKeepDecoded,
       acquireDecodeLease: config.acquireDecodeLease,
     );
 
@@ -442,6 +452,9 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   /// The caller must only invoke this for a failure that provably PRECEDES its
   /// content commit — see [InboundPipe.confirmFailed].
   Future<void> confirmInboundFailed(String eventId, String reason) => _inbound.confirmFailed(eventId, reason);
+
+  @override
+  Future<bool> retryKeptInbound(String eventId, String reason) => _inbound.retryKept(eventId, reason);
 
   /// Stop both pipes. Safe to call multiple times.
   /// Whether the inbound pass is halted for suspend (see [quiesceForSuspend]).
@@ -570,6 +583,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   Future<void> clearStore() async {
     final EventStore? store = _store;
     if (store == null) return;
+    _inbound.discardRunning();
     _outbound.discardRunning();
     await store.clear();
   }

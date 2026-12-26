@@ -83,6 +83,7 @@ export 'package:comm_pipe/comm_pipe.dart'
         CommPipeConnectionState,
         CommPipeSuspendOutcome,
         DecodedInboundParking,
+        KeptInboundRetry,
         // LogLevel and LogFn are re-exported from pipe_log above
         Envelope,
         EventAck,

@@ -62,6 +62,10 @@ class SignalDecryptionService {
            ? null
            : PeerIdentityGate(store: protocolStore, verifier: identityVerifier, changes: identityChanges, onLog: onLog);
 
+  /// AM-5301 — whether a decrypt can be taken back: a store without
+  /// transactions has stored the used key before `beforeCommit` could run.
+  bool get canHoldBack => _protocolStore is TransactionalProtocolStore;
+
   /// Decrypts [ciphertext] from [sender].
   ///
   /// The message type ([SignalMessage] or [PreKeySignalMessage], version 3 or
@@ -77,23 +81,54 @@ class SignalDecryptionService {
   /// Throws a [PeerIdentityException] when the sender's identity key is not
   /// admitted. Nothing is consumed or written, so the same bytes can be
   /// decrypted again later.
-  Future<DecryptionResult> decryptBytes(Uint8List ciphertext, SignalProtocolAddress sender) {
+  ///
+  /// AM-5301 — [beforeCommit] is awaited with the plaintext inside the protocol
+  /// transaction, after everything that can refuse the message and before the
+  /// key it used is stored as used. If it throws, the transaction is rolled back
+  /// and the same bytes can be decrypted again; no event is published for that.
+  /// It holds up every other use of the key store, and must not use it itself.
+  /// Only where [canHoldBack]; elsewhere it is refused before anything is read.
+  Future<DecryptionResult> decryptBytes(
+    Uint8List ciphertext,
+    SignalProtocolAddress sender, {
+    Future<void> Function(Uint8List plaintext)? beforeCommit,
+  }) {
+    if (beforeCommit != null && !canHoldBack) {
+      throw UnsupportedError('beforeCommit needs a TransactionalProtocolStore');
+    }
     final PeerIdentityGate? gate = _gate;
     if (gate != null) {
-      return _decryptJudged(gate, Uint8List.fromList(ciphertext), sender);
+      return _decryptJudged(gate, Uint8List.fromList(ciphertext), sender, beforeCommit);
     }
     return sessionCryptoMutex.run(
       sender.getName(),
       () => _publishing(
-        (List<CryptoEvent> events) => runProtocolTransaction(_protocolStore, () => _decryptBytesLocked(ciphertext, sender, events)),
+        (List<CryptoEvent> events) =>
+            runProtocolTransaction(_protocolStore, () => _decryptBeforeCommit(ciphertext, sender, events, beforeCommit)),
       ),
     );
   }
 
-  Future<DecryptionResult> _decryptJudged(PeerIdentityGate gate, Uint8List ciphertext, SignalProtocolAddress sender) async {
+  Future<DecryptionResult> _decryptBeforeCommit(
+    Uint8List ciphertext,
+    SignalProtocolAddress sender,
+    List<CryptoEvent> events,
+    Future<void> Function(Uint8List plaintext)? beforeCommit,
+  ) async {
+    final DecryptionResult result = await _decryptBytesLocked(ciphertext, sender, events);
+    await beforeCommit?.call(result.bytes);
+    return result;
+  }
+
+  Future<DecryptionResult> _decryptJudged(
+    PeerIdentityGate gate,
+    Uint8List ciphertext,
+    SignalProtocolAddress sender,
+    Future<void> Function(Uint8List plaintext)? beforeCommit,
+  ) async {
     final IdentityKey? claimed = await _claimedIdentity(ciphertext, sender);
     return _publishing((List<CryptoEvent> events) async {
-      Future<DecryptionResult> apply() => _decryptBytesLocked(ciphertext, sender, events);
+      Future<DecryptionResult> apply() => _decryptBeforeCommit(ciphertext, sender, events, beforeCommit);
       if (claimed == null) {
         return sessionCryptoMutex.run(sender.getName(), () => runProtocolTransaction(_protocolStore, apply));
       }
