@@ -32,7 +32,7 @@ final class LocalInbound implements InboundTransport {
   @override
   Future<void> reconnect() => connect();
   @override
-  Future<void> rebuild() => connect();
+  Future<void> rebuild({bool keepBackoff = false}) => connect();
   @override
   Future<void> waitForConnection({Duration timeout = const Duration(seconds: 10)}) async {
     if (!connected) throw StateError('Local inbound is disconnected');

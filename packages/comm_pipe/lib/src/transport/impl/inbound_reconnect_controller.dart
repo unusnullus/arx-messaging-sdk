@@ -65,14 +65,16 @@ class PusherInboundReconnectPolicy {
   /// a hard reset.
   final int hardResetAfterRepeatedErrors;
 
-  /// PRD-229 A3 — attempt count at which the backoff leaves the
+  /// PRD-229 A3 — how long the backoff waits in all, attempts themselves not counted, before it leaves the
   /// [maxDelay] plateau and settles on the [idleDelay] slow poll. A
   /// prolonged outage (flaky proxy, server that accepts TCP but drops
   /// the ws upgrade) otherwise retries TLS + auth + upgrade every
-  /// [maxDelay] forever — each attempt is several radio wakeups.
-  final int idleAfterAttempts;
+  /// [maxDelay] forever — each attempt is several radio wakeups. A time and
+  /// not a number of attempts: with short random delays a number is reached
+  /// too early, and an outage of three minutes then ends in a minute's wait.
+  final Duration idleAfter;
 
-  /// PRD-229 A3 — slow-poll cadence once [idleAfterAttempts] is
+  /// PRD-229 A3 — slow-poll cadence once [idleAfter] is
   /// reached, and the probe cadence while the injected
   /// network-availability predicate reports offline. Must be ≥
   /// [maxDelay]; the counters still reset on `establishedConnection`,
@@ -84,9 +86,9 @@ class PusherInboundReconnectPolicy {
     this.maxDelay = const Duration(seconds: 15),
     this.jitterFraction = 0.5,
     this.hardResetAfterRepeatedErrors = 3,
-    this.idleAfterAttempts = 25,
+    this.idleAfter = const Duration(minutes: 4),
     this.idleDelay = const Duration(seconds: 60),
-  }) : assert(idleAfterAttempts > 0, 'idleAfterAttempts must be >= 1');
+  });
 }
 
 /// Test seam for [PusherInboundReconnectController].
@@ -154,7 +156,7 @@ class PusherInboundReconnectController {
   }) : assert(
          policy.idleDelay >= policy.maxDelay,
          'PusherInboundReconnectPolicy.idleDelay must be >= maxDelay — a lower '
-         'idle floor would make reconnects MORE aggressive past idleAfterAttempts. '
+         'idle floor would make reconnects MORE aggressive past idleAfter. '
          '(Enforced here because Duration comparison is not const-evaluable in '
          'the policy\'s const constructor.)',
        ),
@@ -192,6 +194,9 @@ class PusherInboundReconnectController {
 
   Timer? _pendingTimer;
   int _attempts = 0;
+
+  /// The delays of these attempts together, for [PusherInboundReconnectPolicy.idleAfter].
+  Duration _waited = Duration.zero;
   String? _lastErrorTypeName;
   int _consecutiveSameTypeErrors = 0;
   bool _stopped = false;
@@ -281,6 +286,7 @@ class PusherInboundReconnectController {
 
     _attempts++;
     final Duration delay = _computeDelay(_attempts);
+    _waited += delay;
     _lastScheduledDelay = delay;
     _lastScheduledKind = kind;
 
@@ -303,6 +309,7 @@ class PusherInboundReconnectController {
   void onLifecycleEstablished() {
     _actionFailed = false;
     final bool hadProgress = _attempts > 0 || _consecutiveSameTypeErrors > 0;
+    _waited = Duration.zero;
     _attempts = 0;
     _consecutiveSameTypeErrors = 0;
     _lastErrorTypeName = null;
@@ -339,10 +346,14 @@ class PusherInboundReconnectController {
   /// Re-arms the controller. Called from `_connect()` so a fresh
   /// connection cycle starts with clean attempt counters and the
   /// auth-halt and stop flags cleared.
-  void resume() {
+  ///
+  /// [keepAttempts] is for a connection that is made anew while the outage goes on: the backoff goes on too.
+  void resume({bool keepAttempts = false}) {
     _actionFailed = false;
     _stopped = false;
     _halted = false;
+    if (keepAttempts) return;
+    _waited = Duration.zero;
     _attempts = 0;
     _consecutiveSameTypeErrors = 0;
     _lastErrorTypeName = null;
@@ -367,7 +378,7 @@ class PusherInboundReconnectController {
   Duration _computeDelay(int attempt) {
     // PRD-229 A3 — prolonged-outage floor: past the ladder, settle on
     // the slow idle poll instead of hammering at maxDelay forever.
-    if (attempt >= policy.idleAfterAttempts) return _idleDelay();
+    if (_waited >= policy.idleAfter) return _idleDelay();
 
     final int step = attempt - 2;
     final Duration base = step < 0

@@ -353,6 +353,138 @@ void main() {
       expect(fake.connectCalls, connects);
     });
 
+    group('AM-5290: with hard resets from the third error on', () {
+      const PusherInboundReconnectPolicy quick = PusherInboundReconnectPolicy(
+        initialDelay: Duration(milliseconds: 1),
+        maxDelay: Duration(milliseconds: 1),
+        idleDelay: Duration(milliseconds: 1),
+      );
+      int hardResets() => logs.where((String l) => l.contains('performing hard reset')).length;
+      int scheduled() => logs.where((String l) => l.contains('reconnect scheduled')).length;
+
+      /// Three errors in a row, each with a refresh that brings nothing, until the hard reset has begun.
+      Future<void> untilHardReset() async {
+        for (int i = 0; i < 3; i++) {
+          fake.errorHandler!(StateError('boom'), () {});
+          await Future<void>.delayed(const Duration(milliseconds: 8));
+        }
+        expect(hardResets(), 1);
+      }
+
+      test('a hard reset that hangs does not end it', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 40), reconnectPolicy: quick);
+        await transport.connect();
+        fake.hangConnect = true;
+        await untilHardReset();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(hardResets(), greaterThan(2));
+      });
+
+      test('a refresh whose connect hangs does not end it', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 20), reconnectPolicy: quick);
+        await transport.connect();
+        int refreshes = 0;
+        fake.errorHandler!(StateError('boom'), () => refreshes++);
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(refreshes, greaterThan(1));
+        expect(hardResets(), greaterThan(0), reason: 'and it escalates like any error that repeats');
+      });
+
+      test('a refresh that brings the connection back is left alone afterwards', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 30), reconnectPolicy: quick);
+        await transport.connect();
+        fake.errorHandler!(StateError('boom'), () => fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        fake.emitSubscriptionSucceeded('private-test');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(scheduled(), 1);
+        expect(transport.isConnected, isTrue);
+      });
+
+      for (final (String name, Future<void> Function() replace) in <(String, Future<void> Function())>[
+        ('a rebuild', () => transport.rebuild()),
+        (
+          'a stop and a start',
+          () async {
+            await transport.disconnect();
+            await transport.connect();
+          },
+        ),
+      ]) {
+        test('a hard reset that $name replaced leaves the new connection alone', () async {
+          transport = build(connectTimeout: const Duration(milliseconds: 60), reconnectPolicy: quick);
+          await transport.connect();
+          fake.hangConnect = true;
+          await untilHardReset();
+          fake.hangConnect = false;
+          await replace();
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+          await pump();
+          fake.emitSubscriptionSucceeded('private-test');
+          await pump();
+          final (int, int, int) before = (fake.connectCalls, fake.disconnectCalls, scheduled());
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          expect((fake.connectCalls, fake.disconnectCalls, scheduled()), before);
+          expect(transport.isConnected, isTrue);
+        });
+      }
+
+      test('a first connect that a rebuild replaced leaves the new connection alone', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 60), reconnectPolicy: quick);
+        fake.hangConnect = true;
+        unawaited(transport.connect());
+        await pump();
+        fake.hangConnect = false;
+        await transport.rebuild();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.emitSubscriptionSucceeded('private-test');
+        await pump();
+        final (int, int) before = (fake.connectCalls, fake.disconnectCalls);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect((fake.connectCalls, fake.disconnectCalls, scheduled()), (before.$1, before.$2, 0));
+      });
+
+      test('the heartbeat rebuilds at the pace of the outage, the host and a start begin anew', () async {
+        transport = build(
+          reconnectPolicy: const PusherInboundReconnectPolicy(
+            initialDelay: Duration(milliseconds: 1),
+            maxDelay: Duration(milliseconds: 1),
+            jitterFraction: 0,
+            idleAfter: Duration(milliseconds: 3),
+            idleDelay: Duration(minutes: 1),
+          ),
+        );
+        await transport.connect();
+        String last() => logs.lastWhere((String l) => l.contains('reconnect scheduled'));
+        for (int i = 0; i < 4; i++) {
+          fake.errorHandler!(StateError('away'), () {});
+          await Future<void>.delayed(const Duration(milliseconds: 6));
+        }
+        expect(last(), contains('attempt=4 '));
+        for (int i = 5; i < 8; i++) {
+          await transport.rebuild(keepBackoff: true);
+          fake.errorHandler!(StateError('away'), () {});
+          await pump();
+          expect(last(), contains('attempt=$i '));
+          expect(int.parse(RegExp(r'delayMs=(\d+)').firstMatch(last())![1]!), greaterThanOrEqualTo(48000));
+        }
+        for (final Future<void> Function() begin in <Future<void> Function()>[
+          transport.rebuild,
+          () async {
+            await transport.disconnect();
+            await transport.connect();
+          },
+        ]) {
+          await transport.rebuild(keepBackoff: true);
+          await begin();
+          fake.errorHandler!(StateError('away'), () {});
+          await pump();
+          expect(last(), contains('attempt=1 '));
+        }
+      });
+    });
+
     group('a stop outlives what was in progress', () {
       test('lifecycle events after a stop change nothing, and a socket they report is closed', () async {
         transport = build();

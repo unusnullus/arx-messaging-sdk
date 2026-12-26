@@ -75,7 +75,7 @@ void main() {
     test('T2-c: delay caps at policy.maxDelay (15 s) for attempts 6-7, then hits the PRD-229 idle floor', () async {
       clock.fixedDouble = 0.5;
       final PusherInboundReconnectController c = PusherInboundReconnectController(
-        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0, idleAfterAttempts: 8),
+        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0, idleAfter: Duration(seconds: 48)),
         onRefresh: actions.recordRefresh,
         onHardReset: actions.recordHardReset,
         clock: clock,
@@ -87,7 +87,7 @@ void main() {
       }
 
       // First 5 follow the schedule; attempts 6-7 are capped at 15 s;
-      // attempt 8 (idleAfterAttempts here) settles on the 60 s idle poll.
+      // attempt 8 (idleAfter is over) settles on the 60 s idle poll.
       expect(clock.scheduledDelays.skip(5).take(2).toList(), List<Duration>.filled(2, const Duration(seconds: 15)));
       expect(clock.scheduledDelays.last, const Duration(seconds: 60));
     });
@@ -288,10 +288,10 @@ void main() {
 
     // ── PRD-229 A3 T2-n — prolonged-outage idle floor ──────────────
 
-    test('T2-n: attempts at and beyond idleAfterAttempts stay on the 60 s idle poll', () async {
+    test('T2-n: attempts past idleAfter stay on the 60 s idle poll', () async {
       clock.fixedDouble = 0.5;
       final PusherInboundReconnectController c = PusherInboundReconnectController(
-        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0, idleAfterAttempts: 8),
+        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0, idleAfter: Duration(seconds: 48)),
         onRefresh: actions.recordRefresh,
         onHardReset: actions.recordHardReset,
         clock: clock,
@@ -438,10 +438,11 @@ void main() {
         });
       }
 
-      test('for 60 s, with the shortest and the longest delays every time: within 15 s as well', () async {
-        for (final double chance in <double>[0, 0.999]) {
+      test('for three minutes, whatever is drawn every time: within 15 s as well', () async {
+        for (int i = 0; i < 100; i++) {
+          final double chance = i / 100;
           expect(
-            await outage(const Duration(seconds: 60), _FakeReconnectClock()..fixedDouble = chance),
+            await outage(const Duration(minutes: 3), _FakeReconnectClock()..fixedDouble = chance),
             lessThanOrEqualTo(const Duration(seconds: 15)),
           );
         }
@@ -460,6 +461,44 @@ void main() {
         }
         final Duration before = clock.scheduledDelays.reversed.skip(1).reduce((Duration a, Duration b) => a + b);
         expect(before.inSeconds, inInclusiveRange(210, 270));
+      });
+
+      /// Six minutes away, with a rebuild by the heartbeat every 90 s.
+      Future<PusherInboundReconnectController> sixMinutesAway() async {
+        final PusherInboundReconnectController c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock..fixedDouble = 0.5,
+        );
+        Duration now = Duration.zero;
+        Duration rebuilt = Duration.zero;
+        while (now < const Duration(minutes: 6)) {
+          c.onError(const SocketException('away'));
+          now += clock.scheduledDelays.last;
+          await clock.fireAndSettle();
+          if (now - rebuilt >= const Duration(seconds: 90)) {
+            rebuilt = now;
+            c
+              ..stop()
+              ..resume(keepAttempts: true);
+          }
+        }
+        return c;
+      }
+
+      test('a connection made anew while the server is away goes on with the backoff', () async {
+        await sixMinutesAway();
+        expect(clock.scheduledDelays.last, const Duration(seconds: 60));
+      });
+
+      test('after minutes without internet another network comes, its first attempt fails: the second follows at once', () async {
+        final PusherInboundReconnectController c = await sixMinutesAway();
+        c
+          ..stop()
+          ..resume()
+          ..onError(const SocketException('not ready yet'));
+        expect(clock.scheduledDelays.last, const Duration(milliseconds: 500));
       });
 
       test('the longest delays are spread, not gathered at 15 s', () async {

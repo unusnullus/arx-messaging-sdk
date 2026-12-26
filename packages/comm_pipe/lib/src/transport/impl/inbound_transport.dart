@@ -133,7 +133,7 @@ class PusherChannelsRuntimeConfig {
   /// Reconnect policy applied to inbound transport errors. Default is
   /// the conservative production policy (500 ms initial → 15 s cap,
   /// ± 50 % jitter, hard reset after 3 consecutive same-type errors,
-  /// PRD-229 A3: 60 s idle poll from attempt 25).
+  /// PRD-229 A3: 60 s idle poll after four minutes).
   final PusherInboundReconnectPolicy reconnectPolicy;
 
   /// PRD-229 A3 — optional connectivity predicate injected by the app
@@ -288,7 +288,7 @@ class PusherProtocolInboundTransport implements InboundTransport {
   /// PRD-253 — runtime hook that discards and rebuilds the underlying client.
   /// `null` for externally-supplied runtimes; [rebuild] then falls back to
   /// [reconnect].
-  final Future<void> Function()? _rebuildRuntime;
+  final Future<void> Function({bool keepBackoff})? _rebuildRuntime;
 
   final StreamController<RawInboundEvent> _controller = StreamController<RawInboundEvent>.broadcast();
   final StreamController<void> _liveness = StreamController<void>.broadcast();
@@ -307,7 +307,7 @@ class PusherProtocolInboundTransport implements InboundTransport {
     required PusherInboundRuntime runtime,
     required PusherInboundTransportConfig config,
     required Future<void> Function()? disposeRuntime,
-    Future<void> Function()? rebuildRuntime,
+    Future<void> Function({bool keepBackoff})? rebuildRuntime,
   }) : _runtime = runtime,
        _config = config,
        _disposeRuntime = disposeRuntime,
@@ -410,16 +410,16 @@ class PusherProtocolInboundTransport implements InboundTransport {
   /// lifecycle stream. Falls back to [reconnect] for an externally-supplied
   /// runtime that has no rebuild hook.
   @override
-  Future<void> rebuild() async {
+  Future<void> rebuild({bool keepBackoff = false}) async {
     if (_disposed) return;
-    final Future<void> Function()? hook = _rebuildRuntime;
+    final Future<void> Function({bool keepBackoff})? hook = _rebuildRuntime;
     if (hook == null) {
       await reconnect();
       return;
     }
     await _framesSub?.cancel();
     _framesSub = null;
-    await hook();
+    await hook(keepBackoff: keepBackoff);
     _ensureListening();
     await _runtime.onConnected?.call();
   }
@@ -772,6 +772,20 @@ class _PusherChannelsRuntimeRunner {
   // error path.
   void Function()? _latestRefresh;
 
+  /// Counts what makes or ends a connection. A connect whose time runs out reports it only while it is the latest: one that was replaced
+  /// would otherwise tear down the connection that replaced it.
+  int _connectionTry = 0;
+
+  /// Ends a refresh that brings neither a connection nor an error.
+  Timer? _refreshDeadline;
+
+  int _newConnectionTry() {
+    _refreshDeadline?.cancel();
+    return ++_connectionTry;
+  }
+
+  bool _isGivenUp(int connectionTry) => connectionTry != _connectionTry || _connected || _disposed || _stopped;
+
   _PusherChannelsRuntimeRunner({
     required this.config,
     FutureOr<void> Function(String eventName, Map<String, dynamic>? payload)? onFilteredEvent,
@@ -813,8 +827,14 @@ class _PusherChannelsRuntimeRunner {
           unawaited(_hardReset());
           return;
         }
+        final int own = _newConnectionTry();
         try {
           refresh();
+          _refreshDeadline = Timer(config.connectTimeout, () {
+            if (own != _connectionTry || _disposed || _stopped) return;
+            config.onLog?.call(LogLevel.error, 'reconnect: refresh brought nothing in ${config.connectTimeout.inSeconds}s');
+            _reconnect.onError(TimeoutException('refresh', config.connectTimeout));
+          });
         } catch (error) {
           config.onLog?.call(LogLevel.error, 'reconnect refresh() threw: ${error.runtimeType}');
           unawaited(_hardReset());
@@ -880,6 +900,7 @@ class _PusherChannelsRuntimeRunner {
   void _handleConnectionError(Object? error, void Function() refresh) {
     if (_disposed) return;
     _errorsSinceStartup++;
+    _refreshDeadline?.cancel();
     _latestRefresh = refresh;
     config.onLog?.call(
       LogLevel.error,
@@ -917,7 +938,7 @@ class _PusherChannelsRuntimeRunner {
     connectionEvents: _connectionEventsController.stream,
   );
 
-  Future<void> _connect() async {
+  Future<void> _connect({bool keepAttempts = false}) async {
     // PRD-253 — `resume()` BEFORE the guard. `_disconnect()` calls
     // `_reconnect.stop()`, and `resume()` used to sit after this early return.
     // If a queued `establishedConnection` set `_connected = true` while
@@ -925,10 +946,11 @@ class _PusherChannelsRuntimeRunner {
     // the ladder stayed `stopped` for the life of the process — `onError`
     // returns immediately while stopped, so even the subscription-ack deadline
     // became a no-op and only the heartbeat watchdog remained.
-    _reconnect.resume();
+    _reconnect.resume(keepAttempts: keepAttempts);
     _stopped = false;
     if (_connected || _connecting) return;
     _connecting = true;
+    final int own = _newConnectionTry();
     _armHealthTimer();
     try {
       // PRD-253 WS-1 — bounded. See [PusherChannelsRuntimeConfig.connectTimeout]
@@ -945,7 +967,7 @@ class _PusherChannelsRuntimeRunner {
       // Hand it to the ladder rather than swallowing it: a timeout is exactly
       // the "connection failed" signal the ladder exists to back off on, and
       // repeated timeouts escalate to a hard reset like any other error type.
-      _reconnect.onError(error);
+      if (!_isGivenUp(own)) _reconnect.onError(error);
     } finally {
       _connecting = false;
     }
@@ -1051,6 +1073,7 @@ class _PusherChannelsRuntimeRunner {
   }
 
   Future<void> _disconnect() async {
+    _newConnectionTry();
     _stopped = true;
     _connected = false;
     _connecting = false;
@@ -1089,6 +1112,9 @@ class _PusherChannelsRuntimeRunner {
   Future<void> _hardReset() async {
     if (_disposed) return;
     config.onLog?.call(LogLevel.warn, 'reconnect: performing hard reset (disconnect + connect)');
+    final int own = _newConnectionTry();
+    // It refreshes the connection that ends here. Without a new one the next attempt is a hard reset again, whose connect has a deadline.
+    _latestRefresh = null;
     // PRD-253 §8.5 — clear runner state EXPLICITLY. This path bypasses
     // `_disconnect()` and used to rely on `client.disconnect()` emitting a
     // `disconnected` lifecycle event to clear the flags for it. But
@@ -1105,15 +1131,15 @@ class _PusherChannelsRuntimeRunner {
     } catch (error) {
       config.onLog?.call(LogLevel.error, 'hard reset: disconnect threw: ${error.runtimeType}');
     }
-    if (_disposed || _stopped) return;
+    if (_disposed || _stopped || own != _connectionTry) return;
     try {
       await _client.connect().timeout(config.connectTimeout);
     } on TimeoutException catch (error) {
       config.onLog?.call(LogLevel.error, 'hard reset: connect timed out after ${config.connectTimeout.inSeconds}s');
-      _reconnect.onError(error);
+      if (!_isGivenUp(own)) _reconnect.onError(error);
     } catch (error) {
       config.onLog?.call(LogLevel.error, 'hard reset: connect threw: ${error.runtimeType}');
-      _reconnect.onError(error);
+      if (!_isGivenUp(own)) _reconnect.onError(error);
     }
   }
 
@@ -1126,12 +1152,15 @@ class _PusherChannelsRuntimeRunner {
   /// has a one-way `_isDisposed` latch and its channel cache is only cleared by
   /// `dispose()`. This is the in-process equivalent of the app restart that the
   /// bug report says is the only thing that works.
-  Future<void> rebuildClient() async {
+  ///
+  /// [keepBackoff]: see [InboundTransport.rebuild].
+  Future<void> rebuildClient({bool keepBackoff = false}) async {
     if (_disposed) return;
     config.onLog?.call(LogLevel.warn, 'transport rebuild: discarding the Pusher client and reconnecting from scratch');
 
     // Tear down everything that belongs to the old client, and do it before the
     // first await so no in-flight lifecycle event can act on half-old state.
+    _newConnectionTry();
     await _lifecycleSubscription.cancel();
     _connected = false;
     _connecting = false;
@@ -1160,7 +1189,7 @@ class _PusherChannelsRuntimeRunner {
     });
 
     if (_stopped) return;
-    await _connect();
+    await _connect(keepAttempts: keepBackoff);
   }
 
   Future<void> _handleLifecycle(PusherChannelsClientLifeCycleState state) async {
@@ -1182,6 +1211,7 @@ class _PusherChannelsRuntimeRunner {
     if (state == PusherChannelsClientLifeCycleState.establishedConnection) {
       _connected = true;
       _connectedSince = DateTime.now();
+      _refreshDeadline?.cancel();
       _reconnect.onLifecycleEstablished();
       // PRD-253 WS-0 — `info`, not `debug`: at the production `commPipeInbound`
       // level `establishedConnection` was invisible, which made "the socket came
