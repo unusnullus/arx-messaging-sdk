@@ -1036,6 +1036,7 @@ class InboundPipe {
       // [requeueInFlight] re-delivers (handlers are idempotent by
       // event/message id).
       final List<String> dispatchedEventIds = <String>[];
+      int reached = entries.length;
 
       for (final entry in entries) {
         // AM-1724 — bail out of the batch once shutdown has been requested.
@@ -1059,9 +1060,39 @@ class InboundPipe {
 
         // Claimed when its turn comes, not with the whole batch ahead: only an
         // event that was started counts as delivered ([requeueInFlight]).
-        if (!await _store.markProcessing(entry.eventId)) {
+        final bool isClaimed;
+        try {
+          isClaimed = await _store.markProcessing(entry.eventId);
+        } catch (error) {
+          // A store that cannot write now: stop here, and settle below what was handed over before it. The next tick goes on, so
+          // the pass counts only what it reached: a full batch would be followed by another at once.
+          reached = entries.indexOf(entry);
+          _maybeHasWork = true;
+          _log(
+            LogLevel.warn,
+            'inbound event cannot be claimed (it and the rest stay `pending`): eventId=${entry.eventId} error=${error.runtimeType}',
+          );
+          break;
+        }
+        if (!isClaimed) {
           _log(LogLevel.debug, 'skipping inbound event already processing: eventId=${entry.eventId} eventName=${entry.eventName}');
           continue;
+        }
+
+        // Asked again: a store may take its time over a claim. After a shutdown it may be closed, so the row stays `processing` for the
+        // next start; before a suspend the row goes back as it was, not started.
+        if (_shutdownRequested) {
+          _log(LogLevel.info, 'inbound pass abandoned after a claim: shutdown wait resolved (eventId=${entry.eventId} stays `processing`)');
+          break;
+        }
+        if (_haltedForSuspend) {
+          _log(LogLevel.info, 'inbound pass halted after a claim for suspend: eventId=${entry.eventId} back to pending');
+          try {
+            await _store.markRetryable(entry.eventId, attempts: entry.attempts, nextAttemptAt: nowMs, lastError: 'halted-for-suspend');
+          } catch (error) {
+            _log(LogLevel.warn, 'could not release a halted claim (stays processing): eventId=${entry.eventId} error=${error.runtimeType}');
+          }
+          break;
         }
 
         try {
@@ -1322,7 +1353,7 @@ class InboundPipe {
         }
       }
 
-      return entries.length;
+      return reached;
     } finally {
       _releaseDecodeLease(releaseDecodeLease);
       _processing = false;

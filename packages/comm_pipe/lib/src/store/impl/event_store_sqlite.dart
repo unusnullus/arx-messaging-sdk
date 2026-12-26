@@ -1139,8 +1139,30 @@ class EventStoreSqlite
   @override
   Future<InboundQueueSettlementResult> settleInboundQueueDurably(String eventId) => settleInboundQueueAtomically(eventId);
 
+  /// The header's `application_id` once [_dropInheritedCounts] has run, and it must stay so: any other number has the counts start
+  /// again. Earlier versions leave it alone, so it needs no new schema version, which they would refuse to open.
+  static const int _countsAreOwn = 1;
+
+  /// An earlier version counted every row of a batch at each start, whether it had been opened or not. What it counted says
+  /// nothing about a single row: all start at zero, once per file. Rows it had already stopped trying are taken back in
+  /// [requeueInFlight].
+  void _dropInheritedCounts() {
+    if (_select('PRAGMA application_id;').first.columnAt(0) == _countsAreOwn) return;
+    _exec('BEGIN IMMEDIATE;');
+    try {
+      _exec('UPDATE $_inboundTable SET requeue_count = 0 WHERE requeue_count <> 0 AND status <> ?', <Object?>[_inboundFailed]);
+      _exec('PRAGMA application_id = $_countsAreOwn;');
+      _exec('COMMIT;');
+    } catch (_) {
+      _exec('ROLLBACK;');
+      rethrow;
+    }
+  }
+
   @override
   Future<int> requeueInFlight() async {
+    _dropInheritedCounts();
+
     // Rows an earlier version stopped trying are tried again, once: from now
     // on the cap below writes another reason.
     _exec(
@@ -1151,6 +1173,7 @@ class EventStoreSqlite
       ''',
       <Object?>[_inboundPending, _inboundFailed, 'commit-ledger: exceeded requeue cap ($_maxInboundRequeues)'],
     );
+    final int takenBack = (_select('SELECT changes() AS count').first['count'] as int?) ?? 0;
 
     // PRD-235C W4 — poison cap: a durable event whose app commit never succeeds
     // (commit_ledger keeps it PROCESSING) would otherwise be re-delivered every
@@ -1190,10 +1213,13 @@ class EventStoreSqlite
     if (requeued > 0) {
       _log(LogLevel.info, 'requeueInFlight requeued $requeued in-flight inbound row(s) from a previous session');
     }
+    if (takenBack > 0) {
+      _log(LogLevel.info, 'requeueInFlight took back $takenBack inbound row(s) an earlier version had stopped trying');
+    }
     if (quarantined > 0) {
       _log(LogLevel.warn, 'requeueInFlight quarantined $quarantined inbound row(s) exceeding the requeue cap ($_maxInboundRequeues)');
     }
-    return requeued;
+    return takenBack + requeued;
   }
 
   @override
