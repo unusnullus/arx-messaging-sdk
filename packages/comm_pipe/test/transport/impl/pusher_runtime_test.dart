@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:comm_pipe/comm_pipe.dart';
 import 'package:dart_pusher_channels/dart_pusher_channels.dart' show PusherChannelsClientLifeCycleState;
+import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
 import '../../fixtures/test_event_types.dart';
@@ -528,6 +529,119 @@ void main() {
           await pump();
           expect(last(), contains('attempt=1 '));
         }
+      });
+    });
+
+    group('AM-5290: every connection being made has a limit', () {
+      int attempts() => logs.where((String l) => l.contains('reconnect scheduled')).length;
+
+      /// Runs [make] in fake time on a connection that was healthy before.
+      void inFakeTime(void Function(FakeAsync time) make) {
+        fakeAsync((FakeAsync time) {
+          transport = build(connectTimeout: const Duration(seconds: 20), subscriptionAckTimeout: const Duration(seconds: 30));
+          unawaited(transport.connect());
+          time.flushMicrotasks();
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+          time.flushMicrotasks();
+          fake.emitSubscriptionSucceeded('private-test');
+          time.flushMicrotasks();
+          logs.clear();
+          make(time);
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
+      }
+
+      /// The library's states while it connects: it closes the old socket and waits a second, and only then begins.
+      void connecting(FakeAsync time) {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.reconnecting);
+        time.elapse(const Duration(seconds: 6));
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+        time.flushMicrotasks();
+      }
+
+      for (final int seconds in <int>[8, 19]) {
+        test('one the library makes by itself and that needs $seconds s gets there', () {
+          inFakeTime((FakeAsync time) {
+            connecting(time);
+            time.elapse(Duration(seconds: seconds));
+            fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+            time.flushMicrotasks();
+            fake.emitSubscriptionSucceeded('private-test');
+            time.elapse(const Duration(minutes: 5));
+            expect(attempts(), 0);
+          });
+        });
+      }
+
+      test('one the library makes by itself and that hangs is given up after 20 s', () {
+        inFakeTime((FakeAsync time) {
+          connecting(time);
+          time.elapse(const Duration(milliseconds: 19900));
+          expect(attempts(), 0);
+          time.elapse(const Duration(milliseconds: 200));
+          expect(attempts(), 1);
+        });
+      });
+
+      for (final int seconds in <int>[8, 19]) {
+        test('a refresh whose connection needs $seconds s from its beginning gets there', () {
+          int refreshes = 0;
+          fakeAsync((FakeAsync time) {
+            transport = build(
+              connectTimeout: const Duration(seconds: 20),
+              subscriptionAckTimeout: const Duration(seconds: 30),
+              reconnectPolicy: const PusherInboundReconnectPolicy(jitterFraction: 0),
+            );
+            unawaited(transport.connect());
+            time.flushMicrotasks();
+            fake.errorHandler!(StateError('cut'), () => refreshes++);
+            time.elapse(const Duration(milliseconds: 600));
+            connecting(time);
+            time.elapse(Duration(seconds: seconds));
+            fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+            time.flushMicrotasks();
+            fake.emitSubscriptionSucceeded('private-test');
+            time.elapse(const Duration(minutes: 5));
+            unawaited(transport.disconnect());
+            time.elapse(const Duration(minutes: 1));
+          });
+          expect(refreshes, 1);
+          expect(attempts(), 1);
+        });
+      }
+
+      test('a wait for the connection that replaces a hanging one, and hangs itself, does not end it', () {
+        fakeAsync((FakeAsync time) {
+          transport = build(connectTimeout: const Duration(seconds: 20));
+          final Completer<void> first = fake.connectGate = Completer<void>();
+          unawaited(transport.connect());
+          time.elapse(const Duration(seconds: 5));
+          // The library completes the connect before when a new one begins.
+          fake.connectGate = Completer<void>();
+          unawaited(transport.waitForConnection(timeout: const Duration(seconds: 3)).then((_) {}, onError: (Object _) {}));
+          first.complete();
+          time.elapse(const Duration(milliseconds: 19900));
+          expect(attempts(), 0);
+          time.elapse(const Duration(milliseconds: 200));
+          expect(attempts(), 1);
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
+      });
+
+      test('a connect that runs out counts as one failure, not two', () {
+        fakeAsync((FakeAsync time) {
+          transport = build(connectTimeout: const Duration(seconds: 20));
+          fake.hangConnect = true;
+          unawaited(transport.connect());
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+          time.elapse(const Duration(seconds: 25));
+          expect(logs.where((String l) => l.contains('timed out after')), hasLength(1));
+          expect(logs.where((String l) => l.contains('no connection and no error')), isEmpty);
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
       });
     });
 

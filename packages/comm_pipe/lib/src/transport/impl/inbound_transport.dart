@@ -776,11 +776,22 @@ class _PusherChannelsRuntimeRunner {
   /// would otherwise tear down the connection that replaced it.
   int _connectionTry = 0;
 
-  /// Ends a refresh that brings neither a connection nor an error.
-  Timer? _refreshDeadline;
+  /// Gives up a connection that brings neither itself nor an error. Whoever starts one, the library too, which reconnects by itself after a
+  /// connection ended.
+  Timer? _connectDeadline;
+
+  void _armConnectDeadline() {
+    _connectDeadline?.cancel();
+    final int own = _connectionTry;
+    _connectDeadline = Timer(config.connectTimeout, () {
+      if (own != _connectionTry || _disposed || _stopped) return;
+      config.onLog?.call(LogLevel.error, 'reconnect: no connection and no error in ${config.connectTimeout.inSeconds}s');
+      _reconnect.onError(TimeoutException('connect', config.connectTimeout));
+    });
+  }
 
   int _newConnectionTry() {
-    _refreshDeadline?.cancel();
+    _connectDeadline?.cancel();
     return ++_connectionTry;
   }
 
@@ -827,14 +838,11 @@ class _PusherChannelsRuntimeRunner {
           unawaited(_hardReset());
           return;
         }
-        final int own = _newConnectionTry();
+        _newConnectionTry();
         try {
           refresh();
-          _refreshDeadline = Timer(config.connectTimeout, () {
-            if (own != _connectionTry || _disposed || _stopped) return;
-            config.onLog?.call(LogLevel.error, 'reconnect: refresh brought nothing in ${config.connectTimeout.inSeconds}s');
-            _reconnect.onError(TimeoutException('refresh', config.connectTimeout));
-          });
+          // Again when the connection really begins: before that the library closes the old one and waits a second.
+          _armConnectDeadline();
         } catch (error) {
           config.onLog?.call(LogLevel.error, 'reconnect refresh() threw: ${error.runtimeType}');
           unawaited(_hardReset());
@@ -900,7 +908,7 @@ class _PusherChannelsRuntimeRunner {
   void _handleConnectionError(Object? error, void Function() refresh) {
     if (_disposed) return;
     _errorsSinceStartup++;
-    _refreshDeadline?.cancel();
+    _connectDeadline?.cancel();
     _latestRefresh = refresh;
     config.onLog?.call(
       LogLevel.error,
@@ -959,6 +967,7 @@ class _PusherChannelsRuntimeRunner {
       // latching `true` for the life of the process.
       await _client.connect().timeout(config.connectTimeout);
     } on TimeoutException catch (error) {
+      if (!_isGivenUp(own)) _connectDeadline?.cancel();
       config.onLog?.call(
         LogLevel.error,
         'connect timed out after ${config.connectTimeout.inSeconds}s '
@@ -1004,6 +1013,9 @@ class _PusherChannelsRuntimeRunner {
       }
       _stopped = false;
       final Duration connectBudget = timeout < config.connectTimeout ? timeout : config.connectTimeout;
+      // It replaces a connection being made, and that one's limit with it. [timeout] is only the caller's patience.
+      _newConnectionTry();
+      _armConnectDeadline();
       await _client.connect().timeout(connectBudget);
     }
 
@@ -1135,6 +1147,7 @@ class _PusherChannelsRuntimeRunner {
     try {
       await _client.connect().timeout(config.connectTimeout);
     } on TimeoutException catch (error) {
+      if (!_isGivenUp(own)) _connectDeadline?.cancel();
       config.onLog?.call(LogLevel.error, 'hard reset: connect timed out after ${config.connectTimeout.inSeconds}s');
       if (!_isGivenUp(own)) _reconnect.onError(error);
     } catch (error) {
@@ -1211,7 +1224,7 @@ class _PusherChannelsRuntimeRunner {
     if (state == PusherChannelsClientLifeCycleState.establishedConnection) {
       _connected = true;
       _connectedSince = DateTime.now();
-      _refreshDeadline?.cancel();
+      _connectDeadline?.cancel();
       _reconnect.onSocketEstablished();
       // PRD-253 WS-0 — `info`, not `debug`: at the production `commPipeInbound`
       // level `establishedConnection` was invisible, which made "the socket came
@@ -1259,6 +1272,7 @@ class _PusherChannelsRuntimeRunner {
       // it does; the next `establishedConnection` re-subscribes.
       _subscribed = false;
       _cancelSubscriptionAckTimer();
+      if (state == PusherChannelsClientLifeCycleState.pendingConnection) _armConnectDeadline();
       _emitConnectionEvent(InboundTransportConnectionState.connecting);
       return;
     }
