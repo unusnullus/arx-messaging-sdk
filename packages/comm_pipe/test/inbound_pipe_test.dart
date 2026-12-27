@@ -2088,7 +2088,11 @@ void main() {
     });
 
     group('AM-2611 — beforeQuarantine is awaited before a hole is retired', () {
-      InboundPipe build({required List<String> order, Future<void> Function(QuarantinedInboundEvent)? before}) => InboundPipe(
+      InboundPipe build({
+        required List<String> order,
+        Future<void> Function(QuarantinedInboundEvent)? before,
+        Future<bool> Function(String)? wasContentCommitted,
+      }) => InboundPipe(
         transport: transport,
         store: store,
         codecs: codecs,
@@ -2098,6 +2102,7 @@ void main() {
         registry: kTestEventTypeRegistry,
         onQuarantined: (QuarantinedInboundEvent e) => order.add('onQuarantined ${e.eventId}'),
         beforeQuarantine: before,
+        wasContentCommitted: wasContentCommitted,
         awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
       );
       InboundEntryStatus statusOf(String id) => store.inbound.singleWhere((InboundEntry e) => e.eventId == id).status;
@@ -2186,37 +2191,41 @@ void main() {
         pipe2.dispose();
       });
 
-      test('a downstream failure (confirmFailed): the hook first; if it throws the row is rescheduled, not retired', () async {
-        final List<String> order = <String>[];
-        bool failing = true;
-        final InboundPipe pipe2 = build(
-          order: order,
-          before: (QuarantinedInboundEvent e) async {
-            order.add('before ${e.eventId} row=${statusOf(e.eventId).name}');
-            if (failing) {
-              throw StateError('placeholder write failed');
-            }
-          },
-        );
-        store.inbound.add(
-          const InboundEntry(eventId: 'bq4', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1000),
-        );
-        store.inbound.add(
-          const InboundEntry(eventId: 'bq5', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1001),
-        );
-        await pipe2.processQueue();
-        expect(statusOf('bq4'), InboundEntryStatus.processing);
+      test(
+        'a downstream failure (confirmFailed): the hook first; if it throws the row is rescheduled, not retired, where it can be reported again',
+        () async {
+          final List<String> order = <String>[];
+          bool failing = true;
+          final InboundPipe pipe2 = build(
+            order: order,
+            wasContentCommitted: (String _) async => false,
+            before: (QuarantinedInboundEvent e) async {
+              order.add('before ${e.eventId} row=${statusOf(e.eventId).name}');
+              if (failing) {
+                throw StateError('placeholder write failed');
+              }
+            },
+          );
+          store.inbound.add(
+            const InboundEntry(eventId: 'bq4', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1000),
+          );
+          store.inbound.add(
+            const InboundEntry(eventId: 'bq5', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1001),
+          );
+          await pipe2.processQueue();
+          expect(statusOf('bq4'), InboundEntryStatus.processing);
 
-        await pipe2.confirmFailed('bq4', 'disk full');
-        expect(statusOf('bq4'), InboundEntryStatus.pending, reason: 'not retired');
-        expect(order, <String>['before bq4 row=processing']);
+          await pipe2.confirmFailed('bq4', 'disk full');
+          expect(statusOf('bq4'), InboundEntryStatus.pending, reason: 'not retired');
+          expect(order, <String>['before bq4 row=processing']);
 
-        failing = false;
-        await pipe2.confirmFailed('bq5', 'disk full');
-        expect(order, <String>['before bq4 row=processing', 'before bq5 row=processing', 'onQuarantined bq5']);
-        expect(statusOf('bq5'), InboundEntryStatus.failed);
-        pipe2.dispose();
-      });
+          failing = false;
+          await pipe2.confirmFailed('bq5', 'disk full');
+          expect(order, <String>['before bq4 row=processing', 'before bq5 row=processing', 'onQuarantined bq5']);
+          expect(statusOf('bq5'), InboundEntryStatus.failed);
+          pipe2.dispose();
+        },
+      );
 
       test('no hook: unchanged — retired and reported', () async {
         final List<String> order = <String>[];

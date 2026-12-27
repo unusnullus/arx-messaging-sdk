@@ -76,7 +76,9 @@ class SecureMessengerConfig {
 
   /// AM-5301 — awaited before an inbound event is retired as a hole, and before
   /// [onQuarantined]: a host that persists its placeholder here never loses an
-  /// event without a trace. If it throws, the event stays and is reported again.
+  /// event without a trace. If it throws, the event stays and is reported again;
+  /// one the host itself could not save, and that is not kept, only with
+  /// [wasContentCommitted], else [onQuarantined] is told at once.
   /// Forwarded verbatim into `CommPipeConfig.beforeQuarantine`.
   final Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine;
 

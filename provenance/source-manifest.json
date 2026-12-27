@@ -1328,7 +1328,7 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "7c9e9797625de7de8286e9abf63dd9ba51c179b33106f20467b3554be72a73b0",
+      "candidate_sha256": "5fdc84729ddb745937c13d972aa3d2e8a9924ade62ecf5e58f5304b2d995d6df",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
       "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5305: CommPipeConfig.settleEncoded, passed to the OutboundPipe; quiesceForSuspend waits for a write that runs, and clearStore discards what is in hand. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
@@ -1369,7 +1369,7 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "9ea9da0be86fab80e8fed9afc81922cafcd83e49173e22044317598f198c1b47",
+      "candidate_sha256": "36043a9286c32aa7ef5fdf7a7a0b1c3370e7a5401ff370104fdf7bcc369a7383",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
       "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process."
@@ -1941,10 +1941,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "57016fd8cf593d746e099b4aaffb9a07330536cfea32423dbd7733a4db5a1b37",
+      "candidate_sha256": "5b6fd737b9a5756c80ded4d18eb7b9871097e38f4b7bf1dd3c7f89a2bcb7fcc3",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -4063,7 +4063,7 @@
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "source_sha256": "3d7e78143307a5b11e0cc0605a4f3463b6f405a1237500d56b3f3c126013c439",
-      "candidate_sha256": "d9678f9448501db6cfbb46a09d568445f9e3bc254772a9150ebe7139991093af",
+      "candidate_sha256": "01700341a259fcc0f94b672e26c63873deb40d00ac4c48310db5bf2f29d58a0b",
       "adaptation": null,
       "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: add protocolStoreEncryptionKey and createProtocolStoreIfMissing. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },

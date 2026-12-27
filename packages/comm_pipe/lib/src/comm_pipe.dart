@@ -160,8 +160,10 @@ class CommPipeConfig {
   /// before [onQuarantined]), with the same event: a host persists its
   /// placeholder here, so a crash or reload in between cannot retire the row
   /// with no placeholder. If it throws, the row is not retired but
-  /// rescheduled, and reported again. `null` (the default, native) changes
-  /// nothing.
+  /// rescheduled, and reported again. AM-5301 — a failure the host reported
+  /// itself (`confirmInboundFailed`) can only come again with
+  /// [wasContentCommitted]; without that, [onQuarantined] is told at once.
+  /// `null` (the default) changes nothing.
   final Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine;
 
   /// PRD-235B Phase C — commit-ledger gate. When it returns true for an event

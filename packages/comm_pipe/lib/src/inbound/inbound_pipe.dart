@@ -2188,12 +2188,21 @@ class InboundPipe {
       // a `processing` one is rescheduled, so its next pass re-decodes into a
       // never-committed duplicate and reports the hole again.
       if (entry != null && (entry.status == InboundEntryStatus.processing || entry.status == InboundEntryStatus.processed)) {
-        if (!await _persistBeforeQuarantine(_downstreamHole(entry, reason), isOver)) {
+        // AM-5301 — a new try only helps where the event, opened again, is known as one that was never saved ([_isNeverCommittedDuplicate]).
+        // Elsewhere it would be put aside in silence, so its hole is told now, written down or not.
+        if (!await _persistBeforeQuarantine(_downstreamHole(entry, reason), isOver) && (_wasContentCommitted != null || isOver())) {
           await _retryOrQuarantine(entry, isOver, reason: 'before-quarantine failed: downstream: $reason');
           return;
         }
       }
-      await _store.markQuarantined(eventId, lastError: 'downstream: $reason');
+      try {
+        await _store.markQuarantined(eventId, lastError: 'downstream: $reason');
+      } catch (error) {
+        if (isOver()) rethrow;
+        // AM-5301 — on a full disk this fails as well as the host's own write. Told all the same: opened again at the next start, the
+        // event is put aside in silence.
+        _log(LogLevel.warn, 'a failed event cannot be put aside: eventId=$eventId error=${error.runtimeType}');
+      }
       if (entry == null) {
         // The row is already gone (non-durable grace-swept, or the ledger flag
         // was off). Nothing to place a routed placeholder against — the caller's

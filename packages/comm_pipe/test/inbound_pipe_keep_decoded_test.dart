@@ -545,6 +545,45 @@ void main() {
     await run.close();
   });
 
+  for (final bool isMarked in <bool>[false, true]) {
+    test('one that is not kept and whose hole cannot be written down is told all the same (marker of the saved ones: $isMarked)', () async {
+      bool canWrite = false;
+      final _Run run = await open(
+        codec(),
+        confirms: false,
+        mayKeep: null,
+        wasContentCommitted: isMarked ? (String _) async => false : null,
+        beforeQuarantine: (QuarantinedInboundEvent _) async {
+          if (!canWrite) throw StateError('disk full');
+        },
+      );
+      await receive(run, <String>['a']);
+      await work(run);
+      await run.pipe.confirmFailed('a', 'disk full');
+      // With the marker the same text, opened again, is known as one that was never saved: it is told when it can be written down.
+      expect(run.holes, hasLength(isMarked ? 0 : 1));
+      canWrite = true;
+      write('UPDATE cp_inbound_events SET next_attempt_at = NULL');
+      await work(run);
+      expect(run.holes.map((QuarantinedInboundEvent e) => (e.eventId, e.cleartextChatId)), <(String, String)>[('a', 'chat')]);
+      expect(count('cp_inbound_events', "status = 'FAILED'"), 1);
+      await run.close();
+    });
+  }
+
+  for (final bool isShutDown in <bool>[false, true]) {
+    test('one that is not kept is told also when its row cannot be put aside${isShutDown ? ', but not after a shutdown' : ''}', () async {
+      final _Run run = await open(codec(), confirms: false, mayKeep: null);
+      await receive(run, <String>['a']);
+      await work(run);
+      write("CREATE TRIGGER full BEFORE UPDATE ON cp_inbound_events BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+      if (isShutDown) await run.pipe.shutdown();
+      await run.pipe.confirmFailed('a', 'disk full');
+      expect(run.holes, hasLength(isShutDown ? 0 : 1));
+      await run.close();
+    });
+  }
+
   test('of a text that is not kept there is nothing to try again', () async {
     final _Run run = await open(codec(), confirms: false, mayKeep: null);
     await receive(run, <String>['a']);
@@ -800,7 +839,7 @@ void main() {
       final Completer<void> isAsked = Completer<void>();
       final _Run run = await open(
         codec(),
-        processInterval: const Duration(milliseconds: 50),
+        processInterval: const Duration(milliseconds: 200),
         mayKeep: (EventType _, Map<String, dynamic> _, String? _) {
           if (isAsked.isCompleted) return true;
           isAsked.complete();
@@ -808,12 +847,12 @@ void main() {
         },
       );
       // After the pass of the start, so one tick takes all three.
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
       await receive(run, <String>['a', 'b', 'c']);
       await isAsked.future;
       write("DELETE FROM cp_inbound_events WHERE event_id = 'a'");
       answer.complete(mayKeep);
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _until(() => run.ids.length == 2, within: const Duration(seconds: 3));
       expect(run.ids, <String>['b', 'c'], reason: 'the others are not held up until the next forced pass');
       expect(run.acked, isNot(contains('a')));
       expect(used, <String>{'b', 'c'});
@@ -863,7 +902,7 @@ void main() {
         return false;
       },
     );
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await _until(() => run.ids.length == 2);
     expect(run.ids, <String>['b', 'a']);
     await run.close();
   });
@@ -1150,7 +1189,8 @@ void main() {
     await first.close();
     for (final int left in <int>[1, 0]) {
       final _Run run = await open(codec(), listens: false, processInterval: const Duration(milliseconds: 4));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      left == 0 ? await _until(() => run.holes.isNotEmpty) : await Future<void>.delayed(const Duration(milliseconds: 700));
+      await _settle();
       expect((count('cp_inbound_parked'), run.holes.length), (left, 1 - left));
       await run.close();
       write('UPDATE cp_inbound_parked SET parked_at = 1');
@@ -1222,7 +1262,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     stream.listen(run.received.add);
     // The connection is never quiet for as long as a forced pass takes.
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 500 && !run.ids.contains('a'); i++) {
       run.transport.emit(raw('n$i', i));
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
@@ -1239,7 +1279,7 @@ void main() {
     await _settle();
     await other.pipe.parkDecoded(other.received);
     await other.close();
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await _until(() => here.ids.isNotEmpty);
     expect(here.ids, <String>['a']);
     await here.close();
   });
@@ -1280,7 +1320,7 @@ void main() {
     taken.add('a');
     isFree = true;
     // The next tick asks again.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await _until(() => run.ids.isNotEmpty, within: const Duration(milliseconds: 1500));
     expect(run.ids, <String>['b']);
     expect(held, 0);
     await run.close();
@@ -1535,6 +1575,14 @@ void main() {
 bool _always(EventType type, Map<String, dynamic> payload, String? sender) => true;
 
 Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+/// Waits for what a tick of the pipe brings, however long this system takes over a tick. Where a forced pass would bring it as well,
+/// [within] is shorter than thirty ticks.
+Future<void> _until(bool Function() isThere, {Duration within = const Duration(seconds: 10)}) async {
+  for (final Stopwatch watch = Stopwatch()..start(); !isThere() && watch.elapsed < within;) {
+    await _settle();
+  }
+}
 
 /// Where a run is ended.
 enum _End { never, beforeStore, afterStore, afterSettle }
