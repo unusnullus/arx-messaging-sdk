@@ -786,6 +786,8 @@ class _PusherChannelsRuntimeRunner {
     _connectDeadline = Timer(config.connectTimeout, () {
       if (own != _connectionTry || _disposed || _stopped) return;
       config.onLog?.call(LogLevel.error, 'reconnect: no connection and no error in ${config.connectTimeout.inSeconds}s');
+      // Its handle belongs to an error before, and would first close the connection that hangs, which may not end. A hard reset has a limit.
+      _latestRefresh = null;
       _reconnect.onError(TimeoutException('connect', config.connectTimeout));
     });
   }
@@ -982,7 +984,10 @@ class _PusherChannelsRuntimeRunner {
       // Hand it to the ladder rather than swallowing it: a timeout is exactly
       // the "connection failed" signal the ladder exists to back off on, and
       // repeated timeouts escalate to a hard reset like any other error type.
-      if (!_isGivenUp(own)) _reconnect.onError(error);
+      if (!_isGivenUp(own)) {
+        _latestRefresh = null;
+        _reconnect.onError(error);
+      }
     } finally {
       _connecting = false;
     }

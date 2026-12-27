@@ -430,11 +430,12 @@ void main() {
       test('a refresh whose connect hangs does not end it', () async {
         transport = build(connectTimeout: const Duration(milliseconds: 20), reconnectPolicy: quick);
         await transport.connect();
+        fake.hangConnect = true;
         int refreshes = 0;
         fake.errorHandler!(StateError('boom'), () => refreshes++);
         await Future<void>.delayed(const Duration(milliseconds: 200));
-        expect(refreshes, greaterThan(1));
-        expect(hardResets(), greaterThan(0), reason: 'and it escalates like any error that repeats');
+        expect(refreshes, 1);
+        expect(hardResets(), greaterThan(1), reason: 'its handle belongs to the error before');
       });
 
       test('a refresh that brings the connection back is left alone afterwards', () async {
@@ -611,6 +612,38 @@ void main() {
         await pump();
         expect(attempts(), 1);
       });
+    });
+
+    test('AM-5290: after a connect that hangs the next attempt does not wait for it to close', () async {
+      transport = build(
+        connectTimeout: const Duration(milliseconds: 30),
+        reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(milliseconds: 1), maxDelay: Duration(milliseconds: 1)),
+      );
+      await transport.connect();
+      int refreshes = 0;
+      fake.errorHandler!(StateError('cut'), () {
+        refreshes++;
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(refreshes, 1, reason: 'a refresh closes the hanging connection first, without a limit');
+      expect(logs.any((String l) => l.contains('performing hard reset')), isTrue);
+    });
+
+    test('AM-5290: nor after a stop and a start, with the handle of an error before them', () async {
+      transport = build(
+        connectTimeout: const Duration(milliseconds: 30),
+        reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(milliseconds: 1), maxDelay: Duration(milliseconds: 1)),
+      );
+      await transport.connect();
+      int refreshes = 0;
+      fake.errorHandler!(StateError('cut'), () => refreshes++);
+      await transport.disconnect();
+      fake.hangConnect = true;
+      await transport.connect();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(refreshes, 0);
+      expect(logs.any((String l) => l.contains('performing hard reset')), isTrue);
     });
 
     group('AM-5290: every connection being made has a limit', () {
