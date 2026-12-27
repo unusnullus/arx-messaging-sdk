@@ -501,6 +501,56 @@ void main() {
         expect(clock.scheduledDelays.last, const Duration(milliseconds: 500));
       });
 
+      test('a wait that was cut short counts only for as long as it lasted', () async {
+        final PusherInboundReconnectController c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock..fixedDouble = 0.5,
+        );
+        for (int i = 0; i < 5; i++) {
+          c.onError(const SocketException('away'));
+          await clock.fireAndSettle();
+        }
+        // A socket comes up after two seconds each time and brings no subscription.
+        int cut = 0;
+        while (clock.scheduledDelays.last < const Duration(seconds: 48)) {
+          c.onError(const SocketException('no subscription'));
+          clock.now += const Duration(seconds: 2);
+          c.onSocketEstablished();
+          cut++;
+        }
+        // 18.5 s of whole waits, and the rest of the four minutes by twos.
+        expect(cut, 112);
+        // Longer than the wait itself nothing counts: a computer asleep has not tried.
+        final PusherInboundReconnectController asleep = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock,
+        )..onError(const SocketException('away'));
+        clock.now += const Duration(hours: 8);
+        asleep
+          ..stop()
+          ..resume(keepAttempts: true)
+          ..onError(const SocketException('away'));
+        expect(clock.scheduledDelays.last, const Duration(seconds: 1));
+      });
+
+      test('a confirmed subscription leaves nothing of the waits before', () async {
+        final PusherInboundReconnectController c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(jitterFraction: 0, idleAfter: Duration(milliseconds: 400)),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock,
+        )..onError(const SocketException('cut'));
+        clock.now += const Duration(milliseconds: 450);
+        c
+          ..onLifecycleEstablished()
+          ..onError(const SocketException('cut'));
+        expect(clock.scheduledDelays.last, const Duration(milliseconds: 500));
+      });
+
       test('a confirmed subscription lifts a halt', () {
         controller
           ..markAuthFailure()
@@ -608,6 +658,11 @@ class _FakeReconnectClock implements ReconnectClock {
   final List<Duration> scheduledDelays = <Duration>[];
   void Function()? _pendingCallback;
 
+  Duration now = Duration.zero;
+
+  @override
+  Duration elapsed() => now;
+
   /// Fixed value returned by [nextDouble]. Defaults to 0.0 which
   /// produces a -jitterFraction multiplier (lower bound).
   double fixedDouble = 0.0;
@@ -656,6 +711,9 @@ class _RandomReconnectClock extends _FakeReconnectClock {
 class _CountingRandomClock implements ReconnectClock {
   final List<Duration> scheduledDelays = <Duration>[];
   int _seed = 0;
+
+  @override
+  Duration elapsed() => Duration.zero;
 
   @override
   Timer schedule(Duration delay, void Function() callback) {

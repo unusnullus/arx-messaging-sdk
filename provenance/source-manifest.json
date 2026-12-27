@@ -1549,9 +1549,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "source_sha256": "27d8a30ab0a2d18301cf4f8d483cdad7f6709a8e345fb93f3ec26171939d4935",
-      "candidate_sha256": "f17bbf82df2be643beed9b18aaa2f88b254a9b8a15db1e28f4d0f4ead43f2706",
+      "candidate_sha256": "8d66953a7566570c2ceca585615ffa5482e6967ff896208fb90f1a2431975292",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Go on reconnecting after a failed hard reset, with every delay in the policy. AM-5290: Begin the slow poll after a time waited, also across the heartbeat's rebuilds. AM-5290: Keep the delays until a subscription is confirmed, which also lifts a halt. AM-5290: a new connection attempt lifts the halt."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Go on reconnecting after a failed hard reset, with every delay in the policy. AM-5290: Begin the slow poll after a time waited, also across the heartbeat's rebuilds. AM-5290: Keep the delays until a subscription is confirmed, which also lifts a halt. AM-5290: a new connection attempt lifts the halt. AM-5290: a wait cut short counts only for as long as it lasted."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
@@ -2159,7 +2159,7 @@
       "source_path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "source_sha256": "da09700db7ec3200b2932a26a06b19c75c35858318d0d20347d8761938a1c3d0",
-      "candidate_sha256": "641f40317d1c173ac8ee97c418a8744e3f9d18f81dffac8be4e24deb5c10ee5c",
+      "candidate_sha256": "b8c0e9d5721bb3eb6bb4b10c8efa5a416f488b347baa4f2db8a7557099ee9b87",
       "adaptation": null,
       "sdk_change": "AM-5290: Verify reconnecting while the server is away."
     },

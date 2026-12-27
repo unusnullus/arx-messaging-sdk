@@ -105,6 +105,9 @@ abstract class ReconnectClock {
   /// Returns a uniformly distributed double in `[0, 1)`. Used to
   /// compute jitter.
   double nextDouble();
+
+  /// Time gone by since any fixed moment, never backwards.
+  Duration elapsed();
 }
 
 /// Default network-availability predicate — assume available. Callers
@@ -123,8 +126,13 @@ class SystemReconnectClock implements ReconnectClock {
   @override
   Timer schedule(Duration delay, void Function() callback) => Timer(delay, callback);
 
+  final Stopwatch _elapsed = Stopwatch()..start();
+
   @override
   double nextDouble() => _random.nextDouble();
+
+  @override
+  Duration elapsed() => _elapsed.elapsed;
 }
 
 /// Whether the next scheduled reconnect should call the cheap
@@ -196,8 +204,12 @@ class PusherInboundReconnectController {
   Timer? _pendingTimer;
   int _attempts = 0;
 
-  /// The delays of these attempts together, for [PusherInboundReconnectPolicy.idleAfter].
+  /// How long was waited for these attempts together, for [PusherInboundReconnectPolicy.idleAfter].
   Duration _waited = Duration.zero;
+
+  /// The wait that is running, and when it began. Null for a probe without a network.
+  (Duration delay, Duration began)? _wait;
+
   String? _lastErrorTypeName;
   int _consecutiveSameTypeErrors = 0;
   bool _stopped = false;
@@ -288,7 +300,6 @@ class PusherInboundReconnectController {
 
     _attempts++;
     final Duration delay = _computeDelay(_attempts);
-    _waited += delay;
     _lastScheduledDelay = delay;
     _lastScheduledKind = kind;
 
@@ -299,7 +310,10 @@ class PusherInboundReconnectController {
     );
     onAttemptScheduled?.call();
 
+    _wait = (delay, _clock.elapsed());
     _pendingTimer = _clock.schedule(delay, () {
+      _waited += delay;
+      _wait = null;
       _pendingTimer = null;
       unawaited(_runAction(kind));
     });
@@ -313,8 +327,7 @@ class PusherInboundReconnectController {
   /// refuses or fails the subscription each new socket would otherwise start it anew, and the client would come back every half second.
   void onSocketEstablished() {
     _actionFailed = false;
-    _pendingTimer?.cancel();
-    _pendingTimer = null;
+    _endWait();
   }
 
   /// Resets attempt tracking when the connection delivers again: the socket
@@ -325,12 +338,11 @@ class PusherInboundReconnectController {
     _actionFailed = false;
     _halted = false;
     final bool hadProgress = _attempts > 0 || _consecutiveSameTypeErrors > 0;
+    _endWait();
     _waited = Duration.zero;
     _attempts = 0;
     _consecutiveSameTypeErrors = 0;
     _lastErrorTypeName = null;
-    _pendingTimer?.cancel();
-    _pendingTimer = null;
     if (hadProgress) {
       onLog?.call(LogLevel.info, 'reconnect counters reset on establishedConnection');
     }
@@ -343,8 +355,7 @@ class PusherInboundReconnectController {
     if (_halted) return;
     _actionFailed = false;
     _halted = true;
-    _pendingTimer?.cancel();
-    _pendingTimer = null;
+    _endWait();
     onLog?.call(LogLevel.warn, 'reconnect halted: auth failure');
   }
 
@@ -355,8 +366,7 @@ class PusherInboundReconnectController {
     if (_stopped) return;
     _actionFailed = false;
     _stopped = true;
-    _pendingTimer?.cancel();
-    _pendingTimer = null;
+    _endWait();
   }
 
   /// Re-arms the controller. Called from `_connect()` so a fresh
@@ -373,6 +383,17 @@ class PusherInboundReconnectController {
     _attempts = 0;
     _consecutiveSameTypeErrors = 0;
     _lastErrorTypeName = null;
+  }
+
+  /// Adds the wait that ends here, whole or cut short. A computer that slept meanwhile has not waited longer than it meant to.
+  void _endWait() {
+    if (_wait case (final Duration delay, final Duration began) when _pendingTimer != null) {
+      final Duration lasted = _clock.elapsed() - began;
+      _waited += lasted < delay ? lasted : delay;
+    }
+    _wait = null;
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
   }
 
   /// PRD-229 A3 — schedules a single [PusherInboundReconnectPolicy.idleDelay]
