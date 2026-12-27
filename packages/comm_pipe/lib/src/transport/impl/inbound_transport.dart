@@ -417,8 +417,10 @@ class PusherProtocolInboundTransport implements InboundTransport {
       await reconnect();
       return;
     }
-    await _framesSub?.cancel();
+    // Out of the field first: a stop and a start meanwhile put a new one there.
+    final StreamSubscription<void>? frames = _framesSub;
     _framesSub = null;
+    await frames?.cancel();
     await hook(keepBackoff: keepBackoff);
     _ensureListening();
     await _runtime.onConnected?.call();

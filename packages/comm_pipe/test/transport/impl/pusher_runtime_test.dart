@@ -646,6 +646,23 @@ void main() {
       expect(logs.any((String l) => l.contains('performing hard reset')), isTrue);
     });
 
+    test('AM-5290: a rebuild, a stop and a start at once deliver each frame once', () async {
+      transport = build();
+      await transport.connect();
+      final List<RawInboundEvent> seen = <RawInboundEvent>[];
+      final StreamSubscription<RawInboundEvent> events = transport.events.listen(seen.add);
+      await Future.wait(<Future<void>>[transport.rebuild(), transport.disconnect(), transport.connect()]);
+      fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+      await pump();
+      fake.emitSubscriptionSucceeded('private-test');
+      await pump();
+      seen.clear();
+      fake.emitFrame(name: 'direct_message', data: '{"uuid":"one","from":"0xabc","message":"text"}');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(seen, hasLength(1));
+      await events.cancel();
+    });
+
     group('AM-5290: every connection being made has a limit', () {
       int attempts() => logs.where((String l) => l.contains('reconnect scheduled')).length;
 

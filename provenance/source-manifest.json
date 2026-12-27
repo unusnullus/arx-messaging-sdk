@@ -1557,9 +1557,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "source_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "candidate_sha256": "4c7085ac297fb8d56a594f4a3ace2856460ed9faad387aa8a1f45a2b7419aa2b",
+      "candidate_sha256": "7b2bfdfd78f63834a8d0f5b698e3c01e32f95d8c06183e11e67741e029f91a88",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization. AM-5290: Limit every connection from the moment it begins. AM-5290: Share a rebuild that waits for the old client. AM-5290: a new connection attempt lifts the halt, and a refusal counts only on the socket there is. AM-5290: after a connect that hangs the next attempt is a hard reset."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization. AM-5290: Limit every connection from the moment it begins. AM-5290: Share a rebuild that waits for the old client. AM-5290: a new connection attempt lifts the halt, and a refusal counts only on the socket there is. AM-5290: after a connect that hangs the next attempt is a hard reset. AM-5290: a rebuild cancels only the frame listener it found."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
@@ -2136,7 +2136,7 @@
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "source_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "candidate_sha256": "35a21e02a80296717a9033cf44699d16455ab21104d6eb81fb8fdc7ced1382cf",
+      "candidate_sha256": "1fe858583a4ec00f5d6f453bac20bf9a57ca23132b168139bb5dfd61db622453",
       "adaptation": null,
       "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Verify that a hung hard reset is followed by another."
     },
