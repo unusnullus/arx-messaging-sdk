@@ -366,14 +366,8 @@ class InboundPipe {
     // event/message id, so re-delivery of an already-committed event is a
     // no-op; before this, `processing` rows were orphaned forever and
     // dispatched-but-uncommitted rows were already deleted.
-    try {
-      final int requeued = await _store.requeueInFlight();
-      if (requeued > 0) {
-        _log(LogLevel.info, 'requeued $requeued in-flight inbound event(s) from a previous session');
-      }
-    } catch (error) {
-      _log(LogLevel.error, 'requeueInFlight failed (continuing): ${error.runtimeType}');
-    }
+    _isRecovered = false;
+    await _recover();
 
     // PRD-235 IT-3 — cancel any prior subscriptions before re-listening. These
     // transports expose BROADCAST streams, so a second start() without an
@@ -721,6 +715,25 @@ class InboundPipe {
   /// arriving mid-pass is never lost. Starts `true` so NSE-staged rows from
   /// a previous session drain immediately.
   bool _maybeHasWork = true;
+
+  /// Whether [start] has taken back what a previous session left in the store. Only a [start] asks for it, so a pipe that was never
+  /// started works as it is.
+  bool _isRecovered = true;
+
+  /// [start]'s crash recovery. When the store cannot write just then, the next pass tries again before it does anything else.
+  Future<bool> _recover() async {
+    try {
+      final int requeued = await _store.requeueInFlight();
+      _isRecovered = true;
+      if (requeued > 0) {
+        _log(LogLevel.info, 'requeued $requeued in-flight inbound event(s) from a previous session');
+      }
+    } catch (error) {
+      _log(LogLevel.error, 'requeueInFlight failed (nothing is processed until it succeeds): ${error.runtimeType}');
+    }
+    return _isRecovered;
+  }
+
   int _ticksSinceForcedPass = 0;
 
   /// AM-3856 — how many sessions a parked envelope is handed over again before
@@ -973,6 +986,12 @@ class InboundPipe {
       // halt is that no store or key-store work runs until [start].
       if (_haltedForSuspend) {
         _log(LogLevel.debug, 'inbound pass skipped: halted for suspend (rows stay as they are until start)');
+        return 0;
+      }
+
+      // Until then the rows a previous session dispatched look like this one's, and the sweep below would delete them unconfirmed.
+      if (!_isRecovered && !await _recover()) {
+        _maybeHasWork = true;
         return 0;
       }
 

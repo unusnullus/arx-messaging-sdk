@@ -72,7 +72,7 @@ void main() {
     return codec.opened;
   }
 
-  Future<void> storeWaiting(int count) async {
+  Future<void> storeWaiting(int count, {bool isEarlierVersion = false}) async {
     final EventStoreSqlite store = await open();
     final int now = DateTime.now().millisecondsSinceEpoch;
     for (int i = 0; i < count; i++) {
@@ -88,6 +88,11 @@ void main() {
       );
     }
     store.close();
+    if (isEarlierVersion) {
+      sqlite.sqlite3.open(path)
+        ..execute('PRAGMA application_id = 0')
+        ..dispose();
+    }
   }
 
   test('ten restarts leave the events that were not started as they are', () async {
@@ -116,18 +121,27 @@ void main() {
 
   test('counts an earlier version gave to a whole batch do not count', () async {
     // It counted every row of a batch at each start, opened or not. 130 waited, and it was ended six times at the first.
-    await storeWaiting(130);
+    await storeWaiting(130, isEarlierVersion: true);
     sqlite.sqlite3.open(path)
       ..execute("UPDATE cp_inbound_events SET requeue_count = 5, status = 'PROCESSING' WHERE rowid <= 100")
       ..execute("UPDATE cp_inbound_events SET requeue_count = 5 WHERE event_id = 'e129'")
       ..dispose();
+
+    final EventStoreSqlite store = await open();
+    expect(await store.requeueInFlight(), 100);
+    store.close();
+    final sqlite.Database db = sqlite.sqlite3.open(path);
+    expect(db.select('SELECT DISTINCT status, requeue_count FROM cp_inbound_events').rows, <Object>[
+      <Object>['PENDING', 0],
+    ]);
+    db.dispose();
 
     expect((await run(end: false)).toSet(), hasLength(130));
     expect(byStatus()['FAILED'], isNull);
   });
 
   test('nor does one on an event that only waits', () async {
-    await storeWaiting(1);
+    await storeWaiting(1, isEarlierVersion: true);
     sqlite.sqlite3.open(path)
       ..execute('UPDATE cp_inbound_events SET requeue_count = 5')
       ..dispose();
@@ -136,21 +150,69 @@ void main() {
   });
 
   test('from then on a start counts again', () async {
-    await storeWaiting(2);
+    await storeWaiting(2, isEarlierVersion: true);
     sqlite.sqlite3.open(path)
       ..execute("UPDATE cp_inbound_events SET requeue_count = 4, status = 'PROCESSING'")
       ..dispose();
+    // The first in line is started six times: what the earlier version counted, for having been in its batch, is no start.
     for (int i = 0; i < 6; i++) {
-      await run(end: true);
+      expect(await run(end: true), <String>['0'], reason: 'round $i');
     }
-
-    // The first in line was started six times, the other one never.
     expect(await run(end: false), <String>['1']);
     expect(byStatus()['FAILED'], 1);
   });
 
+  test('nothing is cleaned up or opened until a start has taken back what the last run left', () async {
+    await storeWaiting(3, isEarlierVersion: true);
+    sqlite.sqlite3.open(path)
+      ..execute("UPDATE cp_inbound_events SET status = 'PROCESSED' WHERE event_id = 'e0'")
+      ..execute(
+        "UPDATE cp_inbound_events SET status = 'FAILED', requeue_count = 5, last_error = 'commit-ledger: exceeded requeue cap (5)' WHERE event_id = 'e1'",
+      )
+      ..execute("CREATE TRIGGER refuse BEFORE UPDATE ON cp_inbound_events BEGIN SELECT RAISE(ABORT, 'refused'); END")
+      ..dispose();
+    final EventStoreSqlite store = await open();
+    final _Codec codec = _Codec(hangs: false);
+    final CodecRegistry codecs = CodecRegistry()..register(TestEventTypes.directMessage, codec);
+    final MockInboundTransport transport = MockInboundTransport();
+    final InboundPipe pipe = InboundPipe(
+      transport: transport,
+      store: store,
+      codecs: codecs,
+      dispatcher: Dispatcher(),
+      ackOutbound: OutboundPipe(
+        store: store,
+        transport: MockOutboundTransport(),
+        codecs: codecs,
+        statusTracker: StatusTracker(),
+        clock: SystemClock(),
+        registry: kTestEventTypeRegistry,
+      ),
+      clock: SystemClock(),
+      registry: kTestEventTypeRegistry,
+    );
+    addTearDown(() {
+      pipe.dispose();
+      transport.dispose();
+      store.close();
+    });
+
+    await pipe.start(processInterval: const Duration(milliseconds: 50));
+    // A few ticks as well.
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    expect(byStatus(), <String, int>{'PROCESSED': 1, 'FAILED': 1, 'PENDING': 1});
+    expect(codec.opened, isEmpty);
+
+    sqlite.sqlite3.open(path)
+      ..execute('DROP TRIGGER refuse')
+      ..dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(codec.opened.toSet(), <String>{'0', '1', '2'}, reason: 'the next tick does it');
+    expect(codec.opened, hasLength(3), reason: 'once');
+  });
+
   test('the events taken back from an earlier version are in the number a start reports', () async {
-    await storeWaiting(3);
+    await storeWaiting(3, isEarlierVersion: true);
     sqlite.sqlite3.open(path)
       ..execute(
         "UPDATE cp_inbound_events SET status = 'FAILED', requeue_count = 5, last_error = 'commit-ledger: exceeded requeue cap (5)' WHERE event_id != 'e2'",

@@ -1139,20 +1139,24 @@ class EventStoreSqlite
   @override
   Future<InboundQueueSettlementResult> settleInboundQueueDurably(String eventId) => settleInboundQueueAtomically(eventId);
 
-  /// The header's `application_id` once [_dropInheritedCounts] has run, and it must stay so: any other number has the counts start
-  /// again. Earlier versions leave it alone, so it needs no new schema version, which they would refuse to open.
-  static const int _countsAreOwn = 1;
-
   /// An earlier version counted every row of a batch at each start, whether it had been opened or not. What it counted says
-  /// nothing about a single row: all start at zero, once per file. Rows it had already stopped trying are taken back in
-  /// [requeueInFlight].
-  void _dropInheritedCounts() {
-    if (_select('PRAGMA application_id;').first.columnAt(0) == _countsAreOwn) return;
+  /// nothing about a single row, nor does its having been under way: all wait again with a count of zero, once per file. Rows it
+  /// had already stopped trying are taken back in [requeueInFlight]. Returns how many were under way.
+  int _dropInheritedCounts() {
+    if (_select('PRAGMA application_id;').first.columnAt(0) == EventStoreSqliteSchema.countsAreOwn) return 0;
     _exec('BEGIN IMMEDIATE;');
     try {
-      _exec('UPDATE $_inboundTable SET requeue_count = 0 WHERE requeue_count <> 0 AND status <> ?', <Object?>[_inboundFailed]);
-      _exec('PRAGMA application_id = $_countsAreOwn;');
+      _exec('UPDATE $_inboundTable SET requeue_count = 0 WHERE status = ?', <Object?>[_inboundPending]);
+      _exec('UPDATE $_inboundTable SET status = ?, requeue_count = 0 WHERE status IN (?, ?, ?)', <Object?>[
+        _inboundPending,
+        _inboundProcessing,
+        _inboundProcessed,
+        _inboundAcked,
+      ]);
+      final int underWay = (_select('SELECT changes() AS count').first['count'] as int?) ?? 0;
+      _exec('PRAGMA application_id = ${EventStoreSqliteSchema.countsAreOwn};');
       _exec('COMMIT;');
+      return underWay;
     } catch (_) {
       _exec('ROLLBACK;');
       rethrow;
@@ -1161,7 +1165,7 @@ class EventStoreSqlite
 
   @override
   Future<int> requeueInFlight() async {
-    _dropInheritedCounts();
+    final int inherited = _dropInheritedCounts();
 
     // Rows an earlier version stopped trying are tried again, once: from now
     // on the cap below writes another reason.
@@ -1219,7 +1223,7 @@ class EventStoreSqlite
     if (quarantined > 0) {
       _log(LogLevel.warn, 'requeueInFlight quarantined $quarantined inbound row(s) exceeding the requeue cap ($_maxInboundRequeues)');
     }
-    return takenBack + requeued;
+    return inherited + takenBack + requeued;
   }
 
   @override

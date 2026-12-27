@@ -1366,10 +1366,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "c21ebd3793c386670a0b95d95e0b57837246d70543165569dbdfe4043f846094",
+      "candidate_sha256": "a29d27005f435bbcacfa7f3d4b34a5b89b86df53833dc5322903a4063a22ef00",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1455,7 +1455,7 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "b1d9ce4d23027e4a4d3c250877eb616242248a4eaa99d2d67e1e16428b70e691",
+      "candidate_sha256": "420ab6d0d55755d9c5344edd5a2b0317592aa91f52c5b1522d9543393f1d3cb9",
       "adaptation": null,
       "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5288: Try again, once, what an earlier version stopped trying. Inherited requeue counts start at zero, once per file; rows taken back are in the number requeueInFlight returns."
     },
@@ -1463,8 +1463,9 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
       "source_sha256": "d948a32b8605aeea99811bf4f33c01b0c05df969ace6f4f086bb548178423605",
-      "candidate_sha256": "d948a32b8605aeea99811bf4f33c01b0c05df969ace6f4f086bb548178423605",
-      "adaptation": null
+      "candidate_sha256": "08f5843df2d09b33c3eea558e2f70597b93fce4dd637e00a8b4ff3078cefd957",
+      "adaptation": null,
+      "sdk_change": "AM-5288: a new file is marked as having no inherited requeue counts."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/sqlcipher_key.dart",

@@ -12,6 +12,11 @@ class EventStoreSqliteSchema {
   /// while the process is in the foreground; pause sets the pragma back to 0.
   static const int foregroundAutoCheckpointPages = 1000;
 
+  /// The header's `application_id` when no count in the file is an earlier version's: from its creation, or once
+  /// [EventStoreSqlite.requeueInFlight] has reset them. It must stay so: any other number has the counts start again. Earlier
+  /// versions leave it alone, so it needs no new schema version, which they would refuse to open.
+  static const int countsAreOwn = 1;
+
   static const String outboundTable = 'cp_outbound_events';
   static const String inboundTable = 'cp_inbound_events';
   static const String processedTable = 'cp_processed_events';
@@ -42,6 +47,7 @@ class EventStoreSqliteSchema {
 
     if (isEmpty && currentVersion == 0) {
       _createSchemaV2(db);
+      db.execute('PRAGMA application_id = $countsAreOwn;');
       _setUserVersion(db, currentSchemaVersion);
       _validateSchema(db);
       return;
