@@ -217,6 +217,7 @@ class PusherInboundReconnectController {
   bool get isStopped => _stopped;
 
   /// True once [markAuthFailure] has been called (and not subsequently
+  /// [onConnecting], [onLifecycleEstablished] or
   /// [resume]).
   bool get isHalted => _halted;
 
@@ -303,6 +304,10 @@ class PusherInboundReconnectController {
       unawaited(_runAction(kind));
     });
   }
+
+  /// A connection is being made, by whomever. A halt ends with it: the refusal was for the connection before, and the token may be another
+  /// one by now. If it is refused again, that halts again.
+  void onConnecting() => _halted = false;
 
   /// The socket is up, its subscription not confirmed yet. Cancels any pending reconnect timer and keeps the backoff: while the server
   /// refuses or fails the subscription each new socket would otherwise start it anew, and the client would come back every half second.

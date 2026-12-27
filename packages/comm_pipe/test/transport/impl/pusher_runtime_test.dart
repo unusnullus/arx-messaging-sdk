@@ -532,6 +532,87 @@ void main() {
       });
     });
 
+    group('AM-5290: after a refused authorization', () {
+      int attempts() => logs.where((String l) => l.contains('reconnect scheduled')).length;
+
+      Future<void> reconnecting() async {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.reconnecting);
+        await pump();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+        await pump();
+      }
+
+      setUp(() async {
+        transport = build();
+        await transport.connect();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (0, 1));
+      });
+
+      test('a connection that then ends and cannot be made anew is tried again', () async {
+        await reconnecting();
+        fake.errorHandler!(StateError('no route yet'), () {});
+        await pump();
+        expect(attempts(), 1);
+      });
+
+      test('a new connection whose authorization fails otherwise is tried again', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(503));
+        await pump();
+        expect(attempts(), 1);
+      });
+
+      test('an error of the server leaves the socket up, so what is said about the subscription still counts', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.gotPusherError);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(503));
+        await pump();
+        expect(attempts(), 1);
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect(logs.where((String l) => l.contains('reconnect halted')), hasLength(2));
+      });
+
+      test('a new connection that is refused as well halts again', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        fake.errorHandler!(StateError('late'), () {});
+        await pump();
+        expect(attempts(), 0);
+        expect(logs.where((String l) => l.contains('reconnect halted')), hasLength(2));
+      });
+
+      test('the refusal of a connection that has failed does not cancel the next attempt', () async {
+        await reconnecting();
+        fake.errorHandler!(StateError('no route yet'), () {});
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (1, 1));
+      });
+
+      test('the refusal of an old connection says nothing about the one being made', () async {
+        await reconnecting();
+        fake.refuseAuth(const PusherChannelAuthRejected(403));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (0, 1));
+        fake.errorHandler!(StateError('no route yet'), () {});
+        await pump();
+        expect(attempts(), 1);
+      });
+    });
+
     group('AM-5290: every connection being made has a limit', () {
       int attempts() => logs.where((String l) => l.contains('reconnect scheduled')).length;
 

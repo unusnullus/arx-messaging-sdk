@@ -795,6 +795,12 @@ class _PusherChannelsRuntimeRunner {
     return ++_connectionTry;
   }
 
+  /// Whether what is said about a subscription belongs to the socket there is. Without one it is about the socket before. An error the
+  /// server reports leaves the socket up.
+  bool get _isOnSocket =>
+      _lastLifecycle == PusherChannelsClientLifeCycleState.establishedConnection ||
+      _lastLifecycle == PusherChannelsClientLifeCycleState.gotPusherError;
+
   bool _isGivenUp(int connectionTry) => connectionTry != _connectionTry || _connected || _disposed || _stopped;
 
   _PusherChannelsRuntimeRunner({
@@ -1292,6 +1298,7 @@ class _PusherChannelsRuntimeRunner {
       // it does; the next `establishedConnection` re-subscribes.
       _subscribed = false;
       _cancelSubscriptionAckTimer();
+      if (state != PusherChannelsClientLifeCycleState.connectionError) _reconnect.onConnecting();
       if (state == PusherChannelsClientLifeCycleState.pendingConnection) _armConnectDeadline();
       _emitConnectionEvent(InboundTransportConnectionState.connecting);
       return;
@@ -1340,6 +1347,7 @@ class _PusherChannelsRuntimeRunner {
     final PusherChannelBinding binding = _client.bindChannel(
       onAuthFailed: (Object? error) {
         config.onLog?.call(LogLevel.error, 'auth failed: ${error.runtimeType}');
+        if (!_isOnSocket) return;
         // PRD-253 WS-3/D3 — the subscription did NOT happen; stop reporting
         // that it did, so the next `establishedConnection` re-subscribes and
         // the ack watchdog is not left armed against a dead attempt.
@@ -1386,6 +1394,7 @@ class _PusherChannelsRuntimeRunner {
     _channelSubscriptions.add(
       binding.subscriptionErrors.listen((String data) {
         config.onLog?.call(LogLevel.error, 'subscription error: rejected');
+        if (!_isOnSocket) return;
         // PRD-253 WS-3/D3 — as above: a failed subscribe must not leave the
         // runner believing it is subscribed forever.
         _subscribed = false;
