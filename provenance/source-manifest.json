@@ -1609,23 +1609,25 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket.dart",
       "source_sha256": "d1c6598c55c7235ad420240de34db467e84a72c18c379a313874c9b7a83b884c",
-      "candidate_sha256": "d1c6598c55c7235ad420240de34db467e84a72c18c379a313874c9b7a83b884c",
-      "adaptation": null
+      "candidate_sha256": "3b477614e09e80f1f42ec718194dd18e53e24a6db2a91e7c8de0a67d4b693c05",
+      "adaptation": null,
+      "sdk_change": "AM-5290: End an unanswered upgrade on every native system."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "source_sha256": "bf619ace4b1729f3189e03edb10f45ed67b1eea534d81642937c3a3e19cfac19",
-      "candidate_sha256": "5f2da5d60295813680b955e55a9aabe9f37963f4b1c8cb728e90b95aec666ae4",
+      "candidate_sha256": "e4aa19425cff08393ee85a5e6d1bbdea0ceb8031f9b32210a689c3178d54d031",
       "adaptation": null,
-      "sdk_change": "AM-5290: End an unanswered upgrade when its connection is closed."
+      "sdk_change": "AM-5290: End an unanswered upgrade when its connection is closed. AM-5290: End an unanswered upgrade on every native system."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_web.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_web.dart",
       "source_sha256": "694d9d5ce6695ff57829339c9ebef0212b24455a4ff9ed64cc0d7a63628fd1df",
-      "candidate_sha256": "694d9d5ce6695ff57829339c9ebef0212b24455a4ff9ed64cc0d7a63628fd1df",
-      "adaptation": null
+      "candidate_sha256": "019f238bbbe0a5d881d00d72dba48770ff074e421a3b6b04815dbbd2aac4d0ca",
+      "adaptation": null,
+      "sdk_change": "AM-5290: End an unanswered upgrade on every native system."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/inbound_transport.dart",
