@@ -1407,9 +1407,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "source_sha256": "39fc1725dd517fb58cc05c1d682d770f71d08765c25d68dd97f2c56fc677cf39",
-      "candidate_sha256": "c69ab919e95b04ba7e92d694e44b003d0f892ed0dde0c76676732d29009e5fb6",
+      "candidate_sha256": "f0b6b23a9bbd5d3b4efc5eb68b994be8e73a6e2048668dbbd6a56709f804aa22",
       "adaptation": null,
-      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes. AM-5007 (PRD-336): the same cap, 49152, for the four encrypted 1:1 call nodes that carry an SDP or a candidate list (calls.e2e.offer, accept, renegotiate, candidates). AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
+      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes. AM-5007 (PRD-336): the same cap, 49152, for the four encrypted 1:1 call nodes that carry an SDP or a candidate list (calls.e2e.offer, accept, renegotiate, candidates). AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5492 (PRD-319D): the same cap as sync.secure_items, 65536, for sync.ai_history."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
@@ -1571,9 +1571,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
       "source_sha256": "876ff2ed26b5c5cd05cb8ee40eeff07db97494ed8c7b64fae1070ff42cc10d0b",
-      "candidate_sha256": "adc79099ec3cc4272ee4271b4737e54c10e728b686b3631a71ae207e5f3cfb9d",
+      "candidate_sha256": "f0c61586aabee70df5667d8604c20c58e1bffb245a1779ba694ef5bbaf9ec1ac",
       "adaptation": null,
-      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test. AM-5007 (PRD-336): the calls.e2e.* nodes of the encrypted 1:1 call types in the batch template, and the timedOut metadata key sent as timed_out on the envelope, with their transport tests. AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "Add call-recording and group-call events to the batch template and cover their delivery in transport tests. AM-4950: the scheduled_call_delivery node (calls.scheduled.delivery) in the batch template, with its transport test. AM-5007 (PRD-336): the calls.e2e.* nodes of the encrypted 1:1 call types in the batch template, and the timedOut metadata key sent as timed_out on the envelope, with their transport tests. AM-5032: Exclude sensitive values from diagnostic logs. AM-5492 (PRD-319D): the sync.ai_history node in the batch template, with its transport test."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_additional_channels.dart",
@@ -1763,9 +1763,9 @@
       "source_path": "packages/comm_pipe/test/batch_node_payload_cap_test.dart",
       "path": "packages/comm_pipe/test/batch_node_payload_cap_test.dart",
       "source_sha256": "b8df16c19b8502bfe9df02cd2ee48e8ab0eeb3f07f0937b66a343f458c34d7a7",
-      "candidate_sha256": "151381d97cb5cfffab3fb5f2f344ef126edd8acfdaf18d79c43b6884462aceb6",
+      "candidate_sha256": "b8b2fec1019299014c1f75a84ccc23b713be2eee573a2c01ea51c819e31d063a",
       "adaptation": null,
-      "sdk_change": "Expect the group-call ring and signal caps in the per-node cap map. AM-5007 (PRD-336): and the four encrypted 1:1 call node caps; the 16000-character check skips every node with a cap of its own."
+      "sdk_change": "Expect the group-call ring and signal caps in the per-node cap map. AM-5007 (PRD-336): and the four encrypted 1:1 call node caps; the 16000-character check skips every node with a cap of its own. AM-5492 (PRD-319D): the sync.ai_history cap and its empty node in every batch body."
     },
     {
       "source_path": "packages/comm_pipe/test/batcher_test.dart",
