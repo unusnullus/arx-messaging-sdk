@@ -2594,8 +2594,9 @@
       "source_path": "packages/signal_crypto/lib/src/facade/crypto_key_manager.dart",
       "path": "packages/signal_crypto/lib/src/facade/crypto_key_manager.dart",
       "source_sha256": "c79a81173fd4b0aab399fb0d8404b42cb6847c4f31f21922b3f334adb5bf6c58",
-      "candidate_sha256": "c79a81173fd4b0aab399fb0d8404b42cb6847c4f31f21922b3f334adb5bf6c58",
-      "adaptation": null
+      "candidate_sha256": "7946d046c8b12233fa63c4cadf6a8a66a7170568516f83f7444f0a5822d2dc16",
+      "adaptation": null,
+      "sdk_change": "AM-5443: say what a sign-in replaces and what a repeated rotation returns."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade/decrypt_failure_kind.dart",
@@ -2690,9 +2691,9 @@
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "source_sha256": "ef164d756e91985d2c18c4a83f5f898a9a540905db3c94686180e5f593f883e8",
-      "candidate_sha256": "b950f07f524b0a5b60a2e68eb11cdd011b9d6fccbd2c9d92150fa346797cf090",
+      "candidate_sha256": "d13a1c0796acc9d684a482c2c89de57862a054c03998c6d6066086808ea60e0a",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5443: a Kyber key of a failed rotation does not count, a repeated rotation returns the same keys, whose age counts from when the server took them, and a sign-in replaces the older signed and last-resort keys."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_file_crypto_service.dart",
@@ -3380,9 +3381,9 @@
       "source_path": "packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart",
       "path": "packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart",
       "source_sha256": "c57537a4546038c61e488180ba39b7e5756d5c2a64947136e739ffd688722a5f",
-      "candidate_sha256": "f5883ef8684627376e67d10b9dfc2719767bb0c870b9947e9632346354e2ddd3",
+      "candidate_sha256": "ba287913f350368249af6deceb74ba189f26bed8071fc5bf91e867d4b1d70847",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed. AM-5443: rotations that fail, and a sign-in over older keys."
     },
     {
       "source_path": "packages/signal_crypto/test/facade/crypto_key_manager_test.dart",

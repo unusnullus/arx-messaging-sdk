@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:arx_signal_rust/arx_signal_rust.dart' as rust;
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:signal_crypto/signal_types.dart' as signal;
 
 import '../constants.dart';
@@ -12,6 +14,7 @@ import '../facade/models/registration_key_payload.dart';
 import '../facade/models/signed_pre_key_rotation_payload.dart';
 import '../keys/key_generator.dart';
 import '../keys/registration_keys.dart';
+import '../protocol/rust_signal_engine.dart';
 import '../store/signal_protocol_store.dart';
 
 /// Wraps [SignalKeyGenerator] to produce opaque [RegistrationKeyPayload]
@@ -123,18 +126,30 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
       );
     }
     _onLog?.call(LogLevel.info, 'commitRegistrationKeys kyber=${keys.kyberLastResortPreKey != null}');
-    await _protocolStore.setLocalIdentityKeyPair(cached.identityKeyPair);
-    await _protocolStore.storeSignedPreKey(cached.signedPreKeyId, cached.signedPreKeyRecord);
-    for (final signal.PreKeyRecord pk in cached.oneTimePreKeys) {
-      await _protocolStore.storePreKey(pk.id, pk);
-    }
     // Stored only when the caller commits it: a payload stripped of the key
     // (the server did not take it) must not leave the device believing it is
     // Kyber-capable.
     final GeneratedKyberPreKey? lastResort = keys.kyberLastResortPreKey == null ? null : cached.kyberLastResortPreKey;
-    if (lastResort != null) {
-      await _protocolStore.storeKyberPreKey(lastResort.id, lastResort.record, lastResort: true);
-    }
+    await runProtocolTransaction(_protocolStore, () async {
+      await _protocolStore.setLocalIdentityKeyPair(cached.identityKeyPair);
+      await _protocolStore.storeSignedPreKey(cached.signedPreKeyId, cached.signedPreKeyRecord);
+      for (final signal.PreKeyRecord pk in cached.oneTimePreKeys) {
+        await _protocolStore.storePreKey(pk.id, pk);
+      }
+      if (lastResort != null) {
+        await _protocolStore.storeKyberPreKey(lastResort.id, lastResort.record, lastResort: true);
+      }
+      // AM-5443 — the server holds only these keys now. Older ones, and a
+      // rotation still pending, belong to the identity key replaced here:
+      // no first message to them can be read any more.
+      for (final signal.SignedPreKeyRecord record in await _protocolStore.loadSignedPreKeys()) {
+        if (record.id != cached.signedPreKeyId) await _protocolStore.removeSignedPreKey(record.id);
+      }
+      for (final int id in await _protocolStore.kyberLastResortPreKeyIds()) {
+        if (id != lastResort?.id) await _protocolStore.removeKyberLastResortPreKey(id);
+      }
+      await _protocolStore.storePendingKeyRotation(null);
+    });
     _cachedRegistrationKeys = null;
   }
 
@@ -165,9 +180,11 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
 
   @override
   Future<bool> isKyberCapable() async {
+    // AM-5443 — while a rotation is pending, only the key before it is known to
+    // be on the server, not the ones of earlier attempts.
     final _StagedRotation? staged = await _stagedRotation();
-    final List<int> lastResort = await _protocolStore.kyberLastResortPreKeyIds();
-    return lastResort.any((int id) => id != staged?.kyberLastResortId);
+    if (staged != null) return staged.previousKyberLastResortId != null;
+    return (await _protocolStore.kyberLastResortPreKeyIds()).isNotEmpty;
   }
 
   @override
@@ -190,6 +207,11 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
   @override
   Future<SignedPreKeyRotationPayload> generateSignedPreKeyRotation() async {
     final signal.IdentityKeyPair identity = await _protocolStore.getIdentityKeyPair();
+    final SignedPreKeyRotationPayload? pending = await _pendingRotationPayload(identity);
+    if (pending != null) {
+      _onLog?.call(LogLevel.info, 'generateSignedPreKeyRotation: again signedPreKeyId=${pending.signedPreKeyId}');
+      return pending;
+    }
     final int signedPreKeyId = ((await _newestSignedPreKey())?.id ?? 0) + 1;
     final signal.SignedPreKeyRecord signed = await _keyGenerator.generateSignedPreKey(identity, signedPreKeyId);
     final GeneratedKyberPreKey? lastResort = _kyberEnabled()
@@ -220,25 +242,68 @@ class SignalCryptoKeyManager implements CryptoKeyManager {
       await _protocolStore.storePendingKeyRotation(staged.encode());
     });
 
-    return SignedPreKeyRotationPayload(
-      publicIdentityKey: base64Encode(identity.getPublicKey().serialize()),
-      publicSignedPreKey: base64Encode(signed.getKeyPair().publicKey.serialize()),
-      signedPreKeySignature: base64Encode(signed.signature),
-      signedPreKeyId: signed.id,
-      kyberLastResortPreKey: lastResort == null ? null : _kyberEntry(lastResort),
+    return _rotationPayload(identity, signed, lastResort);
+  }
+
+  /// AM-5443 — the staged rotation again, or null when there is none to hand
+  /// out: its upload failed or was never answered, and repeating the same keys
+  /// is right in both cases. Not when the Kyber setting changed since, or when
+  /// another identity key signed it (a sign-in of an older version kept the
+  /// marker of the identity key before it).
+  Future<SignedPreKeyRotationPayload?> _pendingRotationPayload(signal.IdentityKeyPair identity) async {
+    final _StagedRotation? staged = await _stagedRotation();
+    if (staged == null || (staged.kyberLastResortId != null) != _kyberEnabled()) return null;
+    if (!await _protocolStore.containsSignedPreKey(staged.signedPreKeyId)) return null;
+    await RustSignalEngine.ensureInitialized();
+    final signal.SignedPreKeyRecord signed = await _protocolStore.loadSignedPreKey(staged.signedPreKeyId);
+    final Uint8List publicKey = signed.getKeyPair().publicKey.serialize();
+    if (!signal.Curve.verifySignature(identity.getPublicKey().publicKey, publicKey, signed.signature)) return null;
+
+    final int? lastResortId = staged.kyberLastResortId;
+    if (lastResortId == null) return _rotationPayload(identity, signed, null);
+    final Uint8List? record = await _protocolStore.loadKyberPreKey(lastResortId);
+    if (record == null) return null;
+    final rust.KeyRecordInfo info = rust.kyberPreKeyRecordInfo(record: record);
+    return _rotationPayload(
+      identity,
+      signed,
+      GeneratedKyberPreKey(id: lastResortId, record: record, publicKey: info.publicKey, signature: info.signature),
     );
   }
+
+  SignedPreKeyRotationPayload _rotationPayload(
+    signal.IdentityKeyPair identity,
+    signal.SignedPreKeyRecord signed,
+    GeneratedKyberPreKey? lastResort,
+  ) => SignedPreKeyRotationPayload(
+    publicIdentityKey: base64Encode(identity.getPublicKey().serialize()),
+    publicSignedPreKey: base64Encode(signed.getKeyPair().publicKey.serialize()),
+    signedPreKeySignature: base64Encode(signed.signature),
+    signedPreKeyId: signed.id,
+    kyberLastResortPreKey: lastResort == null ? null : _kyberEntry(lastResort),
+  );
 
   @override
   Future<void> commitSignedPreKeyRotation(SignedPreKeyRotationPayload rotation) async {
     await runProtocolTransaction(_protocolStore, () async {
       final _StagedRotation? staged = await _stagedRotation();
-      if (staged == null || staged.signedPreKeyId != rotation.signedPreKeyId) {
+      final signal.SignedPreKeyRecord? signed = staged == null || staged.signedPreKeyId != rotation.signedPreKeyId
+          ? null
+          : await _protocolStore.loadSignedPreKey(staged.signedPreKeyId);
+      // The key as well as the id: ids start again with a sign-in.
+      if (staged == null || signed == null || base64Encode(signed.getKeyPair().publicKey.serialize()) != rotation.publicSignedPreKey) {
         throw StateError('commitSignedPreKeyRotation: signed prekey ${rotation.signedPreKeyId} is not the staged rotation.');
       }
       _onLog?.call(
         LogLevel.info,
         'commitSignedPreKeyRotation signedPreKeyId=${staged.signedPreKeyId} kyberLastResortId=${staged.kyberLastResortId ?? 'none'}',
+      );
+      // AM-5443 — a pair may wait long until the server takes it. Its age counts
+      // from here, or the next rotation would be due at once and remove the keys
+      // the server handed out until now.
+      await _protocolStore.storeSignedPreKey(
+        signed.id,
+        signal.SignedPreKeyRecord(signed.id, Int64(DateTime.now().millisecondsSinceEpoch), signed.getKeyPair(), signed.signature),
       );
       // A peer may still hold a bundle with the keys this rotation replaced,
       // so those stay; anything older goes.
