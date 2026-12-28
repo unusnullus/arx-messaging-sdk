@@ -133,6 +133,13 @@ abstract interface class DecodedInboundParkingStore {
   Future<void> deleteParked(String eventId);
 }
 
+/// AM-5356 — a store that can name every inbound event it still has something of.
+abstract interface class HeldInboundStore {
+  /// Their ids, whatever state they are in. A host that forgets after a while what it took has to remember these: the pipe asks about
+  /// each before it opens it, however old it is.
+  Future<Set<String>> heldInboundIds();
+}
+
 /// AM-3856 — optional facade capability: park the envelopes a host was handed
 /// and has not handled, while the event store is still open. See
 /// [DecodedInboundParkingStore].

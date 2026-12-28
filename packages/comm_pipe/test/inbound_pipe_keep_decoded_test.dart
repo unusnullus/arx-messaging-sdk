@@ -37,6 +37,7 @@ void main() {
     bool confirms = true,
     bool listens = true,
     Future<bool> Function(String)? wasHandledElsewhere,
+    Future<Set<String>> Function(List<String>)? whichHandledElsewhere,
     Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine,
     void Function(QuarantinedInboundEvent)? onQuarantined,
     Future<bool> Function(String)? wasContentCommitted,
@@ -76,6 +77,7 @@ void main() {
       isDurableContent: (EventType _) => isDurable,
       mayKeepDecoded: mayKeep,
       wasHandledElsewhere: wasHandledElsewhere,
+      whichHandledElsewhere: whichHandledElsewhere,
       onQuarantined: (QuarantinedInboundEvent hole) {
         run.holes.add(hole);
         onQuarantined?.call(hole);
@@ -1168,25 +1170,20 @@ void main() {
 
   group('a second copy of a text that is kept', () {
     for (final bool isKeyStoreFull in <bool>[false, true]) {
-      test('is not taken in, however late it was looked for (its key ${isKeyStoreFull ? 'not ' : ''}settled)', () async {
-        int probes = 0;
-        final Completer<void> late = Completer<void>();
-        final _Run run = await open(
-          codec(isKeyStoreFull: isKeyStoreFull),
-          confirms: false,
-          wasContentCommitted: (String _) async => false,
-          wasHandledElsewhere: (String _) async {
-            if (++probes == 2) await late.future;
-            return false;
-          },
-        );
-        run.transport
-          ..emit(raw('a'))
-          ..emit(raw('a'));
-        await _settle();
+      test('is not taken in, however late it is written (its key ${isKeyStoreFull ? 'not ' : ''}settled)', () async {
+        final _Run run = await open(codec(isKeyStoreFull: isKeyStoreFull), confirms: false, wasContentCommitted: (String _) async => false);
+        await receive(run, <String>['a']);
         await work(run);
-        late.complete();
-        await _settle();
+        // Looked for before the first one was stored, written only now.
+        await run.store.storeInbound(
+          const InboundEntry(
+            eventId: 'a',
+            eventName: 'direct_message',
+            rawData: '{"text":"text of a"}',
+            senderAddr: 'peer::dev',
+            timestamp: 1,
+          ),
+        );
         expect(count('cp_inbound_events'), 0);
         await work(run);
         expect(run.ids, <String>['a']);
@@ -1569,6 +1566,340 @@ void main() {
     expect(next.acked, <String>['a', 'b']);
     expect(count('cp_inbound_parked'), 0);
     await next.close();
+  });
+
+  test('while the host cannot say whether it took them, they wait, and nothing newer goes before them', () async {
+    await keepAndEnd(<String>['a', 'b']);
+    int refused = 0;
+    final _Run run = await open(
+      codec(),
+      processInterval: const Duration(milliseconds: 100),
+      wasHandledElsewhere: (String id) async => id == 'a' && refused < 2 ? throw StateError('locked ${refused++}') : false,
+    );
+    run.transport.emit(raw('n', 10));
+    await _until(() => run.ids.length == 3);
+    expect(refused, 2);
+    expect(run.ids, <String>['a', 'b', 'n']);
+    await run.close();
+  });
+
+  ParkedInboundEntry parkedOne(String id, {String name = 'direct_message'}) => ParkedInboundEntry(
+    eventId: id,
+    eventName: name,
+    senderAddr: 'peer::dev',
+    timestamp: 1000,
+    payload: <String, dynamic>{'text': 'text of $id'},
+    awaitsDurableCommit: true,
+  );
+
+  List<String> many(String name, int count) => <String>[for (int i = 0; i < count; i++) '$name$i'];
+
+  /// What an earlier start has left: [first], then [nobodys], which nobody listens for, [parked] and, still encrypted, [fresh].
+  Future<void> leave({
+    List<String> first = const <String>[],
+    List<String> nobodys = const <String>[],
+    List<String> parked = const <String>[],
+    List<String> fresh = const <String>[],
+  }) async {
+    final EventStoreSqlite before = await EventStoreSqlite.open(dbPath: path, clock: SystemClock(), registry: kTestEventTypeRegistry);
+    await before.parkDecodedInbound(<ParkedInboundEntry>[
+      for (final String id in first) parkedOne(id),
+      for (final String id in nobodys) parkedOne(id, name: 'of_a_later_version'),
+      for (final String id in parked) parkedOne(id),
+    ]);
+    for (final (int i, String id) in fresh.indexed) {
+      final RawInboundEvent event = raw(id, i);
+      await before.storeInbound(
+        InboundEntry(eventId: id, eventName: event.name, rawData: event.data, senderAddr: event.senderAddr, timestamp: event.timestamp),
+      );
+    }
+    before.close();
+  }
+
+  group('AM-5356: a pass walks through all that is parked', () {
+    for (final (int nobodys, int parked, int fresh, List<int> questions) in <(int, int, int, List<int>)>[
+      (0, 1, 100, <int>[1, 99, 1]),
+      (0, 101, 5, <int>[100, 1, 5]),
+      (150, 30, 90, <int>[100, 80, 70, 20]),
+    ]) {
+      test('$nobodys nobody listens for, $parked more and $fresh new: one question a page, and a hundred handed over at most', () async {
+        final (List<String> u, List<String> p, List<String> n) = (many('u', nobodys), many('p', parked), many('n', fresh));
+        await leave(nobodys: u, parked: p, fresh: n);
+        final List<List<String>> asked = <List<String>>[];
+        int leases = 0;
+        final _Run run = await open(
+          codec(),
+          whichHandledElsewhere: (List<String> ids) async {
+            asked.add(ids);
+            return const <String>{};
+          },
+          acquireDecodeLease: () async {
+            leases++;
+            return () {};
+          },
+        );
+        await _until(() => run.ids.length == parked + fresh);
+        expect(run.ids, <String>[...p, ...n]);
+        expect(asked.expand((List<String> ids) => ids), <String>[...u, ...p, ...n]);
+        expect(asked.map((List<String> ids) => ids.length), questions);
+        expect(leases, 2);
+        await _until(() => count('cp_inbound_parked') == nobodys);
+        await run.close();
+      });
+    }
+
+    test('a page is taken up whole, however little room is left: the good one before one that cannot be read comes', () async {
+      final List<String> f = many('f', 99);
+      await leave(first: f, nobodys: many('u', 100), parked: <String>['p', 'bad'], fresh: <String>['n']);
+      write("UPDATE cp_inbound_parked SET event_name = x'00' WHERE event_id = 'bad'");
+      final List<int> asked = <int>[];
+      final _Run run = await open(
+        codec(),
+        processInterval: const Duration(milliseconds: 10),
+        whichHandledElsewhere: (List<String> ids) async {
+          asked.add(ids.length);
+          return const <String>{};
+        },
+      );
+      await _until(() => run.ids.contains('n'));
+      expect(run.ids, <String>[...f, 'p', 'n']);
+      expect(asked.take(2), <int>[100, 100]);
+      await run.close();
+    });
+
+    test('a batch that is full in the middle of a page goes on there with the next one', () async {
+      final (List<String> f, List<String> p, List<String> n) = (many('f', 50), many('p', 60), many('n', 5));
+      await leave(first: f, nobodys: many('u', 70), parked: p, fresh: n);
+      final List<int> asked = <int>[];
+      // What had come when each pass began.
+      final List<int> before = <int>[];
+      _Run? run;
+      run = await open(
+        codec(),
+        processInterval: const Duration(milliseconds: 10),
+        acquireDecodeLease: () async {
+          if (run == null) return null;
+          before.add(run.ids.length);
+          return () {};
+        },
+        whichHandledElsewhere: (List<String> ids) async {
+          asked.add(ids.length);
+          return const <String>{};
+        },
+      );
+      await _until(() => run!.ids.length == 115);
+      expect(run.ids, <String>[...f, ...p, ...n]);
+      expect(asked.take(2), <int>[100, 80]);
+      expect(before.take(2), <int>[0, 100]);
+      await run.close();
+    });
+
+    test('while there is no answer for them, nothing newer is asked about', () async {
+      await leave(parked: <String>['p'], fresh: <String>['n']);
+      final List<List<String>> asked = <List<String>>[];
+      final _Run run = await open(
+        codec(),
+        processInterval: const Duration(milliseconds: 100),
+        whichHandledElsewhere: (List<String> ids) async {
+          asked.add(ids);
+          return asked.length == 1 ? throw StateError('locked') : const <String>{};
+        },
+      );
+      await _until(() => run.ids.length == 2);
+      expect(asked, <List<String>>[
+        <String>['p'],
+        <String>['p'],
+        <String>['n'],
+      ]);
+      await run.close();
+    });
+
+    test('a page that cannot be read holds up neither the ones before it nor, for long, what is new', () async {
+      final _Run run = await open(codec(), confirms: false);
+      await receive(run, <String>['a']);
+      await work(run);
+      // With `a`, which the host has, these are one page and one more.
+      final List<String> p = many('p', 100);
+      await run.store.parkDecodedInbound(p.map(parkedOne).toList());
+      write("UPDATE cp_inbound_parked SET event_name = x'00' WHERE event_id = 'p99'");
+      await run.pipe.start(processInterval: const Duration(milliseconds: 10));
+      run.transport.emit(raw('n'));
+      await _until(() => run.ids.contains('n'));
+      expect(run.ids, <String>['a', ...p.take(99), 'n']);
+      write("UPDATE cp_inbound_parked SET event_name = 'direct_message' WHERE event_id = 'p99'");
+      await _until(() => run.ids.contains('p99'));
+      expect(run.ids, hasLength(102));
+      await run.close();
+    });
+
+    test('a lease refused every other time does not make it begin the same ones again and again', () async {
+      await leave(nobodys: many('u', 100), parked: <String>['p'], fresh: <String>['n']);
+      bool isFree = false;
+      final _Run run = await open(
+        codec(),
+        processInterval: const Duration(milliseconds: 10),
+        acquireDecodeLease: () async => (isFree = !isFree) ? () {} : null,
+      );
+      await _until(() => run.ids.length == 2);
+      expect(run.ids, <String>['p', 'n']);
+      await run.close();
+    });
+
+    test('one that is put in front of the others, at any moment of it, makes none come twice', () async {
+      final List<String> p = many('p', 120);
+      for (int at = 0; at < 30; at++) {
+        path = '${dir.path}/at_$at.sqlite';
+        // Its key works once, and the key store outlives a run.
+        final String a = 'a$at';
+        late final _Run run;
+        bool isWalk = false;
+        // As another pipe on this store gives it back.
+        Future<void> putInFront() async {
+          for (int i = 0; i < at; i++) {
+            await null;
+          }
+          await run.store.parkDecodedInbound(<ParkedInboundEntry>[parkedOne('x'), parkedOne(a)]);
+        }
+
+        run = await open(
+          codec(),
+          confirms: false,
+          // The last thing before the walk.
+          acquireDecodeLease: () async {
+            if (isWalk) {
+              isWalk = false;
+              unawaited(putInFront());
+              for (int i = 0; i < 10; i++) {
+                await null;
+              }
+            }
+            return () {};
+          },
+        );
+        await receive(run, <String>[a]);
+        await work(run);
+        // With [a], which the host has, these are one page and some more.
+        await run.store.parkDecodedInbound(p.map(parkedOne).toList());
+        isWalk = true;
+        // Whoever begins to listen lets the next pass look for them.
+        run.pipe.subscribe(EventChannel.system);
+        await work(run);
+        run.pipe.subscribe(EventChannel.system);
+        await work(run);
+        // `x` comes first or last, as it was put in before the walk or behind it.
+        expect(run.ids.where((String id) => id != 'x'), <String>[a, ...p], reason: 'put in after $at turns');
+        expect(run.ids.where((String id) => id == 'x'), hasLength(1), reason: 'put in after $at turns');
+        await run.close();
+      }
+    });
+
+    for (final int at in <int>[1, 2]) {
+      test('who begins to listen during wait $at for the lease gets the parked ones first', () async {
+        final List<String> p = many('p', 100);
+        await leave(parked: p, fresh: <String>['n']);
+        _Run? run;
+        int granted = 0;
+        run = await open(
+          codec(),
+          listens: false,
+          processInterval: const Duration(milliseconds: 10),
+          acquireDecodeLease: () async {
+            final _Run? open = run;
+            if (open == null) return null;
+            if (++granted == at) open.listen(confirms: true);
+            return () {};
+          },
+        );
+        await _until(() => run!.ids.length == 101);
+        expect(run.ids, <String>[...p, 'n']);
+        await run.close();
+      });
+    }
+
+    test('who begins to listen while the host is asked about a later page gets those of the first page first', () async {
+      final List<String> p = many('p', 101);
+      await leave(parked: p, fresh: <String>['n']);
+      _Run? run;
+      int questions = 0;
+      run = await open(
+        codec(),
+        listens: false,
+        processInterval: const Duration(milliseconds: 10),
+        acquireDecodeLease: () async => run == null ? null : () {},
+        whichHandledElsewhere: (List<String> ids) async {
+          if (++questions == 2) run!.listen(confirms: true);
+          return const <String>{};
+        },
+      );
+      await _until(() => run!.ids.length == 102);
+      expect(run.ids, <String>[...p, 'n']);
+      await run.close();
+    });
+
+    test('who begins to listen while the host is asked about the new ones gets the parked ones first', () async {
+      final List<String> p = many('p', 100);
+      await leave(parked: p, fresh: <String>['n']);
+      _Run? run;
+      bool isListening = false;
+      run = await open(
+        codec(),
+        listens: false,
+        processInterval: const Duration(milliseconds: 10),
+        acquireDecodeLease: () async => run == null ? null : () {},
+        whichHandledElsewhere: (List<String> ids) async {
+          if (ids.contains('n') && !isListening) {
+            isListening = true;
+            run!.listen(confirms: true);
+          }
+          return const <String>{};
+        },
+      );
+      await _until(() => run!.ids.length == 101);
+      expect(run.ids, <String>[...p, 'n']);
+      await run.close();
+    });
+
+    test('what the host gives back during the wait for the lease comes before what is new', () async {
+      Future<void> Function()? inTheWait;
+      final _Run run = await open(
+        codec(),
+        confirms: false,
+        acquireDecodeLease: () async {
+          await inTheWait?.call();
+          inTheWait = null;
+          return () {};
+        },
+      );
+      await receive(run, <String>['a']);
+      await work(run);
+      inTheWait = () => run.pipe.parkDecoded(<Envelope>[run.received.last]);
+      await receive(run, <String>['n']);
+      await work(run);
+      expect(run.ids, <String>['a', 'a', 'n']);
+      await run.close();
+    });
+
+    test('a pipe that was given up during the wait for the lease asks the host nothing any more', () async {
+      await leave(parked: <String>['p'], fresh: <String>['n']);
+      final Completer<void Function()?> lease = Completer<void Function()?>();
+      int questions = 0;
+      final _Run run = await open(
+        codec(),
+        whichHandledElsewhere: (List<String> _) async {
+          questions++;
+          return const <String>{};
+        },
+        acquireDecodeLease: () => lease.future,
+      );
+      unawaited(run.pipe.processQueue());
+      await _settle();
+      expect(await run.pipe.shutdown(grace: const Duration(milliseconds: 20)), isFalse);
+      lease.complete(() {});
+      await _settle();
+      expect(questions, 0);
+      expect(run.received, isEmpty);
+      await run.close();
+    });
   });
 
   test('they wait while the push handler has the decode lease, and then ask whether it took them', () async {

@@ -108,6 +108,8 @@ abstract final class CommPipeDI {
         isDurableContent: config.isDurableContent,
         wasContentCommitted: config.wasContentCommitted,
         wasHandledElsewhere: config.wasHandledElsewhere,
+        whichHandledElsewhere: config.whichHandledElsewhere,
+        beforeDecode: config.beforeDecode,
         mayKeepDecoded: config.mayKeepDecoded,
         acquireDecodeLease: config.acquireDecodeLease,
       ),

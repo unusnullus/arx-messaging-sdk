@@ -68,17 +68,18 @@ void main() {
       transport.dispose();
     });
 
-    test('an arriving event the host already took is never staged or decoded, and is acknowledged again', () async {
+    test('an arriving event the host already took is stored without asking, then dropped undecoded and acknowledged again', () async {
       handled.add('taken');
       await pipe.start(processInterval: const Duration(hours: 1));
       final List<Envelope> received = <Envelope>[];
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       transport.emit(const RawInboundEvent(id: 'taken', name: 'direct_message', data: 'cipher', senderAddr: 'peer', timestamp: 1));
-      // Judged on arrival, before any processing pass: the staged-row check would otherwise hide a missing arrival check.
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
 
-      expect(store.stagedIds, isEmpty, reason: 'never written to the store, not even for a moment');
+      // AM-5356 — it lies in the store, still encrypted, until the pass that takes it up has asked the host.
+      expect(store.stagedIds, contains('taken'));
+      expect(asked, <String>['taken'], reason: 'once, by that pass');
       expect(store.inbound, isEmpty);
       expect(codec.decodes, isEmpty, reason: 'never decoded');
       expect(received, isEmpty);
@@ -96,9 +97,9 @@ void main() {
       await pipe.start(processInterval: const Duration(hours: 1));
 
       transport.emit(const RawInboundEvent(id: 'taken', name: 'direct_message', data: 'cipher', senderAddr: 'peer', timestamp: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
       transport.emit(const RawInboundEvent(id: 'taken', name: 'direct_message', data: 'cipher', senderAddr: 'peer', timestamp: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 400));
 
       expect(asked, <String>['taken'], reason: 'the second delivery is a plain duplicate');
       expect(store.inbound, isEmpty);
@@ -138,15 +139,23 @@ void main() {
       expect(received.map((Envelope e) => e.id), <String>['fresh']);
     });
 
-    test('a probe that throws counts as not handled: the pipe behaves as it did before', () async {
+    test('a probe that throws says nothing: the event stays, and the next pass asks again', () async {
       pipe.dispose();
-      pipe = buildPipe(probe: (String eventId) async => throw StateError('database is locked'));
+      bool isLocked = true;
+      pipe = buildPipe(probe: (String eventId) async => isLocked ? throw StateError('database is locked') : false);
       store.inbound.add(
         const InboundEntry(eventId: 'e1', eventName: 'direct_message', rawData: 'cipher', senderAddr: 'peer', timestamp: 1),
       );
       final List<Envelope> received = <Envelope>[];
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
+      await pipe.processQueue();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(codec.decodes, isEmpty);
+      expect(store.inbound.single.status, InboundEntryStatus.pending);
+
+      isLocked = false;
       await pipe.processQueue();
       await Future<void>.delayed(const Duration(milliseconds: 30));
 

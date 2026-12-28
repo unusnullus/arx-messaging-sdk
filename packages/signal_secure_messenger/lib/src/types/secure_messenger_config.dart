@@ -114,8 +114,17 @@ class SecureMessengerConfig {
   /// AM-4509 (PRD-329) — whether the host already took an inbound event: decrypted, stored and acknowledged it (the push
   /// handler in the iOS notification extension or the Android push isolate). Forwarded verbatim into
   /// `CommPipeConfig.wasHandledElsewhere`: a `true` retires the event without decoding it, because decoding it again would be a
-  /// second decrypt of a ratchet step that already advanced. `null` (the default) never asks.
+  /// second decrypt of a ratchet step that already advanced. Asked when a pass takes events up, not while they are stored
+  /// (AM-5356). `null` (the default) never asks.
   final Future<bool> Function(String eventId)? wasHandledElsewhere;
+
+  /// AM-5356 — forwarded verbatim into `CommPipeConfig.whichHandledElsewhere`: the same question for a whole batch, asked instead of
+  /// [wasHandledElsewhere].
+  final Future<Set<String>> Function(List<String> eventIds)? whichHandledElsewhere;
+
+  /// AM-5356 — forwarded verbatim into `CommPipeConfig.beforeDecode`: awaited before each event of a batch is taken up, so that
+  /// [mayKeepDecoded] can answer at once; `true` for one the host took itself meanwhile.
+  final Future<bool> Function(String eventId)? beforeDecode;
 
   /// AM-5301 — forwarded verbatim into `CommPipeConfig.mayKeepDecoded`: whether the decoded payload of an inbound event may be kept in the event store until the host confirms its
   /// commit. The pipe asks for durable content only ([awaitInboundCommit]), after the decode and before the one-time key it
@@ -203,6 +212,8 @@ class SecureMessengerConfig {
     this.isDurableContent,
     this.wasContentCommitted,
     this.wasHandledElsewhere,
+    this.whichHandledElsewhere,
+    this.beforeDecode,
     this.mayKeepDecoded,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
