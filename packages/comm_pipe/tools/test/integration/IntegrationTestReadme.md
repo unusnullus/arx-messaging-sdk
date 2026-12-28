@@ -40,6 +40,10 @@ to a private path outside the repository. Run from `packages/comm_pipe`.
 dart run tools/provision_test_accounts.dart --base-url "$TEST_BASE_URL" --confirm-host "$TEST_HOST" --out "$POOL_FILE"
 ```
 
+Creating or resuming a pool on production requires both `--confirm-host` and
+`COMM_PIPE_ALLOW_REGISTER=1`. Scope that setting to a single intentional
+provisioning command. Leave it unset when running tests with an existing pool.
+
 The tool writes each key to `--out` before registering the account. If it
 stops early, rerun it with the same `--out` to resume.
 

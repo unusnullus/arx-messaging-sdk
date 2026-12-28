@@ -2262,9 +2262,9 @@
       "source_path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "source_sha256": "221f20e64b30ddbf3e2d67defb4f1991464127c7f23fa1861285dc12ace810c7",
-      "candidate_sha256": "86dcaa734ff23d766adac765802cd638ffe78a954903710daaae853433df2925",
+      "candidate_sha256": "a21bebcfcf56d0f41f2d4230e3f03dfad2440f485e6c176bd785bb352c54a786",
       "adaptation": null,
-      "sdk_change": "Update provisioning guidance and omit server responses from CLI diagnostics."
+      "sdk_change": "Update provisioning guidance and omit server responses from CLI diagnostics. Require the existing production registration opt-in before opening or creating a pool."
     },
     {
       "source_path": "packages/comm_pipe/tools/raw_rx.dart",
@@ -2307,9 +2307,9 @@
       "source_path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "source_sha256": "36e3c7bfeec7b4e9616525f92915272ceb8c80205a4d90f1b6f2f863d0094b33",
-      "candidate_sha256": "639d28dfbcecf71bdbc8d6a6055c3d2c5f9f727ad4af58194d97b34bafcb4c1f",
+      "candidate_sha256": "899f8d2b662c470ee109d861b2bb2a04d63bf1ec5cab4ff6d2b8de4e545ea3a6",
       "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments.",
-      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions. Document the live test configuration, invocation and current test parameters."
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions. Document the live test configuration, invocation and current test parameters. Document the production opt-in for creating or resuming a test account pool."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_connection_1_integration_test.dart",
