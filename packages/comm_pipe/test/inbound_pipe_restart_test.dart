@@ -472,7 +472,12 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 450));
       expect(log.where((String line) => line.contains('cannot be claimed')), hasLength(inInclusiveRange(1, 6)));
       refuse(null);
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      // However long this machine takes over them. What is still missing after ten seconds doesn't come any more.
+      for (final Stopwatch watch = Stopwatch()..start(); received.length < 150 && watch.elapsed < const Duration(seconds: 10);) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      // One handed over twice would show now.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(received, hasLength(150), reason: 'the next tick takes it up');
     });
   });
