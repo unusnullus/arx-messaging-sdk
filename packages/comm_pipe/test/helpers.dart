@@ -35,8 +35,12 @@ class InMemoryEventStore implements EventStore {
   int hasPendingOutboundCallCount = 0;
   int? lastDeleteSubmittedBeforeCutoff;
 
+  /// What happens while an entry is being stored.
+  Future<void> Function()? beforeEnqueue;
+
   @override
   Future<void> enqueue(OutboundEntry entry) async {
+    await beforeEnqueue?.call();
     if (outbound.any((OutboundEntry e) => e.eventId == entry.eventId)) return;
     outbound.add(entry);
   }

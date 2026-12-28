@@ -1415,9 +1415,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "40429a647c03431d394d483d5a175ac76907e14348b92a6f20f94f276f7cd7df",
+      "candidate_sha256": "8c6fc881b987e6ba5217e413b8b4b89c4b9859353067999298727d82e253d272",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5438: an event that a newer one replaced during its request is not sent again when that request fails."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -1437,8 +1437,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/send_options.dart",
       "path": "packages/comm_pipe/lib/src/outbound/send_options.dart",
       "source_sha256": "2fa022ee6c57bf4a75aaca09a864f0da195f1f14dca1d7c13d2fc67f629277d6",
-      "candidate_sha256": "2fa022ee6c57bf4a75aaca09a864f0da195f1f14dca1d7c13d2fc67f629277d6",
-      "adaptation": null
+      "candidate_sha256": "b86a42ef07b7f8302df2f423840eb3b16f13a4e2e584b5cff86dc9030f4ae176",
+      "adaptation": null,
+      "sdk_change": "AM-5438: say what happens to a replaced event whose request is on its way."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/status/status_tracker.dart",
@@ -1902,9 +1903,9 @@
       "source_path": "packages/comm_pipe/test/helpers.dart",
       "path": "packages/comm_pipe/test/helpers.dart",
       "source_sha256": "2e7b4bb25289bb1393b63e12c68c90a8b92e48f8c9bdb4c1d8f5ec8c4fee7b00",
-      "candidate_sha256": "81f6dca3969027ac6bbf1f5422dc52995093b54e3c799694cac55d8719d7a3cc",
+      "candidate_sha256": "2cd0c283af70245054fe021e458fe2fa66aaf3d853060e6a38d238b590534857",
       "adaptation": null,
-      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter."
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter. AM-5438: a test can act while an entry is being stored."
     },
     {
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
@@ -1978,9 +1979,9 @@
       "source_path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "source_sha256": "fed6d09328660777966f2d9e89e14f714f5eeaf1b56d589f4399b73a1e85196a",
-      "candidate_sha256": "5206c0571e46a53584f3b088d3ed0b3621695b3270a9c85783bd73d22c2fe094",
+      "candidate_sha256": "04f8e67d99449eb44b331bba24631c0e882db78e3bf1e13edd7ae97c3e80e2cf",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5438: a replacement while the older event is on its way."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_stall_test.dart",

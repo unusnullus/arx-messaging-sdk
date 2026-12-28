@@ -24,7 +24,9 @@ class SendOptions {
 
   /// Idempotency key for the outbound queue. When set, enqueuing supersedes
   /// any still-queued entry with the same key and recipient — the newest
-  /// value wins. Opt-in: null means "always append".
+  /// value wins. An entry whose request is on its way cannot be called back;
+  /// when that request does not succeed, the entry is not sent again (AM-5438).
+  /// Opt-in: null means "always append".
   final String? replaceKey;
 
   const SendOptions({this.codec, this.priority = Priority.normal, this.replaceKey});

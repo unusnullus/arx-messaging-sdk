@@ -774,6 +774,7 @@ class OutboundPipe {
         final entryMetadata = <String, dynamic>{...metadata, 'groupId': groupId};
 
         int? inheritedCreatedAt;
+        Set<String> overtaken = const <String>{};
         final String? replaceKey = options.replaceKey;
         if (replaceKey != null) {
           final List<OutboundEntry> superseded = await _store.findReplaceableByKey(replaceKey, recipient);
@@ -785,6 +786,7 @@ class OutboundPipe {
           final List<OutboundEntry> removable = superseded
               .where((OutboundEntry e) => !_inFlightEventIds.contains(e.eventId))
               .toList(growable: false);
+          overtaken = superseded.map((OutboundEntry e) => e.eventId).where(_inFlightEventIds.contains).toSet();
           if (removable.isNotEmpty) {
             // Preserve FIFO position: a replace must not push the message to the
             // end of the queue behind unrelated later sends.
@@ -825,6 +827,12 @@ class OutboundPipe {
         }
         _maybeHasWork = true;
         if (type.encrypt) hasStoredEncrypted = true;
+        if (overtaken.isNotEmpty) {
+          // AM-5438 — the older ones are given up only now that the new one is stored. A request may have ended meanwhile, so the
+          // store is asked again: what was sent stays as it is.
+          final List<OutboundEntry> waiting = await _store.findReplaceableByKey(replaceKey!, recipient);
+          await _withdraw(waiting.map((OutboundEntry e) => e.eventId).where(overtaken.contains).toList(growable: false));
+        }
         // Correlate sends and rejections by wire ID (AM-1936). Never format
         // payloads, recipient addresses or ACK contents for diagnostics.
         if (type == EventType.commPipeAck) {
@@ -875,8 +883,11 @@ class OutboundPipe {
   /// Entries already built into an in-flight batch are not counted: their
   /// request cannot be called back and may still succeed. When it does not,
   /// or has not begun yet, they are cancelled then and not sent (AM-5405).
-  Future<int> cancelPendingByMetadata(String metadataKey, String metadataValue) async {
-    final List<String> pending = await _store.findPendingEventIdsByMetadata(metadataKey, metadataValue);
+  Future<int> cancelPendingByMetadata(String metadataKey, String metadataValue) async =>
+      _withdraw(await _store.findPendingEventIdsByMetadata(metadataKey, metadataValue));
+
+  /// Takes [pending] out of the queue and returns how many were taken out at once; the others are on their way (AM-5405).
+  Future<int> _withdraw(List<String> pending) async {
     final List<String> removable = pending.where((String id) => !_inFlightEventIds.contains(id)).toList(growable: false);
     final List<String> underWay = pending.where(_inFlightEventIds.contains).toList(growable: false);
     _cancelledInFlight.addAll(underWay);
