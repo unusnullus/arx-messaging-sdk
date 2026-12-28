@@ -809,9 +809,9 @@ class InboundPipe {
     await parking.markParkedRedelivered(_countedParked = _unansweredParked.first);
   }
 
-  /// AM-5301 — answers of the host the store could not take ([DecodedInboundParkingStore.markParkedAnswered]). Without them the tries that
-  /// ended in one count as if they had not.
-  final Set<String> _owedAnswers = <String>{};
+  /// AM-5301 — answers of the host the store could not take, by event id, each with what writes it: that the event is saved, or that it
+  /// cannot be saved yet. Without them it would be handed over again, or its tries count as if they had not ended in an answer.
+  final Map<String, Future<void> Function()> _owedAnswers = <String, Future<void> Function()>{};
   Timer? _owedAnswersTimer;
 
   /// Writes the [_owedAnswers] after [pause], which doubles up to a minute as long as the store takes none. A halt or a shutdown ends it,
@@ -821,10 +821,11 @@ class InboundPipe {
     if (_owedAnswers.isEmpty) return;
     _owedAnswersTimer = Timer(pause, () async {
       final bool Function() isOver = _whetherOver();
-      for (final String eventId in _owedAnswers.toList()) {
+      for (final MapEntry<String, Future<void> Function()>(key: String eventId, value: Future<void> Function() write)
+          in _owedAnswers.entries.toList()) {
         if (isOver() || _haltedForSuspend) return;
         try {
-          await _parking?.markParkedAnswered(eventId);
+          await write();
           _owedAnswers.remove(eventId);
         } catch (_) {
           if (isOver() || _haltedForSuspend) return;
@@ -838,7 +839,7 @@ class InboundPipe {
   void _leftTheHost(Iterable<String> eventIds) {
     _parkedInHand.removeAll(eventIds);
     _unansweredParked.removeAll(eventIds);
-    _owedAnswers.removeAll(eventIds);
+    eventIds.forEach(_owedAnswers.remove);
   }
 
   /// AM-3856 — parked envelopes handed over with no commit to wait for. They
@@ -1138,7 +1139,7 @@ class InboundPipe {
       if ((entries.isNotEmpty || hasParked) && _acquireDecodeLease != null) {
         releaseDecodeLease = await _takeDecodeLease();
         if (releaseDecodeLease == null) {
-          if (hasParked) _maybeHasWork = true;
+          _maybeHasWork = true;
           _log(LogLevel.info, 'inbound pass skipped: the host holds the decode lease (${entries.length} row(s) stay pending)');
           return 0;
         }
@@ -1314,10 +1315,7 @@ class InboundPipe {
             break;
           }
 
-          if (kept != null && await _isClearedByAnother(entry.eventId)) {
-            _log(LogLevel.info, 'kept inbound event gone before its hand-over: eventId=${entry.eventId}');
-            break;
-          }
+          if (kept != null && !await _isStillParked(entry.eventId)) break;
           if (isOver()) break;
 
           // Decode succeeded → it is now safe to ACK. A decode failure throws
@@ -1622,13 +1620,19 @@ class InboundPipe {
     return null;
   }
 
-  /// AM-5301 — whether what was just parked is gone again: another process has cleared the store.
-  Future<bool> _isClearedByAnother(String eventId) async {
+  /// AM-5301 — whether what was just parked is still there: another process may have cleared the store. If that cannot be read now, a
+  /// later pass hands it over from there.
+  Future<bool> _isStillParked(String eventId) async {
     try {
-      return await _parking!.getParkedInboundById(eventId) == null;
-    } catch (_) {
-      return false;
+      if (await _parking!.getParkedInboundById(eventId) != null) return true;
+      _log(LogLevel.info, 'kept inbound event gone before its hand-over: eventId=$eventId');
+    } catch (error) {
+      _parkedInHand.remove(eventId);
+      _mayFindParked = true;
+      _maybeHasWork = true;
+      _log(LogLevel.warn, 'kept inbound event cannot be looked up, left for later: eventId=$eventId error=${error.runtimeType}');
     }
+    return false;
   }
 
   /// AM-4509 — asks the host for the decode lease. A host that throws counts as "not available": the pass is skipped and
@@ -1862,8 +1866,10 @@ class InboundPipe {
       // Once in a process, also when it fails: the host would write the hole down again and again.
       _parkedInHand.add(entry.eventId);
       if (!await _showParkedHole(parking, entry, 'never settled', isOver) || isOver()) return false;
+      _parkedInHand.remove(entry.eventId);
+      // The host may have taken its time, and another process may have cleared the store meanwhile.
+      if (await parking.getParkedInboundById(entry.eventId) == null || isOver()) return false;
       if (_haltedForSuspend) {
-        _parkedInHand.remove(entry.eventId);
         _mayFindParked = true;
         return false;
       }
@@ -2227,16 +2233,26 @@ class InboundPipe {
   /// any other event is safe (an already-`processed` row is simply deleted a
   /// tick early, and the ledger insert is idempotent).
   Future<void> confirmCommitted(String eventId) async {
+    final bool Function() isOver = _whetherOver();
+    // It has its answer, whatever can be written now.
+    _unansweredParked.remove(eventId);
     try {
-      // AM-5301 — nothing of it here: the store was cleared since, and its id says nothing in the new one.
-      if (await _store.getInboundById(eventId) != null || await _parking?.getParkedInboundById(eventId) != null) {
-        await _dedup.record(eventId);
-      }
-      await _store.markCommitted(eventId);
-      _leftTheHost(<String>[eventId]);
+      await _writeCommitted(eventId);
     } catch (error) {
       _log(LogLevel.error, 'confirmCommitted failed: eventId=$eventId error=${error.runtimeType}');
+      if (isOver()) return;
+      _owedAnswers[eventId] = () => _writeCommitted(eventId);
+      _oweAnswers();
     }
+  }
+
+  Future<void> _writeCommitted(String eventId) async {
+    // AM-5301 — nothing of it here: the store was cleared since, and its id says nothing in the new one.
+    if (await _store.getInboundById(eventId) != null || await _parking?.getParkedInboundById(eventId) != null) {
+      await _dedup.record(eventId);
+    }
+    await _store.markCommitted(eventId);
+    _leftTheHost(<String>[eventId]);
   }
 
   /// AM-3234: checked queue settlement only, without legacy error suppression.
@@ -2381,7 +2397,7 @@ class InboundPipe {
       } catch (error) {
         _log(LogLevel.warn, 'the tries of a parked event cannot be given back yet: eventId=$eventId error=${error.runtimeType}');
         if (!isOver()) {
-          _owedAnswers.add(eventId);
+          _owedAnswers[eventId] = () => parking.markParkedAnswered(eventId);
           _oweAnswers();
         }
       }
