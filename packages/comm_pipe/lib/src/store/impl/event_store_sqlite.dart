@@ -1143,9 +1143,15 @@ class EventStoreSqlite
   /// nothing about a single row, nor does its having been under way: all wait again with a count of zero, once per file. Rows it
   /// had already stopped trying are taken back in [requeueInFlight]. Returns how many were under way.
   int _dropInheritedCounts() {
-    if (_select('PRAGMA application_id;').first.columnAt(0) == EventStoreSqliteSchema.countsAreOwn) return 0;
+    bool isDone() => _select('PRAGMA application_id;').first.columnAt(0) == EventStoreSqliteSchema.countsAreOwn;
+    if (isDone()) return 0;
     _exec('BEGIN IMMEDIATE;');
     try {
+      // Another connection may have been quicker.
+      if (isDone()) {
+        _exec('COMMIT;');
+        return 0;
+      }
       _exec('UPDATE $_inboundTable SET requeue_count = 0 WHERE status = ?', <Object?>[_inboundPending]);
       _exec('UPDATE $_inboundTable SET status = ?, requeue_count = 0 WHERE status IN (?, ?, ?)', <Object?>[
         _inboundPending,

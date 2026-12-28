@@ -624,7 +624,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   ///
   /// Returns the number of entries picked up by this pass (PRD-224 — a
   /// concurrent internal pass no longer makes this a silent no-op; the call
-  /// waits for it and then runs its own pass).
+  /// waits for it and then runs its own pass). That is also 0 when the store
+  /// cannot be written just then: the entries wait for the next pass.
   Future<int> processInbound() => _inbound.processQueue();
 
   /// PRD-125 §9.2.1 — Force a single best-effort catch-up fetch via

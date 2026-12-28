@@ -366,8 +366,9 @@ class InboundPipe {
     // event/message id, so re-delivery of an already-committed event is a
     // no-op; before this, `processing` rows were orphaned forever and
     // dispatched-but-uncommitted rows were already deleted.
+    // A pass that is still under way ([stop] does not wait for it) ends after the event it is at, and the next one does this.
     _isRecovered = false;
-    await _recover();
+    if (!_processing) await _recover();
 
     // PRD-235 IT-3 — cancel any prior subscriptions before re-listening. These
     // transports expose BROADCAST streams, so a second start() without an
@@ -1058,6 +1059,17 @@ class InboundPipe {
       int reached = entries.length;
 
       for (final entry in entries) {
+        // AM-4509 — taken by the host's push handler between this row being staged and now (a pull staged it, then the
+        // handler decrypted, stored and acknowledged it). Asked before the claim, which counts as a start of the event.
+        final bool isHandledElsewhere = await _handledElsewhere(entry.eventId);
+
+        // [start] was called again meanwhile: what it takes back must not be under way here.
+        if (!_isRecovered) {
+          reached = entries.indexOf(entry);
+          _maybeHasWork = true;
+          break;
+        }
+
         // AM-1724 — bail out of the batch once shutdown has been requested.
         // Bounding `shutdown` means a slow pass can be DETACHED and resume
         // after the host has closed the store, so without this a detached
@@ -1141,9 +1153,8 @@ class InboundPipe {
             continue;
           }
 
-          // AM-4509 — taken by the host's push handler between this row being staged and now (a pull staged it, then the
-          // handler decrypted, stored and acknowledged it): drop the row undecoded. Before any seqno or ack bookkeeping.
-          if (await _handledElsewhere(entry.eventId)) {
+          // Dropped undecoded, before any seqno or ack bookkeeping.
+          if (isHandledElsewhere) {
             await _retireHandledElsewhere(eventId: entry.eventId, eventName: entry.eventName, senderAddr: entry.senderAddr);
             await _store.markProcessed(entry.eventId);
             continue;
@@ -1179,6 +1190,9 @@ class InboundPipe {
           if (needsAck && !ackAfterDecode) {
             unawaited(sendAck(entry.eventId, entry.senderAddr));
           }
+
+          // Its key would be used, and nobody would get it.
+          if (_shutdownRequested) break;
 
           final codec = _codecs.resolve(eventType);
           final decoded = await codec.decode(
