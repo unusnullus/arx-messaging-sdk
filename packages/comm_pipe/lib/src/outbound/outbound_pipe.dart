@@ -693,139 +693,147 @@ class OutboundPipe {
     final ticketsByRecipient = <String, SendTicket>{};
     bool hasStoredEncrypted = false;
 
-    for (final recipient in recipients) {
-      final String resolvedEventId = eventId ?? await _generateId();
-      final String storedId = recipientScoped ? recipientDeliveryStorageId(resolvedEventId, recipient) : resolvedEventId;
+    try {
+      for (final recipient in recipients) {
+        final String resolvedEventId = eventId ?? await _generateId();
+        final String storedId = recipientScoped ? recipientDeliveryStorageId(resolvedEventId, recipient) : resolvedEventId;
 
-      // PRD-235 IT-6 — register the ticket BEFORE encoding so a failed encode
-      // can be surfaced as this recipient's terminal status (via the tracker's
-      // central `changes` stream, which the app bridges to markRecipientFailed).
-      final ticket = _statusTracker.trackRecipient(
-        groupId: groupId,
-        eventId: resolvedEventId,
-        trackingId: recipientScoped ? storedId : null,
-        recipientAddr: recipient,
-        onCancelled: (cancelledEventId) {
-          unawaited(_store.removeCompleted([cancelledEventId]));
-        },
-      );
-      ticketsByRecipient[recipient] = ticket;
-      // AM-5305 — the store was cleared meanwhile: nothing of this event is wanted any more.
-      if (generation != _generation) {
-        _statusTracker.advance(storedId, EventStatus.failed);
-        continue;
-      }
-
-      // AM-497 (PRD-332 D9) — an encrypted event advances this peer's Signal session, which the push handler in another
-      // process may advance too, so the encode (and the seqno that orders it) runs under the host's lease, one recipient at
-      // a time: the push handler never waits behind a whole fan-out. Plaintext events touch no session and take no lease.
-      void Function()? releaseEncodeLease;
-      if (type.encrypt && _acquireEncodeLease != null) {
-        releaseEncodeLease = await _takeEncodeLease();
-        if (releaseEncodeLease == null) {
-          _log(
-            LogLevel.warn,
-            'outbound encode skipped: the host lease is unavailable → recipient marked failed (fan-out continues): eventId=$resolvedEventId type=${type.wireValue}',
-          );
-          _statusTracker.advance(storedId, EventStatus.failed);
-          continue;
-        }
-      }
-
-      final String encoded;
-      final int? seqno;
-      try {
-        try {
-          encoded = await codec.encode(payload, recipientId: recipient, type: type);
-        } catch (error) {
-          // PRD-235 IT-6 — one un-encryptable recipient (e.g. SessionNotEstablished
-          // when its prekeys are exhausted / a degenerate bundle) must NOT abort
-          // the whole fan-out. Previously this threw out of `enqueue`, so every
-          // LATER recipient was never enqueued (the "group message reached only one
-          // recipient" report). Fail THIS recipient's ticket via the tracker so it
-          // emits on the central `changes` stream (→ markRecipientFailed) and
-          // continue, so every other recipient still gets the message.
-          _log(
-            LogLevel.warn,
-            'outbound encode failed → recipient marked failed (fan-out continues): eventId=$resolvedEventId type=${type.wireValue} error=${error.runtimeType}',
-          );
-          _statusTracker.advance(storedId, EventStatus.failed);
-          continue;
-        }
+        // PRD-235 IT-6 — register the ticket BEFORE encoding so a failed encode
+        // can be surfaced as this recipient's terminal status (via the tracker's
+        // central `changes` stream, which the app bridges to markRecipientFailed).
+        final ticket = _statusTracker.trackRecipient(
+          groupId: groupId,
+          eventId: resolvedEventId,
+          trackingId: recipientScoped ? storedId : null,
+          recipientAddr: recipient,
+          onCancelled: (cancelledEventId) {
+            unawaited(_store.removeCompleted([cancelledEventId]));
+          },
+        );
+        ticketsByRecipient[recipient] = ticket;
+        // AM-5305 — the store was cleared meanwhile: nothing of this event is wanted any more.
         if (generation != _generation) {
           _statusTracker.advance(storedId, EventStatus.failed);
           continue;
         }
-        seqno = type.encrypt ? await _store.allocateSeqno(recipient) : null;
-      } finally {
-        _releaseEncodeLease(releaseEncodeLease);
-      }
 
-      final entryMetadata = <String, dynamic>{...metadata, 'groupId': groupId};
-
-      int? inheritedCreatedAt;
-      final String? replaceKey = options.replaceKey;
-      if (replaceKey != null) {
-        final List<OutboundEntry> superseded = await _store.findReplaceableByKey(replaceKey, recipient);
-        // What it would replace is from after the wipe.
-        if (generation != _generation) {
-          _statusTracker.advance(storedId, EventStatus.failed);
-          continue;
-        }
-        final List<OutboundEntry> removable = superseded
-            .where((OutboundEntry e) => !_inFlightEventIds.contains(e.eventId))
-            .toList(growable: false);
-        if (removable.isNotEmpty) {
-          // Preserve FIFO position: a replace must not push the message to the
-          // end of the queue behind unrelated later sends.
-          inheritedCreatedAt = removable.map((OutboundEntry e) => e.createdAt).reduce(min);
-          final List<String> removableIds = removable.map((OutboundEntry e) => e.eventId).toList(growable: false);
-          await _store.removeCompleted(removableIds);
-          removableIds.forEach(_held.remove);
-          for (final String id in removableIds) {
-            _statusTracker.cancel(id);
+        // AM-497 (PRD-332 D9) — an encrypted event advances this peer's Signal session, which the push handler in another
+        // process may advance too, so the encode (and the seqno that orders it) runs under the host's lease, one recipient at
+        // a time: the push handler never waits behind a whole fan-out. Plaintext events touch no session and take no lease.
+        void Function()? releaseEncodeLease;
+        if (type.encrypt && _acquireEncodeLease != null) {
+          releaseEncodeLease = await _takeEncodeLease();
+          if (releaseEncodeLease == null) {
+            _log(
+              LogLevel.warn,
+              'outbound encode skipped: the host lease is unavailable → recipient marked failed (fan-out continues): eventId=$resolvedEventId type=${type.wireValue}',
+            );
+            _statusTracker.advance(storedId, EventStatus.failed);
+            continue;
           }
-          _log(LogLevel.info, 'outbound superseded ${removableIds.length} queued entry(ies)');
+        }
+
+        final String encoded;
+        final int? seqno;
+        try {
+          // AM-5305 — cleared while it waited for the lease.
+          if (generation != _generation) {
+            _statusTracker.advance(storedId, EventStatus.failed);
+            continue;
+          }
+          try {
+            encoded = await codec.encode(payload, recipientId: recipient, type: type);
+          } catch (error) {
+            // PRD-235 IT-6 — one un-encryptable recipient (e.g. SessionNotEstablished
+            // when its prekeys are exhausted / a degenerate bundle) must NOT abort
+            // the whole fan-out. Previously this threw out of `enqueue`, so every
+            // LATER recipient was never enqueued (the "group message reached only one
+            // recipient" report). Fail THIS recipient's ticket via the tracker so it
+            // emits on the central `changes` stream (→ markRecipientFailed) and
+            // continue, so every other recipient still gets the message.
+            _log(
+              LogLevel.warn,
+              'outbound encode failed → recipient marked failed (fan-out continues): eventId=$resolvedEventId type=${type.wireValue} error=${error.runtimeType}',
+            );
+            _statusTracker.advance(storedId, EventStatus.failed);
+            continue;
+          }
+          if (generation != _generation) {
+            _statusTracker.advance(storedId, EventStatus.failed);
+            continue;
+          }
+          seqno = type.encrypt ? await _store.allocateSeqno(recipient) : null;
+        } finally {
+          _releaseEncodeLease(releaseEncodeLease);
+        }
+
+        final entryMetadata = <String, dynamic>{...metadata, 'groupId': groupId};
+
+        int? inheritedCreatedAt;
+        final String? replaceKey = options.replaceKey;
+        if (replaceKey != null) {
+          final List<OutboundEntry> superseded = await _store.findReplaceableByKey(replaceKey, recipient);
+          // What it would replace is from after the wipe.
+          if (generation != _generation) {
+            _statusTracker.advance(storedId, EventStatus.failed);
+            continue;
+          }
+          final List<OutboundEntry> removable = superseded
+              .where((OutboundEntry e) => !_inFlightEventIds.contains(e.eventId))
+              .toList(growable: false);
+          if (removable.isNotEmpty) {
+            // Preserve FIFO position: a replace must not push the message to the
+            // end of the queue behind unrelated later sends.
+            inheritedCreatedAt = removable.map((OutboundEntry e) => e.createdAt).reduce(min);
+            final List<String> removableIds = removable.map((OutboundEntry e) => e.eventId).toList(growable: false);
+            await _store.removeCompleted(removableIds);
+            removableIds.forEach(_held.remove);
+            for (final String id in removableIds) {
+              _statusTracker.cancel(id);
+            }
+            _log(LogLevel.info, 'outbound superseded ${removableIds.length} queued entry(ies)');
+          }
+        }
+
+        final entry = OutboundEntry(
+          groupId: groupId,
+          eventId: storedId,
+          logicalEventId: recipientScoped ? resolvedEventId : null,
+          type: type,
+          recipientAddr: recipient,
+          encodedPayload: encoded,
+          createdAt: inheritedCreatedAt ?? await _timestamp(),
+          priority: options.priority,
+          metadata: entryMetadata,
+          seqno: seqno,
+          replaceKey: replaceKey,
+        );
+
+        if (generation != _generation) {
+          _statusTracker.advance(storedId, EventStatus.failed);
+          continue;
+        }
+        try {
+          await _store.enqueue(entry);
+        } catch (_) {
+          if (recipientScoped) _statusTracker.advance(storedId, EventStatus.failed);
+          rethrow;
+        }
+        _maybeHasWork = true;
+        if (type.encrypt) hasStoredEncrypted = true;
+        // Correlate sends and rejections by wire ID (AM-1936). Never format
+        // payloads, recipient addresses or ACK contents for diagnostics.
+        if (type == EventType.commPipeAck) {
+          _log(LogLevel.debug, 'outbound ack: eventId=$resolvedEventId');
+        } else {
+          final bool isSteadyState = metadata['keepalive'] == true || type == EventType.commPipeHeartbeat;
+          _log(isSteadyState ? LogLevel.debug : LogLevel.info, 'outbound: eventId=$resolvedEventId eventName=${type.wireValue}');
         }
       }
-
-      final entry = OutboundEntry(
-        groupId: groupId,
-        eventId: storedId,
-        logicalEventId: recipientScoped ? resolvedEventId : null,
-        type: type,
-        recipientAddr: recipient,
-        encodedPayload: encoded,
-        createdAt: inheritedCreatedAt ?? await _timestamp(),
-        priority: options.priority,
-        metadata: entryMetadata,
-        seqno: seqno,
-        replaceKey: replaceKey,
-      );
-
-      if (generation != _generation) {
-        _statusTracker.advance(storedId, EventStatus.failed);
-        continue;
-      }
-      try {
-        await _store.enqueue(entry);
-      } catch (_) {
-        if (recipientScoped) _statusTracker.advance(storedId, EventStatus.failed);
-        rethrow;
-      }
-      _maybeHasWork = true;
-      if (type.encrypt) hasStoredEncrypted = true;
-      // Correlate sends and rejections by wire ID (AM-1936). Never format
-      // payloads, recipient addresses or ACK contents for diagnostics.
-      if (type == EventType.commPipeAck) {
-        _log(LogLevel.debug, 'outbound ack: eventId=$resolvedEventId');
-      } else {
-        final bool isSteadyState = metadata['keepalive'] == true || type == EventType.commPipeHeartbeat;
-        _log(isSteadyState ? LogLevel.debug : LogLevel.info, 'outbound: eventId=$resolvedEventId eventName=${type.wireValue}');
-      }
+    } finally {
+      // Also when the next one could not be stored.
+      if (_settleEncoded != null && hasStoredEncrypted) unawaited(_settleStored());
     }
-
-    if (_settleEncoded != null && hasStoredEncrypted) unawaited(_settleStored());
     return ticketsByRecipient;
   }
 
@@ -892,15 +900,12 @@ class OutboundPipe {
         for (final Future<void> settling in _settling) settling.catchError((Object _) {}),
       ]).timeout(timeout);
     } on TimeoutException {
-      // [isKeyStoreQuiet] tells.
+      // The key store is then left out of the pause.
     }
   }
 
   /// AM-5305 — the host is back.
   void resumeFromSuspend() => _isPaused = false;
-
-  /// AM-5305 — whether no write of the state behind outbound events is under way in the key store now.
-  bool get isKeyStoreQuiet => _settling.isEmpty;
 
   /// AM-5305 — for a host that clears the store: a batch in hand is not sent any more, and an event in hand not stored.
   void discardRunning() => _generation++;
@@ -999,9 +1004,12 @@ class OutboundPipe {
       // already: one more small write is cheaper than being wrong about it, and another process may have queued the rows.
       if (_settleEncoded != null && !_isPaused && batch.any(_isEncrypted)) await _settle();
       if (mustStay()) {
-        // Nothing went out, and nobody is left with `sending`: the rows wait for the next start, or a wipe has taken them.
+        // Nothing went out, and nobody is left with `sending`. After a wipe the store tells what is still there: rows it could not
+        // clear, or a new event under the same id.
         for (final OutboundEnvelope envelope in batch) {
-          _statusTracker.advance(envelope.outboxId, generation == _generation ? EventStatus.queued : EventStatus.failed);
+          final bool isStored =
+              generation == _generation || await _store.hasOutboundEvent(envelope.outboxId).catchError((Object _) => false);
+          _statusTracker.advance(envelope.outboxId, isStored ? EventStatus.queued : EventStatus.failed);
         }
         return true;
       }
