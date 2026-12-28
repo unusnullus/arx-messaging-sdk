@@ -1074,9 +1074,8 @@ class OutboundPipe {
         }
       }
 
+      final Map<String, EventResult> eventResultMap = {for (final er in result.eventResults) er.eventId: er};
       if (result.success) {
-        final Map<String, EventResult> eventResultMap = {for (final er in result.eventResults) er.eventId: er};
-
         for (final envelope in batch) {
           if (deferredIds.contains(envelope.eventId)) continue;
           final EventResult? eventResult = eventResultMap[envelope.eventId];
@@ -1103,6 +1102,12 @@ class OutboundPipe {
         final int maxAttempts = _batcher.config.maxAttempts;
         for (final envelope in batch) {
           if (deferredIds.contains(envelope.eventId)) continue;
+          // What was decided about this one holds, whatever became of the request for the others.
+          if (eventResultMap[envelope.eventId]?.disposition == EventDisposition.rejected) {
+            await _store.removeCompleted(<String>[envelope.outboxId]);
+            _statusTracker.advance(envelope.outboxId, EventStatus.failed);
+            continue;
+          }
           final int newAttempts = await _store.incrementSendAttempts(envelope.outboxId);
           if (newAttempts >= maxAttempts) {
             _log(LogLevel.warn, 'outbound permanently failed after $newAttempts attempt(s): eventId=${envelope.eventId}');

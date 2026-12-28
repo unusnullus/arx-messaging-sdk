@@ -726,6 +726,41 @@ void main() {
       expect(deferred.sendAttempts, 0);
     });
 
+    test('a decision about one event holds when the rest of its batch fails', () async {
+      transport.resultBuilder = (List<OutboundEnvelope> events) => BatchResult(
+        serverTimestamp: 0,
+        recipientResults: const <RecipientResult>[],
+        eventResults: <EventResult>[
+          for (final OutboundEnvelope e in events)
+            if (e.recipientAddr == 'r1')
+              EventResult(eventId: e.eventId, disposition: EventDisposition.rejected)
+            else if (e.recipientAddr == 'r3')
+              EventResult(eventId: e.eventId, disposition: EventDisposition.deferred),
+        ],
+        success: false,
+        error: 'Batch request failed: HTTP 503',
+      );
+
+      final Map<String, SendTicket> tickets = await pipe.enqueue(
+        type: TestEventTypes.directMessage,
+        payload: <String, dynamic>{'text': 'hello'},
+        recipients: <String>['r1', 'r2', 'r3'],
+      );
+      final Future<List<EventStatus>> seen = tickets['r1']!.status.toList();
+      await pipe.flush();
+      Map<String, int> attempts() => <String, int>{for (final OutboundEntry e in store.outbound) e.recipientAddr: e.sendAttempts};
+
+      expect(tickets['r1']!.currentStatus, EventStatus.failed);
+      expect(attempts(), <String, int>{'r2': 1, 'r3': 0});
+      expect(tickets['r2']!.currentStatus, EventStatus.queued);
+      expect(tickets['r3']!.currentStatus, EventStatus.queued);
+
+      transport.resultBuilder = null;
+      await pipe.flush();
+      expect(transport.sentBatches.last.map((OutboundEnvelope e) => e.recipientAddr), <String>['r2', 'r3']);
+      expect(await seen, <EventStatus>[EventStatus.sending, EventStatus.failed]);
+    });
+
     test('events with no disposition are marked sent (server accepted implicitly)', () async {
       transport.resultBuilder = (List<OutboundEnvelope> events) => BatchResult(
         serverTimestamp: 1000,
