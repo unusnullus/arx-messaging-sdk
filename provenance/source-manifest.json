@@ -1369,10 +1369,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "810da3c24508d5d38b206d55b3b6d68a698a3c1dd68d58caefcaf7b143dcd9a5",
+      "candidate_sha256": "41c26f550dbb60819f55c48527b3ba6ef54a1b7d45993cbc3d04c6ca213d8a08",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook. AM-5355: An arrival starts a pass at once, 250 ms after the pass before it at the earliest. What was handed over with nothing to confirm it stays in hand for a second at least, and only other passes than those of an arrival take it out."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1925,9 +1925,9 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "source_sha256": "df9d81bd0826e5f9535537faf79c18a18fa08229f96d7b522393559aaabd2816",
-      "candidate_sha256": "b353efe7388e9066a0f786dff57a768665cfdef7c1dac5f090f150d4405a3895",
+      "candidate_sha256": "ad6ffec02fe4fb8f0867e16ef7f44322e7297a272c07b10f73bcba83cef579ba",
       "adaptation": null,
-      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only."
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_shutdown_test.dart",
@@ -1947,10 +1947,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "910d0679f7653dda49ff20ee23d88f78712e3ec4e47898627f9fa16504d09913",
+      "candidate_sha256": "3eba9a3f6ae49325a576d48867626d08faba1b3c1eae0b8482c44f0ccb9f510c",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -2080,8 +2080,9 @@
       "source_path": "packages/comm_pipe/test/stress/inbound_loss_stress_test.dart",
       "path": "packages/comm_pipe/test/stress/inbound_loss_stress_test.dart",
       "source_sha256": "4e6e33b3411b60fabbc75e2e34881bcc6ead706fd88aa9e721c85a306ccbc5eb",
-      "candidate_sha256": "4e6e33b3411b60fabbc75e2e34881bcc6ead706fd88aa9e721c85a306ccbc5eb",
-      "adaptation": null
+      "candidate_sha256": "1914c3abf28feb79d0b282fd182038c8e1662c14815a13f3c25348fc0b2ee874",
+      "adaptation": null,
+      "sdk_change": "AM-5355: Take out what was handed over at the next pass in the tests that count on it."
     },
     {
       "source_path": "packages/comm_pipe/test/tools/live_integration_config_test.dart",

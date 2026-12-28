@@ -122,6 +122,7 @@ void main() {
       ackOutbound: ackOutbound,
       clock: clock,
       registry: kTestEventTypeRegistry,
+      handOverGrace: Duration.zero,
       awaitInboundCommit: awaitInboundCommit,
     );
 

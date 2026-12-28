@@ -713,7 +713,10 @@ void main() {
     final _Run first = await open(codec(), confirms: false);
     await receive(first, <String>[for (int i = 0; i < 130; i++) 't$i']);
     await work(first);
-    await receive(first, <String>['n']);
+    // Straight into the store: one that arrives would be handled at once.
+    await first.store.storeInbound(
+      const InboundEntry(eventId: 'n', eventName: 'direct_message', rawData: '{"text":"n"}', senderAddr: 'peer::dev', timestamp: 2000),
+    );
     first.store.close();
     ended.add(first);
 

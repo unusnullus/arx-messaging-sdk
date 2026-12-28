@@ -64,6 +64,8 @@ void main() {
         ackOutbound: ackOutbound,
         clock: clock,
         registry: kTestEventTypeRegistry,
+        // The next pass sweeps, without the second a row is given (AM-5355 has its own tests).
+        handOverGrace: Duration.zero,
       );
     });
 
@@ -2627,8 +2629,8 @@ void main() {
 
         test('a row left PROCESSED by a mid-session ledger-flag flip still surfaces its hole', () async {
           final List<QuarantinedInboundEvent> quarantined = <QuarantinedInboundEvent>[];
-          // Flag OFF at dispatch: the row takes the non-durable branch and is
-          // retained as `processed` until the grace sweep one tick later.
+          // Flag OFF at dispatch: the row takes the non-durable branch, and is
+          // `processed` once its grace period is over.
           final InboundPipe nonDurablePipe = InboundPipe(
             transport: transport,
             store: store,
@@ -2643,7 +2645,8 @@ void main() {
           );
 
           await nonDurablePipe.processQueue();
-          expect(store.inbound.single.status, InboundEntryStatus.processed, reason: 'the non-durable branch marks dispatched');
+          await store.markDispatched('df5');
+          expect(store.inbound.single.status, InboundEntryStatus.processed);
           nonDurablePipe.dispose();
 
           // `awaitInboundCommit` is read live, so the flag can be ON by the time
@@ -2805,7 +2808,7 @@ void main() {
     });
 
     group('PRD-240 A4 batched dispatch fallback', () {
-      test('a failed batched markDispatchedMany falls back to per-row updates in the same pass', () async {
+      test('a failed batched markDispatchedMany falls back to per-row updates in the same sweep', () async {
         final _FailingBatchDispatchStore failingStore = _FailingBatchDispatchStore();
         pipe.dispose();
         dispatcher = Dispatcher();
@@ -2817,6 +2820,7 @@ void main() {
           ackOutbound: ackOutbound,
           clock: clock,
           registry: kTestEventTypeRegistry,
+          handOverGrace: Duration.zero,
         );
         failingStore.inbound.addAll(const <InboundEntry>[
           InboundEntry(eventId: 'fb1', eventName: 'direct_message', rawData: '{"text":"a"}', senderAddr: 's1', timestamp: 1000),
@@ -2824,12 +2828,12 @@ void main() {
         ]);
 
         await pipe.processQueue();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await pipe.processQueue();
 
         expect(failingStore.markDispatchedManyCalls, 1, reason: 'the batched variant was attempted first');
         expect(
-          failingStore.inbound.map((InboundEntry e) => e.status),
-          everyElement(InboundEntryStatus.processed),
+          failingStore.inbound,
+          isEmpty,
           reason: 'the per-row fallback advanced every dispatched row — none stays stuck PROCESSING for the session',
         );
       });

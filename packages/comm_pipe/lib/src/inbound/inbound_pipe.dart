@@ -118,6 +118,8 @@ class InboundPipe {
     _parkedInHand.clear();
     _unansweredParked.clear();
     _parkedAwaitingSweep.clear();
+    _handedOverAt.clear();
+    _hasArrived = false;
     _countedParked = null;
     _failedReads.clear();
     _owedAnswers.clear();
@@ -319,6 +321,8 @@ class InboundPipe {
     Duration drainBudget = const Duration(seconds: 3),
     Duration startCatchUpWait = const Duration(milliseconds: 1500),
     Duration reconnectDrainFallback = const Duration(seconds: 5),
+    Duration arrivalGap = const Duration(milliseconds: 250),
+    Duration handOverGrace = const Duration(seconds: 1),
   }) : _transport = transport,
        _fetchTransport = fetchTransport,
        _store = store,
@@ -342,6 +346,8 @@ class InboundPipe {
        _drainBudget = drainBudget,
        _startCatchUpWait = startCatchUpWait,
        _reconnectDrainFallback = reconnectDrainFallback,
+       _arrivalGap = arrivalGap,
+       _handOverGrace = handOverGrace,
        _dedup = DedupTracker(
          store: store,
          clock: clock,
@@ -460,6 +466,7 @@ class InboundPipe {
     _dedup.startEvictionTimer();
 
     _maybeHasWork = true;
+    _waitsForTick = false;
     _ticksSinceForcedPass = 0;
     _processTimer?.cancel();
     _processTimer = Timer.periodic(processInterval, (_) => _onProcessTick());
@@ -597,6 +604,8 @@ class InboundPipe {
     _dedup.stopEvictionTimer();
     _processTimer?.cancel();
     _processTimer = null;
+    _soonTimer?.cancel();
+    _soonTimer = null;
     _owedAnswersTimer?.cancel();
   }
 
@@ -691,6 +700,8 @@ class InboundPipe {
     _dedup.stopEvictionTimer();
     _processTimer?.cancel();
     _processTimer = null;
+    _soonTimer?.cancel();
+    _soonTimer = null;
     _owedAnswersTimer?.cancel();
 
     // `_shutdownRequested` is set when the bounded wait RESOLVES, never when
@@ -775,6 +786,8 @@ class InboundPipe {
     try {
       final int requeued = await _store.requeueInFlight();
       _isRecovered = true;
+      // AM-5355 — pending again. A parked one is still in the host's hand, so its time goes on.
+      _handedOverAt.removeWhere((String eventId, Duration? _) => !_parkedAwaitingSweep.contains(eventId));
       if (requeued > 0) {
         _log(LogLevel.info, 'requeued $requeued in-flight inbound event(s) from a previous session');
       }
@@ -785,6 +798,58 @@ class InboundPipe {
   }
 
   int _ticksSinceForcedPass = 0;
+
+  /// AM-5355 — something was stored since the last pass began, and that pass starts as soon as it may ([_passSoon]). Unlike
+  /// [_maybeHasWork] it is never set for what has to wait for the tick: a retry, or a pass the other process holds up.
+  bool _hasArrived = false;
+
+  /// AM-5355 — the pass an arrival started, until it begins.
+  Timer? _soonTimer;
+
+  /// AM-5355 — the time between the end of a pass and the next one that arrivals start. The first arrival after a quiet moment
+  /// waits for nothing; in a busy group what comes in meanwhile goes together.
+  final Duration _arrivalGap;
+
+  /// AM-5355 — a pass could not do its work: the host's decode lease was refused, its time was used up, or the store failed. The next
+  /// tick tries again, and until then arrivals start nothing.
+  bool _waitsForTick = false;
+
+  /// AM-5355 — events received and not stored yet. They are stored side by side, so a later one can be done first.
+  int _storing = 0;
+
+  /// AM-5355 — how long a row stays at least after its event was handed over with nothing to confirm it: the handler's time to save it.
+  final Duration _handOverGrace;
+
+  /// AM-5355 — events handed over with nothing to confirm them, and since when their [_handOverGrace] runs, by [_uptime]. Their rows
+  /// stay `processing` until then. For what an arrival's pass handed over it runs from the next other pass, so the tick that the same
+  /// arrival woke never ends it. Where nothing ticks (one [processQueue] in the background, then the process ends) the row stays, and
+  /// the next [start] hands the event over again.
+  final Map<String, Duration?> _handedOverAt = <String, Duration?>{};
+  bool _isArrivalPass = false;
+
+  void _noteHandedOver(String eventId) => _handedOverAt[eventId] = _isArrivalPass ? null : _uptime.elapsed;
+
+  /// The ones whose time is over; for the others it runs from now on at the latest. One whose time was running already would be taken
+  /// out now but for that time, so the next tick looks again.
+  List<String> _takeSettled() {
+    final Duration now = _uptime.elapsed;
+    final List<String> settled = <String>[];
+    _handedOverAt.updateAll((String eventId, Duration? since) {
+      if (since == null) return now;
+      if (now - since >= _handOverGrace) {
+        settled.add(eventId);
+      } else {
+        _maybeHasWork = true;
+      }
+      return since;
+    });
+    settled.forEach(_handedOverAt.remove);
+    return settled;
+  }
+
+  /// Only runs forward, whatever happens to the device's clock.
+  final Stopwatch _uptime = Stopwatch()..start();
+  Duration? _passEndedAt;
 
   /// AM-3856 — how many sessions a parked envelope is handed over again before
   /// the pipe gives up on it: the requeue cap's number, for the same reason (a
@@ -943,6 +1008,8 @@ class InboundPipe {
     if (_startCatchUp != null) return;
     _ticksSinceForcedPass++;
     final bool isForced = _ticksSinceForcedPass >= _forcedPassEveryTicks;
+    // AM-5355 — a pass is under way. The next tick asks again, so none line up behind one that hangs.
+    if (_processing) return;
     if (!_maybeHasWork && !isForced) return;
     if (isForced) {
       _ticksSinceForcedPass = 0;
@@ -953,6 +1020,35 @@ class InboundPipe {
     unawaited(_runGatedPass());
   }
 
+  /// AM-5355 — starts a pass for what has just been stored, instead of leaving it to the next tick: at once, or [_arrivalGap] after
+  /// the last pass. The tick stays, for everything this leaves alone.
+  void _passSoon() {
+    if (!_hasArrived || _soonTimer != null || !_mayPassSoon) return;
+    // The end of that pass asks again.
+    if (_processing) return;
+    final Duration? endedAt = _passEndedAt;
+    final Duration wait = endedAt == null ? Duration.zero : _arrivalGap - (_uptime.elapsed - endedAt);
+    _soonTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
+      _soonTimer = null;
+      if (_hasArrived && _mayPassSoon && !_processing) unawaited(_runGatedPass(isArrival: true));
+    });
+  }
+
+  /// Nothing newer may overtake what is still on its way: [start]'s backlog (AM-2666), what the server kept while the connection was
+  /// gone, and what was received before and is not stored yet. The tick bounds each of these waits.
+  bool get _mayPassSoon =>
+      _processTimer != null &&
+      !_stopping &&
+      !_haltedForSuspend &&
+      !_waitsForTick &&
+      _storing == 0 &&
+      _startCatchUp == null &&
+      !_isCatchingUp;
+
+  /// From a lost connection until the fetch after it is done.
+  bool get _isCatchingUp =>
+      _realtimeInterrupted || _reconnectDrainTimer != null || _drainInFlight != null || (_transport.isConnected && !_wasRealtimeConnected);
+
   /// Consume the wake signal, drain until idle (or the budget elapses), and
   /// stay hot only while a backlog remains. The flag is consumed BEFORE the
   /// pass and only ever re-set to `true` afterwards, so an ingestion racing
@@ -961,14 +1057,15 @@ class InboundPipe {
   /// PRD-240 A2 — previously this ran a single [processQueue] batch per tick,
   /// capping catch-up throughput at [_batchLimit] events per process interval;
   /// it now loops via [_drainUntilIdle] so a backlog drains continuously.
-  Future<void> _runGatedPass() async {
-    _maybeHasWork = false;
+  /// AM-5355 — a pass an arrival started leaves the signal: the next tick still looks after what it handed over.
+  Future<void> _runGatedPass({bool isArrival = false}) async {
+    if (!isArrival) _maybeHasWork = _waitsForTick = false;
     try {
-      await _drainUntilIdle(reason: 'tick');
+      await _drainUntilIdle(reason: isArrival ? 'arrival' : 'tick', isArrival: isArrival);
     } catch (error) {
       // The signal was consumed before the pass — restore it so a store
       // error can never strand pending rows until the 30-tick forced pass.
-      _maybeHasWork = true;
+      _maybeHasWork = _waitsForTick = true;
       _log(LogLevel.warn, 'gated process tick failed (will retry next tick): ${error.runtimeType}');
     }
   }
@@ -1044,16 +1141,16 @@ class InboundPipe {
   /// the drain.
   ///
   /// Returns the total number of entries processed across all passes.
-  Future<int> _drainUntilIdle({required String reason}) async {
+  Future<int> _drainUntilIdle({required String reason, bool isArrival = false}) async {
     final int startedAtMs = (await _clock.now()).millisecondsSinceEpoch;
     int total = 0;
     while (!_stopping) {
-      final int processed = await processQueue();
+      final int processed = await _pass(isArrival: isArrival);
       total += processed;
       if (processed < _batchLimit) break;
       final int elapsedMs = (await _clock.now()).millisecondsSinceEpoch - startedAtMs;
       if (elapsedMs >= _drainBudget.inMilliseconds) {
-        _maybeHasWork = true;
+        _maybeHasWork = _waitsForTick = true;
         _log(
           LogLevel.info,
           'adaptive drain budget exhausted: reason=$reason processed=$total elapsedMs=$elapsedMs '
@@ -1079,7 +1176,9 @@ class InboundPipe {
   /// the store was drained when nothing had run. Passes stay strictly
   /// serialized (each entry is still claimed exactly once via
   /// markProcessing), so this changes waiting behaviour, not delivery.
-  Future<int> processQueue() async {
+  Future<int> processQueue() => _pass();
+
+  Future<int> _pass({bool isArrival = false}) async {
     _observeReconnectEdge();
 
     // Wait for any in-flight pass, then take the lock ourselves. The loop is
@@ -1093,6 +1192,8 @@ class InboundPipe {
     _processingDone = done;
     void Function()? releaseDecodeLease;
     final bool Function() isOver = _whetherOver();
+    _hasArrived = false;
+    _isArrivalPass = isArrival;
 
     try {
       // A halted pass touches nothing, not even the sweep: the point of the
@@ -1104,21 +1205,18 @@ class InboundPipe {
 
       // Until then the rows a previous session dispatched look like this one's, and the sweep below would delete them unconfirmed.
       if (!_isRecovered && !await _recover()) {
-        _maybeHasWork = true;
+        _maybeHasWork = _waitsForTick = true;
         return 0;
       }
 
-      // PRD-224 C2 — sweep rows the PREVIOUS pass dispatched. Running the
-      // sweep at pass start (serialized against the loop below by the
-      // processing lock) guarantees every dispatched row survives at least
-      // one full pass interval — the grace period for the handler's async
-      // app-DB commit. A crash inside that window leaves the row in the
-      // store for [requeueInFlight] to re-deliver on next start.
-      try {
-        await _store.deleteDispatched();
-      } catch (error) {
-        _log(LogLevel.error, 'deleteDispatched sweep failed (continuing): ${error.runtimeType}');
-      }
+      // PRD-224 C2 — sweep dispatched rows. Running the sweep at pass start
+      // serializes it against the loop below by the processing lock. A crash
+      // before it leaves the row in the store for [requeueInFlight] to
+      // re-deliver on next start.
+      // AM-5355 — only those whose [_handOverGrace], the grace period for the
+      // handler's async app-DB commit, is over. A pass an arrival started
+      // never sweeps.
+      if (!isArrival) await _sweepSettled();
 
       // PRD-235 IT-2a — one clock read drives both the retry-eligibility filter
       // below and the (throttled) quarantine TTL sweep.
@@ -1137,7 +1235,12 @@ class InboundPipe {
         }
       }
 
-      final bool hasParked = await _hasParkedToHandOver();
+      final bool hasParked = await _hasParkedToHandOver(isSweeping: !isArrival);
+      // AM-5355 — something received earlier is just being stored. When it is, this pass starts again; if that takes long, the tick comes.
+      if (isArrival && _storing > 0) {
+        _maybeHasWork = _hasArrived = true;
+        return 0;
+      }
       // Rows scheduled for a future retry are held back until their backoff elapses.
       final entries = await _store.getPendingInbound(limit: _batchLimit, nowMs: nowMs);
 
@@ -1153,7 +1256,7 @@ class InboundPipe {
       if ((entries.isNotEmpty || hasParked) && _acquireDecodeLease != null) {
         releaseDecodeLease = await _takeDecodeLease();
         if (releaseDecodeLease == null) {
-          _maybeHasWork = true;
+          _maybeHasWork = _waitsForTick = true;
           // The other process may be parking what is pending here.
           _mayFindParked = true;
           _log(LogLevel.info, 'inbound pass skipped: the host holds the decode lease (${entries.length} row(s) stay pending)');
@@ -1177,7 +1280,6 @@ class InboundPipe {
       // A crash mid-pass leaves the dispatched rows `processing`, which
       // [requeueInFlight] re-delivers (handlers are idempotent by
       // event/message id).
-      final List<String> dispatchedEventIds = <String>[];
       int reached = entries.length;
 
       for (final entry in entries) {
@@ -1220,7 +1322,7 @@ class InboundPipe {
           // A store that cannot write now: stop here, and settle below what was handed over before it. The next tick goes on, so
           // the pass counts only what it reached: a full batch would be followed by another at once.
           reached = entries.indexOf(entry);
-          _maybeHasWork = true;
+          _maybeHasWork = _waitsForTick = true;
           _log(
             LogLevel.warn,
             'inbound event cannot be claimed (it and the rest stay `pending`): eventId=${entry.eventId} error=${error.runtimeType}',
@@ -1460,7 +1562,7 @@ class InboundPipe {
             if (_isDurableContent(eventType)) {
               await _dedup.record(entry.eventId);
             }
-            dispatchedEventIds.add(entry.eventId);
+            _noteHandedOver(entry.eventId);
           }
         } on _PassAbandoned {
           // The shutdown did not wait, or the store was cleared, perhaps by another process. What is still there comes with the next pass.
@@ -1491,46 +1593,44 @@ class InboundPipe {
         }
       }
 
-      // PRD-240 A4 — one batched UPDATE advancing every dispatched row of this
-      // pass. The store-level `status = processing` guard keeps rows a racing
-      // ACK completion moved to `acked` untouched, same as per-row
-      // markDispatched.
-      if (dispatchedEventIds.isNotEmpty && isOver()) {
-        // AM-1724 — same reasoning as the loop guard above: the host may
-        // already have closed the store behind a timed-out shutdown. These
-        // rows stay `processing` and are re-delivered on next start rather
-        // than being advanced against a store that may no longer be open.
-        _log(
-          LogLevel.info,
-          'inbound pass skipped markDispatched for ${dispatchedEventIds.length} row(s): shutdown wait resolved, '
-          'store may be closing (rows stay `processing`)',
-        );
-      } else if (dispatchedEventIds.isNotEmpty) {
-        try {
-          await _store.markDispatchedMany(dispatchedEventIds);
-        } catch (error) {
-          // Fall back to per-row updates so a transient batch failure cannot
-          // strand the whole pass in `processing` for the rest of the session
-          // (such rows are invisible to getPendingInbound until the next
-          // start()'s requeueInFlight).
-          _log(LogLevel.warn, 'batched markDispatched failed (falling back to per-row): ${error.runtimeType}');
-          for (final String eventId in dispatchedEventIds) {
-            try {
-              await _store.markDispatched(eventId);
-            } catch (rowError) {
-              // This row stays `processing`; requeueInFlight re-delivers it on
-              // next start and handlers are idempotent, so nothing is lost.
-              _log(LogLevel.error, 'markDispatched fallback failed (row stays processing): eventId=$eventId error=${rowError.runtimeType}');
-            }
-          }
-        }
-      }
-
       return reached;
     } finally {
       _releaseDecodeLease(releaseDecodeLease);
       _processing = false;
+      _passEndedAt = _uptime.elapsed;
       done.complete();
+      _passSoon();
+    }
+  }
+
+  /// PRD-240 A4 — one batched UPDATE advances the rows whose time is over to `processed`, and one DELETE takes them out.
+  Future<void> _sweepSettled() async {
+    final List<String> settled = _takeSettled();
+    for (int from = 0; from < settled.length; from += _batchLimit) {
+      final List<String> batch = settled.skip(from).take(_batchLimit).toList();
+      try {
+        await _store.markDispatchedMany(batch);
+      } catch (error) {
+        // Fall back to per-row updates so a transient batch failure cannot
+        // strand them in `processing` for the rest of the session (such rows
+        // are invisible to getPendingInbound until the next start()'s
+        // requeueInFlight).
+        _log(LogLevel.warn, 'batched markDispatched failed (falling back to per-row): ${error.runtimeType}');
+        for (final String eventId in batch) {
+          try {
+            await _store.markDispatched(eventId);
+          } catch (rowError) {
+            // This row stays `processing`; requeueInFlight re-delivers it on
+            // next start and handlers are idempotent, so nothing is lost.
+            _log(LogLevel.error, 'markDispatched fallback failed (row stays processing): eventId=$eventId error=${rowError.runtimeType}');
+          }
+        }
+      }
+    }
+    try {
+      await _store.deleteDispatched();
+    } catch (error) {
+      _log(LogLevel.error, 'deleteDispatched sweep failed (continuing): ${error.runtimeType}');
     }
   }
 
@@ -1646,7 +1746,7 @@ class InboundPipe {
     } catch (error) {
       _parkedInHand.remove(eventId);
       _mayFindParked = true;
-      _maybeHasWork = true;
+      _maybeHasWork = _waitsForTick = true;
       _log(LogLevel.warn, 'kept inbound event cannot be looked up, left for later: eventId=$eventId error=${error.runtimeType}');
       return null;
     }
@@ -1745,7 +1845,10 @@ class InboundPipe {
       return false;
     }
     _parkedInHand.add(entry.eventId);
-    if (!entry.awaitsDurableCommit) _parkedAwaitingSweep.add(entry.eventId);
+    if (!entry.awaitsDurableCommit) {
+      _parkedAwaitingSweep.add(entry.eventId);
+      _noteHandedOver(entry.eventId);
+    }
     _log(
       LogLevel.info,
       'inbound, parked until the host has it: eventId=${entry.eventId} eventName=${entry.eventName} isRetry=$isRetry '
@@ -1755,13 +1858,15 @@ class InboundPipe {
   }
 
   /// Takes out what nothing confirms, handed over a pass ago. Returns whether a parked envelope the host does not have can be there.
-  Future<bool> _hasParkedToHandOver() async {
+  Future<bool> _hasParkedToHandOver({required bool isSweeping}) async {
     final DecodedInboundParkingStore? parking = _parking;
     if (parking == null) return false;
     try {
-      for (final String eventId in _parkedAwaitingSweep.toList()) {
+      for (final String eventId in isSweeping ? _parkedAwaitingSweep.toList() : const <String>[]) {
         // Given back meanwhile.
         if (!_parkedAwaitingSweep.contains(eventId)) continue;
+        // AM-5355 — the time every such event gets.
+        if (_handedOverAt.containsKey(eventId)) continue;
         await parking.deleteParked(eventId);
         _parkedAwaitingSweep.remove(eventId);
       }
@@ -1813,7 +1918,7 @@ class InboundPipe {
             if (isHandedOver == null) {
               // Nothing after it goes before it.
               _mayFindParked = true;
-              _maybeHasWork = true;
+              _maybeHasWork = _waitsForTick = true;
               return 0;
             }
             if (isHandedOver) handedOver++;
@@ -1824,7 +1929,7 @@ class InboundPipe {
             if (_parkedInHand.contains(entry.eventId)) continue;
             if (!await _isReadTooOften(parking, entry, isOver)) {
               // Nothing after it goes before it.
-              _maybeHasWork = true;
+              _maybeHasWork = _waitsForTick = true;
               return 0;
             }
           }
@@ -1835,7 +1940,7 @@ class InboundPipe {
       final bool isTooOften = _countFailedRead('') >= _maxFailedReads;
       _log(LogLevel.error, 'parked envelopes cannot be read (what is newer ${isTooOften ? 'goes on' : 'waits'}): ${error.runtimeType}');
       if (isTooOften) return null;
-      _maybeHasWork = true;
+      _maybeHasWork = _waitsForTick = true;
       return 0;
     }
   }
@@ -2128,20 +2233,48 @@ class InboundPipe {
 
   Future<void> _onRawEvent(RawInboundEvent raw) async {
     if (_stopping) return;
+    final bool? isStored;
+    _storing++;
+    try {
+      isStored = await _storeRawEvent(raw);
+    } finally {
+      _storing--;
+      _passSoon();
+    }
+    if (isStored == null) return;
+    await _confirmTransportAccepted(raw);
+    if (!isStored) return;
+    _maybeHasWork = true; // PRD-229 B2 — wake the gated process tick.
+    // AM-5355 — who is online or typing alone waits for the tick, or goes along with something else.
+    if (_registry.fromWireValue(raw.name)?.channel != EventChannel.presence) _hasArrived = true;
+    // AM-2066 — INFO, not debug. Together with the `inbound:` line at dispatch
+    // this bounds the receive→dispatch window for a single eventId, which is
+    // what tells a row that never left the store apart from one the handler
+    // swallowed. Debug is filtered at emit, so it never survives to an export.
+    // Cost is ~1 line per ingested event (~2.8k/day in a field sample) against
+    // a 50k-entry ring (AM-3014 cut it from 200k). The justification is
+    // unchanged, because both numbers scale with the same traffic: the ring
+    // now fills in ~1.9 days at the ~1.1k entries/hour measured from a real
+    // session, over which this line contributes ~5.2k of the 50k — the same
+    // ~10% share it held of 200k over 7.5 days.
+    _log(LogLevel.info, 'stored inbound raw: eventId=${raw.id} eventName=${raw.name} ts=${raw.timestamp}');
+    _passSoon();
+  }
+
+  /// Returns whether [raw] is a new row now; `null` when it was received for a store that has been cleared since.
+  Future<bool?> _storeRawEvent(RawInboundEvent raw) async {
     final bool Function() isOver = _whetherOver();
     if (await _dedup.isDuplicate(raw.id)) {
       _log(LogLevel.debug, 'skipping duplicate inbound event: eventId=${raw.id} eventName=${raw.name}');
-      await _confirmTransportAccepted(raw);
-      return;
+      return false;
     }
     // AM-4509 — the host's push handler already took this event: never stage it, so it is never decoded a second time.
     final bool isHandledElsewhere = await _handledElsewhere(raw.id);
     // AM-5301 — received for a store that has been cleared since.
-    if (isOver()) return;
+    if (isOver()) return null;
     if (isHandledElsewhere) {
       await _retireHandledElsewhere(isOver, eventId: raw.id, eventName: raw.name, senderAddr: raw.senderAddr);
-      await _confirmTransportAccepted(raw);
-      return;
+      return false;
     }
 
     final InboundEntry entry = InboundEntry(
@@ -2176,19 +2309,7 @@ class InboundPipe {
     } else {
       await _store.storeInboundRecordingProcessed(entry);
     }
-    await _confirmTransportAccepted(raw);
-    _maybeHasWork = true; // PRD-229 B2 — wake the gated process tick.
-    // AM-2066 — INFO, not debug. Together with the `inbound:` line at dispatch
-    // this bounds the receive→dispatch window for a single eventId, which is
-    // what tells a row that never left the store apart from one the handler
-    // swallowed. Debug is filtered at emit, so it never survives to an export.
-    // Cost is ~1 line per ingested event (~2.8k/day in a field sample) against
-    // a 50k-entry ring (AM-3014 cut it from 200k). The justification is
-    // unchanged, because both numbers scale with the same traffic: the ring
-    // now fills in ~1.9 days at the ~1.1k entries/hour measured from a real
-    // session, over which this line contributes ~5.2k of the 50k — the same
-    // ~10% share it held of 200k over 7.5 days.
-    _log(LogLevel.info, 'stored inbound raw: eventId=${raw.id} eventName=${raw.name} ts=${raw.timestamp}');
+    return true;
   }
 
   /// AM-4509 (PRD-329) — asks the host whether it already took [eventId]. A host that cannot answer is treated as "no": the
@@ -2743,6 +2864,7 @@ class InboundPipe {
     _drainInFlight = started;
     started.whenComplete(() {
       if (identical(_drainInFlight, started)) _drainInFlight = null;
+      _passSoon();
     });
     return started;
   }

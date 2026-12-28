@@ -439,6 +439,7 @@ void main() {
         ),
         clock: SystemClock(),
         registry: kTestEventTypeRegistry,
+        handOverGrace: Duration.zero,
         onLog: (LogLevel _, String message) => log.add(message),
       );
       addTearDown(() {
@@ -455,13 +456,13 @@ void main() {
       expect(await pipe.processQueue(), 2);
       await Future<void>.delayed(Duration.zero);
       expect(received, <String>['e0', 'e1']);
-      expect(byStatus(), <String, int>{'PROCESSED': 2, 'PENDING': 2});
+      expect(byStatus(), <String, int>{'PROCESSING': 2, 'PENDING': 2});
 
       refuse(null);
       await pipe.processQueue();
       await Future<void>.delayed(Duration.zero);
       expect(received, <String>['e0', 'e1', 'e2', 'e3']);
-      expect(byStatus(), <String, int>{'PROCESSED': 2}, reason: 'the pass has swept the first two');
+      expect(byStatus(), <String, int>{'PROCESSING': 2}, reason: 'the pass has swept the first two');
     });
 
     test('is not tried over and over within one tick, also when a whole batch waits', () async {

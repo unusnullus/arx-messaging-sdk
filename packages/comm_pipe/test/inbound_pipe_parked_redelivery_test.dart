@@ -67,6 +67,7 @@ void main() {
       ),
       clock: SystemClock(),
       registry: kTestEventTypeRegistry,
+      handOverGrace: Duration.zero,
       awaitInboundCommit: (EventType type) => durable,
       isDurableContent: (EventType type) => true,
       onQuarantined: onQuarantined,
