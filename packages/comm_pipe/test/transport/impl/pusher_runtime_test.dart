@@ -612,6 +612,17 @@ void main() {
         await pump();
         expect(attempts(), 1);
       });
+      test('nor when the server reports an error to the new one before its greeting', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.gotPusherError);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (0, 1));
+        fake.errorHandler!(StateError('no route yet'), () {});
+        await pump();
+        expect(attempts(), 1);
+      });
     });
 
     test('AM-5290: after a connect that hangs the next attempt does not wait for it to close', () async {

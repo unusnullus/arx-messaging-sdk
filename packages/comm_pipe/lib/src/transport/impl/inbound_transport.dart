@@ -798,14 +798,12 @@ class _PusherChannelsRuntimeRunner {
   int _newConnectionTry() {
     _connectDeadline?.cancel();
     _reconnect.dropPlannedAttempt();
+    _isOnSocket = false;
     return ++_connectionTry;
   }
 
-  /// Whether what is said about a subscription belongs to the socket there is. Without one it is about the socket before. An error the
-  /// server reports leaves the socket up.
-  bool get _isOnSocket =>
-      _lastLifecycle == PusherChannelsClientLifeCycleState.establishedConnection ||
-      _lastLifecycle == PusherChannelsClientLifeCycleState.gotPusherError;
+  /// Whether what is said about a subscription belongs to the socket there is. Without one it is about the socket before.
+  bool _isOnSocket = false;
 
   bool _isGivenUp(int connectionTry) => connectionTry != _connectionTry || _connected || _disposed || _stopped;
 
@@ -1255,6 +1253,10 @@ class _PusherChannelsRuntimeRunner {
       config.onLog?.call(LogLevel.info, 'lifecycle=${state.name} ignored: the transport is stopped');
       if (state == PusherChannelsClientLifeCycleState.establishedConnection) unawaited(_closeLeftoverSocket());
       return;
+    }
+    // An error the server reports leaves the socket up, and is no greeting.
+    if (state != PusherChannelsClientLifeCycleState.gotPusherError) {
+      _isOnSocket = state == PusherChannelsClientLifeCycleState.establishedConnection;
     }
     if (state == PusherChannelsClientLifeCycleState.establishedConnection) {
       _connected = true;
