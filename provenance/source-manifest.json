@@ -1813,9 +1813,9 @@
       "source_path": "packages/comm_pipe/test/dedup_tracker_test.dart",
       "path": "packages/comm_pipe/test/dedup_tracker_test.dart",
       "source_sha256": "b0e171989ce9a22f6e1eb9f2d63bc82be667280967b72a8444d31493e477111f",
-      "candidate_sha256": "fb7d3dcda569bd30dbff2ff7f00a8cb83072f3146b1806a450d1d72752a1708e",
+      "candidate_sha256": "184bb5036197fe33764a5d1bf2479718af7d5287b76382102dc1c0df5a48e946",
       "adaptation": null,
-      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5423: the timer tests run on a clock of their own and check the exact count."
     },
     {
       "source_path": "packages/comm_pipe/test/di_test.dart",
@@ -1947,10 +1947,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "5b6fd737b9a5756c80ded4d18eb7b9871097e38f4b7bf1dd3c7f89a2bcb7fcc3",
+      "candidate_sha256": "910d0679f7653dda49ff20ee23d88f78712e3ec4e47898627f9fa16504d09913",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",

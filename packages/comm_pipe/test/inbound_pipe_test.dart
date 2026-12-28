@@ -22,6 +22,14 @@ class _HeldRequeueStore extends InMemoryEventStore {
   }
 }
 
+/// Waits for [count] events, however long this machine takes over them. What is still missing after ten seconds doesn't come any more,
+/// and the caller's own check says how many there were.
+Future<void> _untilReceived(List<Envelope> received, int count) async {
+  for (final Stopwatch watch = Stopwatch()..start(); received.length < count && watch.elapsed < const Duration(seconds: 10);) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 void main() {
   group('InboundPipe', () {
     late InMemoryEventStore store;
@@ -1680,7 +1688,7 @@ void main() {
       // Interval far beyond the test horizon — only the start()-time drain
       // loop may deliver these.
       await pipe.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await _untilReceived(received, 250);
 
       expect(received, hasLength(250));
       expect(store.inbound.where((e) => e.status == InboundEntryStatus.pending), isEmpty);
@@ -2712,13 +2720,13 @@ void main() {
         dispatcher.subscribe(EventChannel.presence).listen(received.add);
 
         await pipe.start(processInterval: const Duration(hours: 1));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await _untilReceived(received, 5150);
 
         expect(received, hasLength(5150), reason: 'no ticks fired — the start-time burst alone must drain all 52 batches');
       });
 
       test('one gated tick pass drains a multi-batch backlog instead of one batch per tick', () async {
-        await pipe.start(processInterval: const Duration(milliseconds: 300));
+        await pipe.start(processInterval: const Duration(seconds: 2));
         await Future<void>.delayed(const Duration(milliseconds: 50)); // let the (empty) start-drain settle
 
         final List<Envelope> received = <Envelope>[];
@@ -2727,10 +2735,10 @@ void main() {
         // The transport ingest sets the wake signal the seeded rows bypass.
         transport.emit(const RawInboundEvent(id: 'wake', name: 'user_online', data: '{}', senderAddr: 's1', timestamp: 2000));
 
-        // 900 ms ≈ 3 ticks. The old one-batch-per-tick pass could deliver at
-        // most ~300 of the 551 rows by now; the adaptive pass drains them all
-        // on the first tick.
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        // The old one-batch-per-tick pass needed six ticks for the 551 rows,
+        // twelve seconds, and the wait ends after ten; the adaptive pass
+        // drains them all on the first tick.
+        await _untilReceived(received, 551);
         expect(received, hasLength(551));
       });
 
@@ -2759,6 +2767,7 @@ void main() {
         // No ticks (1 h interval): the start-time burst runs one full batch,
         // then the zero budget stops it with 150 rows still pending.
         await pipe.start(processInterval: const Duration(hours: 1));
+        await _untilReceived(received, 100);
         await Future<void>.delayed(const Duration(milliseconds: 200));
 
         expect(received, hasLength(100), reason: 'zero budget ⇒ exactly one batch per burst');
@@ -2788,7 +2797,7 @@ void main() {
         // Zero budget caps each burst at one batch, but every exhausted burst
         // re-sets the wake signal, so successive 100 ms ticks finish the job.
         await pipe.start(processInterval: const Duration(milliseconds: 100));
-        await Future<void>.delayed(const Duration(milliseconds: 800));
+        await _untilReceived(received, 250);
 
         expect(received, hasLength(250));
         expect(store.inbound.where((InboundEntry e) => e.status == InboundEntryStatus.pending), isEmpty);
