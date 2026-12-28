@@ -14,7 +14,8 @@ abstract class CryptoKeyManager {
   /// Generates a batch of one-time pre-keys for replenishment.
   Future<PreKeyBatchPayload> generatePreKeyBatch({int count});
 
-  /// Persists registration keys locally after the server confirms the upload.
+  /// Persists registration keys locally after the server confirms the upload,
+  /// in place of the signed and last-resort keys of an earlier registration.
   Future<void> commitRegistrationKeys(RegistrationKeyPayload keys, String localAddressId);
 
   /// Persists a pre-key batch locally after the server confirms the upload.
@@ -49,7 +50,8 @@ abstract class CryptoKeyManager {
   /// last-resort prekey, and stores them before returning (staged): if the
   /// server accepts the upload and the process then dies, the device still
   /// holds the private keys the server serves. Nothing is pruned until
-  /// [commitSignedPreKeyRotation].
+  /// [commitSignedPreKeyRotation]. While a rotation is pending it returns the
+  /// same keys again (AM-5443).
   Future<SignedPreKeyRotationPayload> generateSignedPreKeyRotation();
 
   /// Settles the staged rotation after the server accepted it. The keys it

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:pipe_log/pipe_log.dart';
 import 'package:signal_crypto/src/persistence/sqlite_identity_change_store.dart';
 import 'package:sqlite3/common.dart';
@@ -65,6 +67,10 @@ class SignalKeyDatabase {
   /// lookups; the pause path already spends time on comm_pipe drain + two
   /// checkpoints.
   static const Duration drainTimeout = Duration(milliseconds: 300);
+
+  /// AM-5305 — how long a pause waits for the writer of one store. The host has a few seconds for all of it, two of them for the
+  /// comm_pipe drain.
+  static const Duration writerTimeout = Duration(milliseconds: 500);
 
   final SqliteDatabase _database;
   final LogFn? _onLog;
@@ -300,8 +306,15 @@ CREATE TABLE SignalKeyMigration (
   }
 
   /// Disables auto-reclaim, drains the reader pool, then PASSIVE-checkpoints.
+  ///
+  /// AM-5305 — not while the writer stays busy for longer than [writerTimeout]. What is left out then does not come later either,
+  /// when the host is back; the next pause does it.
   Future<KeyDbSuspendOutcome> quiesceForSuspend() async {
-    await configureAutoReclaim(enabled: false);
+    try {
+      await _writeInTime('PRAGMA wal_autocheckpoint = 0');
+    } on TimeoutException {
+      return const KeyDbSuspendOutcome(drained: false, drainMs: 0, checkpointed: false);
+    }
     final ReaderPoolDrainOutcome drain = await drainSqliteReaderPool(
       maxReaders: _database.maxReaders,
       withReadLock: (Future<void> Function() body) => _database.readLock((_) => body()),
@@ -309,13 +322,16 @@ CREATE TABLE SignalKeyMigration (
     );
     bool checkpointed = false;
     try {
-      await _database.execute('PRAGMA wal_checkpoint(PASSIVE)');
+      await _writeInTime('PRAGMA wal_checkpoint(PASSIVE)');
       checkpointed = true;
     } catch (_) {
       // Best-effort — must not block lifecycle.
     }
     return KeyDbSuspendOutcome(drained: drain.drained, drainMs: drain.elapsedMs, checkpointed: checkpointed);
   }
+
+  Future<void> _writeInTime(String sql) =>
+      _database.writeLock((SqliteWriteContext writer) => writer.execute(sql), lockTimeout: writerTimeout);
 
   /// Re-enables auto-reclaim after a [quiesceForSuspend] cycle.
   Future<void> resumeFromSuspend() => configureAutoReclaim(enabled: true);

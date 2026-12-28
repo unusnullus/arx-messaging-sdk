@@ -21,9 +21,12 @@ const List<String> _rowWrites = <String>[
   "DELETE FROM CypherKey WHERE id = 'id2'",
 ];
 
-/// Writes the fence's triggers do not cover. No opener issues one on a store at
-/// the converted schema version.
-const List<String> _schemaWrites = <String>['CREATE TABLE stale_table (x)', 'PRAGMA user_version = 9'];
+/// Writes the fence's triggers do not cover. On a store at the converted schema
+/// version an opener issues only [_writeThrough], which changes nothing.
+const List<String> _schemaWrites = <String>['CREATE TABLE stale_table (x)', 'PRAGMA user_version = 9', _writeThrough];
+
+/// AM-5305 — what `CypherKeyDao.writeThrough` commits, which an opener does at any version.
+const String _writeThrough = 'PRAGMA user_version = 1';
 
 /// A connection that was opened on the plaintext file before the conversion.
 abstract class _Holder {

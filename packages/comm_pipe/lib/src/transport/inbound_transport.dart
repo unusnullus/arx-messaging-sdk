@@ -136,7 +136,10 @@ abstract class InboundTransport {
   /// had their chance. The default implementation falls back to [reconnect] so
   /// transports without a replaceable client (fakes, the fetch transport) keep
   /// working unchanged.
-  Future<void> rebuild() => reconnect();
+  ///
+  /// [keepBackoff] is for whoever only notices that the connection is still away, as the heartbeat does: the delays between attempts go on
+  /// as they were. Without it they begin anew, for something has changed: another network, the computer woke up, the app asks for it.
+  Future<void> rebuild({bool keepBackoff = false}) => reconnect();
 
   /// Stream of connection-lifecycle transitions observed by the
   /// underlying client.

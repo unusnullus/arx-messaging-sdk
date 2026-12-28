@@ -3,11 +3,11 @@ import 'package:comm_pipe/comm_pipe_core.dart';
 // both declare `DecodeRejectionReason`.
 import 'package:signal_crypto/signal_crypto_messaging.dart' as signal_crypto;
 
-/// Implements [EventCodec] by delegating entirely to [signal_crypto.SignalCodec].
+/// Implements [StoringEventCodec] by delegating entirely to [signal_crypto.SignalCodec].
 ///
 /// This adapter has ZERO crypto knowledge — it bridges CommPipe's
 /// [EventCodec] interface to the signal_crypto package's SignalCodec.
-class SignalEventCodec implements EventCodec {
+class SignalEventCodec implements StoringEventCodec {
   final signal_crypto.SignalCodec _codec;
 
   SignalEventCodec({required signal_crypto.SignalCodec codec}) : _codec = codec;
@@ -25,11 +25,33 @@ class SignalEventCodec implements EventCodec {
   }
 
   @override
-  Future<Map<String, dynamic>> decode(
+  Future<Map<String, dynamic>> decode(String encodedPayload, {required String senderId, required EventType type, String? encryptionType}) =>
+      _decode(
+        encodedPayload,
+        senderId: senderId,
+        encryptionType: encryptionType,
+        decode: () => _codec.decode(encodedPayload, senderId: senderId, eventTypeWireValue: type.wireValue),
+      );
+
+  @override
+  Future<Map<String, dynamic>> decodeStoring(
     String encodedPayload, {
     required String senderId,
     required EventType type,
+    required Future<void> Function(Map<String, dynamic> payload) store,
     String? encryptionType,
+  }) => _decode(
+    encodedPayload,
+    senderId: senderId,
+    encryptionType: encryptionType,
+    decode: () => _codec.decodeStoring(encodedPayload, senderId: senderId, eventTypeWireValue: type.wireValue, store: store),
+  );
+
+  Future<Map<String, dynamic>> _decode(
+    String encodedPayload, {
+    required String senderId,
+    required String? encryptionType,
+    required Future<Map<String, dynamic>> Function() decode,
   }) async {
     try {
       // AM-1310 / AM-1809 — a frame declared `encryption_type == 'sk'` (or, when
@@ -46,7 +68,7 @@ class SignalEventCodec implements EventCodec {
           throw CodecDecryptFailure(retryClass: groupFailureRetryClass(failure.kind), reason: failure.reason, groupId: failure.groupId);
         }
       }
-      return await _codec.decode(encodedPayload, senderId: senderId, eventTypeWireValue: type.wireValue);
+      return await decode();
     } on signal_crypto.PeerIdentityDeferredException catch (e) {
       throw CodecDecryptFailure(retryClass: InboundRetryClass.deferred, reason: e.toString());
     } on signal_crypto.PeerIdentityRefusedException catch (e) {

@@ -63,6 +63,15 @@ void main() {
       }
     });
 
+    for (final String field in <String>['beforeQuarantine', 'mayKeepDecoded']) {
+      test('AM-5301 — every site forwards $field', () {
+        for (final MapEntry<String, String> site in sites.entries) {
+          final File file = File(site.key).existsSync() ? File(site.key) : File(site.value);
+          expect(stripComments(file.readAsStringSync()), contains('$field:'), reason: file.path);
+        }
+      });
+    }
+
     test('the comment stripper is what makes this guard real', () {
       // Pinning the stripper itself: if it ever stops removing comments the
       // guard above silently becomes a text search that any TODO satisfies.

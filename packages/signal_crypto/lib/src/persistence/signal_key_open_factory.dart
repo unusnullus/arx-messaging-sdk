@@ -82,6 +82,8 @@ class SignalKeyOpenFactory extends DefaultSqliteOpenFactory {
       'PRAGMA mmap_size = 0',
       'PRAGMA busy_timeout = $busyTimeoutMs',
       'PRAGMA wal_autocheckpoint = 0',
+      // AM-5305 — a checkpoint is as durable as `CypherKeyDao.writeThrough`: on Apple systems a plain sync ends in the drive's cache.
+      'PRAGMA checkpoint_fullfsync = ON',
     ];
   }
 }

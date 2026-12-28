@@ -544,6 +544,55 @@ void main() {
     });
   });
 
+  test('AM-5290: a 401 to the request the library sends itself halts the ladder', () async {
+    final List<String> logs = <String>[];
+    server.rejectedAuthorization = 'Bearer stale';
+    final PusherProtocolInboundTransport transport = PusherProtocolInboundTransport.fromPusherChannels(
+      runtimeConfig: config(() => 'stale', onLog: (LogLevel level, String message) => logs.add(message)),
+      config: PusherInboundTransportConfig(registry: kTestEventTypeRegistry),
+    );
+    addTearDown(transport.dispose);
+    await transport.connect();
+    final DateTime giveUp = DateTime.now().add(const Duration(seconds: 5));
+    while (!logs.contains('reconnect halted: auth failure') && DateTime.now().isBefore(giveUp)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(logs, contains('reconnect halted: auth failure'));
+    expect(server.authCalls, hasLength(1));
+  });
+
+  test('AM-5290: a POST that times out before the attempt that replaces it has begun does not halt the ladder', () async {
+    final List<String> logs = <String>[];
+    int posts = 0;
+    final PusherProtocolInboundTransport transport = PusherProtocolInboundTransport.fromPusherChannels(
+      runtimeConfig: PusherChannelsRuntimeConfig(
+        host: '127.0.0.1',
+        port: server.port,
+        scheme: 'ws',
+        key: 'test-key',
+        channelName: 'private-messages.0xabc',
+        authEndpoint: Uri.parse('http://127.0.0.1:${server.port}/auth'),
+        subscriptionAckTimeout: const Duration(milliseconds: 300),
+        // Later than the POST's bound of twice the deadline.
+        reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(milliseconds: 500), jitterFraction: 0),
+        authPost: ({required Uri uri, required Map<String, String> headers, required String body, required Duration timeout}) {
+          posts++;
+          return Future<HttpBatchPostResponse>.delayed(timeout, () => throw TimeoutException('pusher-auth', timeout));
+        },
+        onLog: (LogLevel level, String message) => logs.add(message),
+      ),
+      config: PusherInboundTransportConfig(registry: kTestEventTypeRegistry),
+    );
+    addTearDown(transport.dispose);
+    await transport.connect();
+    final DateTime giveUp = DateTime.now().add(const Duration(seconds: 8));
+    while (posts < 3 && DateTime.now().isBefore(giveUp)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(posts, greaterThanOrEqualTo(3));
+    expect(logs, isNot(contains('reconnect halted: auth failure')));
+  });
+
   group('PusherProtocolInboundTransport.fromPusherChannels channel auth (AM-2622)', () {
     PusherProtocolInboundTransport transportFor(String Function() token) {
       final PusherProtocolInboundTransport transport = PusherProtocolInboundTransport.fromPusherChannels(

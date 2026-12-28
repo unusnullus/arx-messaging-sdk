@@ -72,6 +72,34 @@ void main() {
     await peer.readEnded.timeout(const Duration(seconds: 3));
     await server.close();
   });
+
+  test('AM-5290: closing a connection whose upgrade is never answered ends it, so attempts do not pile up', () async {
+    final ServerSocket server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    int accepted = 0;
+    int open = 0;
+    server.listen((Socket socket) {
+      accepted++;
+      open++;
+      socket.listen((_) {}, onDone: () => open--, onError: (Object _) => open--, cancelOnError: true);
+    });
+    final List<Object> reported = <Object>[];
+    for (int i = 1; i <= 3; i++) {
+      final WindowsPusherConnection connection = WindowsPusherConnection(uri: Uri.parse('ws://127.0.0.1:${server.port}/app/test'));
+      connection.connect(
+        onDoneCallback: () {},
+        onErrorCallback: (dynamic error, StackTrace _) => reported.add('$error'),
+        onEventCallback: (_) {},
+      );
+      while (accepted < i) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await connection.close().timeout(const Duration(milliseconds: 500));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect((accepted, open), (3, 0));
+    expect(reported, isEmpty, reason: 'a close is not an error');
+    await server.close();
+  });
 }
 
 /// Completes the opening handshake, then keeps reading without answering a

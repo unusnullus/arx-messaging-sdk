@@ -41,7 +41,7 @@ class FakeInboundTransport implements InboundTransport {
 
   /// PRD-253 — no separate client to discard in a fake; a reconnect is equivalent.
   @override
-  Future<void> rebuild() => reconnect();
+  Future<void> rebuild({bool keepBackoff = false}) => reconnect();
 
   @override
   Stream<InboundTransportConnectionState> get connectionEvents => const Stream<InboundTransportConnectionState>.empty();

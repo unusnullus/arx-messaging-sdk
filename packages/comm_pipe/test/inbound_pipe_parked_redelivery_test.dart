@@ -42,8 +42,13 @@ void main() {
     void Function(QuarantinedInboundEvent)? onQuarantined,
     Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine,
     InboundPipeLog? onLog,
+    Clock? storeClock,
   }) async {
-    final EventStoreSqlite store = await EventStoreSqlite.open(dbPath: dbPath, clock: SystemClock(), registry: kTestEventTypeRegistry);
+    final EventStoreSqlite store = await EventStoreSqlite.open(
+      dbPath: dbPath,
+      clock: storeClock ?? SystemClock(),
+      registry: kTestEventTypeRegistry,
+    );
     final MockInboundTransport transport = MockInboundTransport();
     final Dispatcher dispatcher = Dispatcher();
     final CodecRegistry codecs = CodecRegistry()..register(TestEventTypes.directMessage, codec);
@@ -62,6 +67,7 @@ void main() {
       ),
       clock: SystemClock(),
       registry: kTestEventTypeRegistry,
+      handOverGrace: Duration.zero,
       awaitInboundCommit: (EventType type) => durable,
       isDurableContent: (EventType type) => true,
       onQuarantined: onQuarantined,
@@ -194,6 +200,86 @@ void main() {
     await second.close();
   });
 
+  test('one that is given back before that pass is not swept', () async {
+    await receiveAndPark(durable: false, ids: const <String>['e1']);
+    final _Session second = await openSession(_ThrowingCodec());
+    await settle();
+    second.pipe.stop();
+    expect(await second.pipe.parkDecoded(second.received), 1);
+    await second.pipe.start(processInterval: const Duration(hours: 1));
+    await second.pipe.processQueue();
+    await settle();
+    expect(second.received.map((Envelope e) => (e.id, e.payload['text'])), <(String, String)>[('e1', 'e1'), ('e1', 'e1')]);
+    await second.close();
+  });
+
+  test('it is swept as well when the pipe is started again in between, and not handed over twice', () async {
+    await receiveAndPark(durable: false, ids: const <String>['e1']);
+    final _Session second = await openSession(_ThrowingCodec());
+    await second.pipe.processQueue();
+    await second.pipe.start(processInterval: const Duration(hours: 1));
+    await second.pipe.processQueue();
+    await settle();
+    expect(second.received.map((Envelope e) => e.id), <String>['e1']);
+    expect(parkedRows(), 0);
+    await second.close();
+  });
+
+  test('counts an earlier version gave to every parked envelope at each start do not count, once', () async {
+    const List<String> ids = <String>['e1', 'e2', 'e3', 'e4'];
+    await receiveAndPark(durable: true, ids: ids);
+    // A file of that version, or of one that has set only the counts of the rows to zero.
+    for (final int mark in <int>[0, 1]) {
+      sqlite.sqlite3.open(dbPath)
+        ..execute('UPDATE cp_inbound_parked SET redeliveries = 5')
+        ..execute('PRAGMA application_id = $mark')
+        ..dispose();
+      final List<QuarantinedInboundEvent> holes = <QuarantinedInboundEvent>[];
+      final _Session next = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
+      await next.pipe.processQueue();
+      await settle();
+      expect(next.received.map((Envelope e) => e.id), ids);
+      expect(holes, isEmpty);
+      await next.close();
+    }
+
+    // Its own counts stay from then on.
+    final sqlite.Database db = sqlite.sqlite3.open(dbPath);
+    List<Object?> counts() => <Object?>[
+      for (final sqlite.Row row in db.select('SELECT redeliveries FROM cp_inbound_parked ORDER BY park_seq')) row.columnAt(0),
+    ];
+    expect(counts(), <int>[1, 0, 0, 0]);
+    final _Session last = await openSession(_ThrowingCodec(), durable: true);
+    await last.pipe.processQueue();
+    await settle();
+    await last.close();
+    expect(counts(), <int>[2, 0, 0, 0]);
+    db.dispose();
+  });
+
+  test('what the host gives back while a pass looks through the parked ones comes with the next pass', () async {
+    final _LateClock clock = _LateClock();
+    final _Session session = await openSession(_CountingCodec(), durable: true, storeClock: clock);
+    session.transport.emit(
+      const RawInboundEvent(id: 'e1', name: 'direct_message', data: '{"text":"e1"}', senderAddr: 'peer::dev', timestamp: 1000),
+    );
+    await settle();
+    await session.pipe.processQueue();
+    await settle();
+    final Envelope envelope = session.received.single;
+    // The write waits for the time, and the pass is over first.
+    clock.gate = Completer<void>();
+    final Future<int> parking = session.pipe.parkDecoded(<Envelope>[envelope]);
+    await session.pipe.processQueue();
+    clock.gate!.complete();
+    clock.gate = null;
+    expect(await parking, 1);
+    await session.pipe.processQueue();
+    await settle();
+    expect(session.received, hasLength(2));
+    await session.close();
+  });
+
   test('a parked envelope with no subscriber yet stays parked', () async {
     await receiveAndPark(durable: true);
 
@@ -224,7 +310,7 @@ void main() {
     store.close();
   });
 
-  test('a parked envelope whose commit fails surfaces its hole in its chat and is retired', () async {
+  test('a parked envelope whose commit fails surfaces its hole in its chat and is gone', () async {
     await receiveAndPark(durable: true);
     final List<QuarantinedInboundEvent> holes = <QuarantinedInboundEvent>[];
     final List<String> persisted = <String>[];
@@ -245,8 +331,15 @@ void main() {
     expect(holes.single.senderAddr, 'peer::dev');
     expect(holes.single.cleartextChatId, 'chat-e1', reason: 'the inbound row\'s `into` id is kept through parking');
     expect(holes.single.reason, 'downstream: disk full');
-    expect(parkedRows(), 1, reason: 'e1 is retired; e2 still waits for its commit');
     await second.close();
+
+    final _Session third = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
+    await third.pipe.processQueue();
+    await settle();
+    expect(third.received.map((Envelope e) => e.id), <String>['e2'], reason: 'e2 still waits for its commit');
+    expect(holes, hasLength(1));
+    expect(parkedRows(), 1);
+    await third.close();
   });
 
   test('a parked hole the host could not persist keeps the entry for the next session', () async {
@@ -300,21 +393,48 @@ void main() {
     await second.close();
   });
 
-  test('a parked envelope is dropped, loudly, after the redelivery cap', () async {
+  test('only the oldest parked envelope is counted, and at the cap its hole is shown', () async {
     await receiveAndPark(durable: true);
+    final List<QuarantinedInboundEvent> holes = <QuarantinedInboundEvent>[];
     for (int session = 0; session < InboundPipe.kMaxParkedRedeliveries; session++) {
-      final _Session next = await openSession(_ThrowingCodec(), durable: true);
+      final _Session next = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
       await next.pipe.processQueue();
       await settle();
       expect(next.received, hasLength(2), reason: 'session $session');
       await next.close();
     }
-    final _Session last = await openSession(_ThrowingCodec(), durable: true);
+    expect(holes, isEmpty);
+
+    final _Session lastTry = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
+    await lastTry.pipe.processQueue();
+    await settle();
+    expect(lastTry.received, hasLength(2));
+    expect(holes, hasLength(1), reason: 'before it comes once more');
+    await lastTry.close();
+
+    final _Session last = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
     await last.pipe.processQueue();
     await settle();
-    expect(last.received, isEmpty);
-    expect(parkedRows(), 0);
+    expect(holes.map((QuarantinedInboundEvent e) => (e.eventId, e.cleartextChatId)), <(String, String?)>[('e1', 'chat-e1')]);
+    expect(last.received.map((Envelope e) => e.id), <String>['e2']);
+    await last.pipe.processQueue();
+    expect(holes, hasLength(1), reason: 'shown once');
     await last.close();
+  });
+
+  test('a parked envelope nothing confirms is dropped at the cap without a hole', () async {
+    await receiveAndPark(durable: false, ids: const <String>['e1']);
+    final List<QuarantinedInboundEvent> holes = <QuarantinedInboundEvent>[];
+    for (int session = 0; session <= InboundPipe.kMaxParkedRedeliveries; session++) {
+      // Ended before the pass that would sweep it.
+      final _Session next = await openSession(_ThrowingCodec(), onQuarantined: holes.add);
+      await settle();
+      if (parkedRows() == 1 && next.received.isEmpty) await next.pipe.processQueue();
+      await next.close();
+      if (parkedRows() == 0) break;
+    }
+    expect(parkedRows(), 0);
+    expect(holes, isEmpty);
   });
 }
 
@@ -378,5 +498,15 @@ class _ThrowingCodec implements EventCodec {
   }) async {
     calls++;
     throw const CodecDecryptFailure(retryClass: InboundRetryClass.duplicate, reason: 'message key already consumed');
+  }
+}
+
+class _LateClock implements Clock {
+  Completer<void>? gate;
+
+  @override
+  Future<DateTime> now() async {
+    await gate?.future;
+    return DateTime.now();
   }
 }

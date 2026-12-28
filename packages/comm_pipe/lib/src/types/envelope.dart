@@ -41,6 +41,17 @@ class Envelope {
   /// Always false for outbound envelopes.
   final bool awaitsDurableCommit;
 
+  /// AM-5301 — true when the pipe itself keeps this envelope's payload until
+  /// the subscriber confirms it: should the process end before that, the pipe
+  /// hands it over again at the next start. The subscriber needs no copy of its
+  /// own. Always false for outbound envelopes.
+  final bool isKept;
+
+  /// AM-5301 — whether this envelope comes from an earlier session or was given
+  /// back, so the host may have been handed it before. It may have shown its
+  /// hole then, which goes once it is saved.
+  final bool isRetry;
+
   Envelope({
     required this.id,
     required this.type,
@@ -50,6 +61,8 @@ class Envelope {
     required this.timestamp,
     this.metadata = const {},
     this.awaitsDurableCommit = false,
+    this.isKept = false,
+    this.isRetry = false,
   });
 
   @override

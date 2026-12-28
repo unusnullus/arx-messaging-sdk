@@ -87,6 +87,10 @@ abstract interface class SecureMessenger {
   ///
   /// Primarily used for legacy code paths (e.g. call offers, batch API
   /// payloads) that encrypt outside the normal [send] flow.
+  ///
+  /// AM-5305 — the state behind the result may not be on the storage device
+  /// yet. A codec that uses this inside a [send] need not care: the batch waits
+  /// for that before it leaves.
   Future<Uint8List> encryptPayload(String peerId, Uint8List plaintext);
 
   /// Decrypt raw bytes from a sender using their Signal session.

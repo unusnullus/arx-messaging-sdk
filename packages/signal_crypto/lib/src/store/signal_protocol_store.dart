@@ -90,6 +90,16 @@ abstract interface class TransactionalProtocolStore {
   Future<T> runProtocolTransaction<T>(Future<T> Function() operation);
 }
 
+/// AM-5305 — a store whose commits reach the storage device some time after they return.
+abstract interface class WriteThroughProtocolStore {
+  /// Returns once everything committed before the call is on the storage device.
+  Future<void> writeThrough();
+}
+
+/// [WriteThroughProtocolStore.writeThrough] of [store], or `null` for a store without it (in memory, in a browser).
+Future<void> Function()? writeThroughOf(SignalProtocolStore store) =>
+    store is WriteThroughProtocolStore ? (store as WriteThroughProtocolStore).writeThrough : null;
+
 /// Native SQLite stores commit the entire operation before returning its value.
 /// Browser, in-memory, and read-only preview overlays retain their existing
 /// behavior; this helper does not promise cross-context safety for those stores.

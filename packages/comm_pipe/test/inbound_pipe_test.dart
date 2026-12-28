@@ -22,6 +22,14 @@ class _HeldRequeueStore extends InMemoryEventStore {
   }
 }
 
+/// Waits for [count] events, however long this machine takes over them. What is still missing after ten seconds doesn't come any more,
+/// and the caller's own check says how many there were.
+Future<void> _untilReceived(List<Envelope> received, int count) async {
+  for (final Stopwatch watch = Stopwatch()..start(); received.length < count && watch.elapsed < const Duration(seconds: 10);) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 void main() {
   group('InboundPipe', () {
     late InMemoryEventStore store;
@@ -56,6 +64,8 @@ void main() {
         ackOutbound: ackOutbound,
         clock: clock,
         registry: kTestEventTypeRegistry,
+        // The next pass sweeps, without the second a row is given (AM-5355 has its own tests).
+        handOverGrace: Duration.zero,
       );
     });
 
@@ -1680,7 +1690,7 @@ void main() {
       // Interval far beyond the test horizon — only the start()-time drain
       // loop may deliver these.
       await pipe.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await _untilReceived(received, 250);
 
       expect(received, hasLength(250));
       expect(store.inbound.where((e) => e.status == InboundEntryStatus.pending), isEmpty);
@@ -2088,7 +2098,11 @@ void main() {
     });
 
     group('AM-2611 — beforeQuarantine is awaited before a hole is retired', () {
-      InboundPipe build({required List<String> order, Future<void> Function(QuarantinedInboundEvent)? before}) => InboundPipe(
+      InboundPipe build({
+        required List<String> order,
+        Future<void> Function(QuarantinedInboundEvent)? before,
+        Future<bool> Function(String)? wasContentCommitted,
+      }) => InboundPipe(
         transport: transport,
         store: store,
         codecs: codecs,
@@ -2098,6 +2112,7 @@ void main() {
         registry: kTestEventTypeRegistry,
         onQuarantined: (QuarantinedInboundEvent e) => order.add('onQuarantined ${e.eventId}'),
         beforeQuarantine: before,
+        wasContentCommitted: wasContentCommitted,
         awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
       );
       InboundEntryStatus statusOf(String id) => store.inbound.singleWhere((InboundEntry e) => e.eventId == id).status;
@@ -2186,37 +2201,41 @@ void main() {
         pipe2.dispose();
       });
 
-      test('a downstream failure (confirmFailed): the hook first; if it throws the row is rescheduled, not retired', () async {
-        final List<String> order = <String>[];
-        bool failing = true;
-        final InboundPipe pipe2 = build(
-          order: order,
-          before: (QuarantinedInboundEvent e) async {
-            order.add('before ${e.eventId} row=${statusOf(e.eventId).name}');
-            if (failing) {
-              throw StateError('placeholder write failed');
-            }
-          },
-        );
-        store.inbound.add(
-          const InboundEntry(eventId: 'bq4', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1000),
-        );
-        store.inbound.add(
-          const InboundEntry(eventId: 'bq5', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1001),
-        );
-        await pipe2.processQueue();
-        expect(statusOf('bq4'), InboundEntryStatus.processing);
+      test(
+        'a downstream failure (confirmFailed): the hook first; if it throws the row is rescheduled, not retired, where it can be reported again',
+        () async {
+          final List<String> order = <String>[];
+          bool failing = true;
+          final InboundPipe pipe2 = build(
+            order: order,
+            wasContentCommitted: (String _) async => false,
+            before: (QuarantinedInboundEvent e) async {
+              order.add('before ${e.eventId} row=${statusOf(e.eventId).name}');
+              if (failing) {
+                throw StateError('placeholder write failed');
+              }
+            },
+          );
+          store.inbound.add(
+            const InboundEntry(eventId: 'bq4', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1000),
+          );
+          store.inbound.add(
+            const InboundEntry(eventId: 'bq5', eventName: 'direct_message', rawData: '{}', senderAddr: 'peer::d1', timestamp: 1001),
+          );
+          await pipe2.processQueue();
+          expect(statusOf('bq4'), InboundEntryStatus.processing);
 
-        await pipe2.confirmFailed('bq4', 'disk full');
-        expect(statusOf('bq4'), InboundEntryStatus.pending, reason: 'not retired');
-        expect(order, <String>['before bq4 row=processing']);
+          await pipe2.confirmFailed('bq4', 'disk full');
+          expect(statusOf('bq4'), InboundEntryStatus.pending, reason: 'not retired');
+          expect(order, <String>['before bq4 row=processing']);
 
-        failing = false;
-        await pipe2.confirmFailed('bq5', 'disk full');
-        expect(order, <String>['before bq4 row=processing', 'before bq5 row=processing', 'onQuarantined bq5']);
-        expect(statusOf('bq5'), InboundEntryStatus.failed);
-        pipe2.dispose();
-      });
+          failing = false;
+          await pipe2.confirmFailed('bq5', 'disk full');
+          expect(order, <String>['before bq4 row=processing', 'before bq5 row=processing', 'onQuarantined bq5']);
+          expect(statusOf('bq5'), InboundEntryStatus.failed);
+          pipe2.dispose();
+        },
+      );
 
       test('no hook: unchanged — retired and reported', () async {
         final List<String> order = <String>[];
@@ -2610,8 +2629,8 @@ void main() {
 
         test('a row left PROCESSED by a mid-session ledger-flag flip still surfaces its hole', () async {
           final List<QuarantinedInboundEvent> quarantined = <QuarantinedInboundEvent>[];
-          // Flag OFF at dispatch: the row takes the non-durable branch and is
-          // retained as `processed` until the grace sweep one tick later.
+          // Flag OFF at dispatch: the row takes the non-durable branch, and is
+          // `processed` once its grace period is over.
           final InboundPipe nonDurablePipe = InboundPipe(
             transport: transport,
             store: store,
@@ -2626,7 +2645,8 @@ void main() {
           );
 
           await nonDurablePipe.processQueue();
-          expect(store.inbound.single.status, InboundEntryStatus.processed, reason: 'the non-durable branch marks dispatched');
+          await store.markDispatched('df5');
+          expect(store.inbound.single.status, InboundEntryStatus.processed);
           nonDurablePipe.dispose();
 
           // `awaitInboundCommit` is read live, so the flag can be ON by the time
@@ -2703,13 +2723,13 @@ void main() {
         dispatcher.subscribe(EventChannel.presence).listen(received.add);
 
         await pipe.start(processInterval: const Duration(hours: 1));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await _untilReceived(received, 5150);
 
         expect(received, hasLength(5150), reason: 'no ticks fired — the start-time burst alone must drain all 52 batches');
       });
 
       test('one gated tick pass drains a multi-batch backlog instead of one batch per tick', () async {
-        await pipe.start(processInterval: const Duration(milliseconds: 300));
+        await pipe.start(processInterval: const Duration(seconds: 2));
         await Future<void>.delayed(const Duration(milliseconds: 50)); // let the (empty) start-drain settle
 
         final List<Envelope> received = <Envelope>[];
@@ -2718,10 +2738,10 @@ void main() {
         // The transport ingest sets the wake signal the seeded rows bypass.
         transport.emit(const RawInboundEvent(id: 'wake', name: 'user_online', data: '{}', senderAddr: 's1', timestamp: 2000));
 
-        // 900 ms ≈ 3 ticks. The old one-batch-per-tick pass could deliver at
-        // most ~300 of the 551 rows by now; the adaptive pass drains them all
-        // on the first tick.
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        // The old one-batch-per-tick pass needed six ticks for the 551 rows,
+        // twelve seconds, and the wait ends after ten; the adaptive pass
+        // drains them all on the first tick.
+        await _untilReceived(received, 551);
         expect(received, hasLength(551));
       });
 
@@ -2750,6 +2770,7 @@ void main() {
         // No ticks (1 h interval): the start-time burst runs one full batch,
         // then the zero budget stops it with 150 rows still pending.
         await pipe.start(processInterval: const Duration(hours: 1));
+        await _untilReceived(received, 100);
         await Future<void>.delayed(const Duration(milliseconds: 200));
 
         expect(received, hasLength(100), reason: 'zero budget ⇒ exactly one batch per burst');
@@ -2779,7 +2800,7 @@ void main() {
         // Zero budget caps each burst at one batch, but every exhausted burst
         // re-sets the wake signal, so successive 100 ms ticks finish the job.
         await pipe.start(processInterval: const Duration(milliseconds: 100));
-        await Future<void>.delayed(const Duration(milliseconds: 800));
+        await _untilReceived(received, 250);
 
         expect(received, hasLength(250));
         expect(store.inbound.where((InboundEntry e) => e.status == InboundEntryStatus.pending), isEmpty);
@@ -2787,7 +2808,7 @@ void main() {
     });
 
     group('PRD-240 A4 batched dispatch fallback', () {
-      test('a failed batched markDispatchedMany falls back to per-row updates in the same pass', () async {
+      test('a failed batched markDispatchedMany falls back to per-row updates in the same sweep', () async {
         final _FailingBatchDispatchStore failingStore = _FailingBatchDispatchStore();
         pipe.dispose();
         dispatcher = Dispatcher();
@@ -2799,6 +2820,7 @@ void main() {
           ackOutbound: ackOutbound,
           clock: clock,
           registry: kTestEventTypeRegistry,
+          handOverGrace: Duration.zero,
         );
         failingStore.inbound.addAll(const <InboundEntry>[
           InboundEntry(eventId: 'fb1', eventName: 'direct_message', rawData: '{"text":"a"}', senderAddr: 's1', timestamp: 1000),
@@ -2806,12 +2828,12 @@ void main() {
         ]);
 
         await pipe.processQueue();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await pipe.processQueue();
 
         expect(failingStore.markDispatchedManyCalls, 1, reason: 'the batched variant was attempted first');
         expect(
-          failingStore.inbound.map((InboundEntry e) => e.status),
-          everyElement(InboundEntryStatus.processed),
+          failingStore.inbound,
+          isEmpty,
           reason: 'the per-row fallback advanced every dispatched row — none stays stuck PROCESSING for the session',
         );
       });

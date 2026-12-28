@@ -1,4 +1,5 @@
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';
@@ -46,41 +47,45 @@ void main() {
       expect(await tracker.isDuplicate(''), isTrue);
     });
 
-    test('startEvictionTimer runs cleanup immediately and periodically', () async {
-      tracker = DedupTracker(
-        store: store,
-        clock: clock,
-        retentionPeriod: const Duration(days: 2),
-        evictionInterval: const Duration(milliseconds: 20),
-      );
+    test('startEvictionTimer runs cleanup immediately and periodically', () {
+      fakeAsync((FakeAsync time) {
+        tracker = DedupTracker(
+          store: store,
+          clock: clock,
+          retentionPeriod: const Duration(days: 2),
+          evictionInterval: const Duration(minutes: 1),
+        );
 
-      tracker.startEvictionTimer();
-      await Future<void>.delayed(const Duration(milliseconds: 5));
+        tracker.startEvictionTimer();
+        time.flushMicrotasks();
 
-      expect(store.evictProcessedBeforeCallCount, 1);
-      final int expectedCutoff = DateTime.utc(2025, 1, 1, 0, 0, 0).millisecondsSinceEpoch - const Duration(days: 2).inMilliseconds;
-      expect(store.lastEvictProcessedBeforeCutoff, expectedCutoff);
+        expect(store.evictProcessedBeforeCallCount, 1);
+        final int expectedCutoff = DateTime.utc(2025, 1, 1, 0, 0, 0).millisecondsSinceEpoch - const Duration(days: 2).inMilliseconds;
+        expect(store.lastEvictProcessedBeforeCutoff, expectedCutoff);
 
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-      expect(store.evictProcessedBeforeCallCount, greaterThanOrEqualTo(2));
+        time.elapse(const Duration(minutes: 3));
+        expect(store.evictProcessedBeforeCallCount, 4);
+        tracker.stopEvictionTimer();
+      });
     });
 
-    test('stopEvictionTimer cancels periodic cleanup', () async {
-      tracker = DedupTracker(store: store, clock: clock, evictionInterval: const Duration(milliseconds: 15));
+    test('stopEvictionTimer cancels periodic cleanup', () {
+      fakeAsync((FakeAsync time) {
+        tracker = DedupTracker(store: store, clock: clock, evictionInterval: const Duration(minutes: 1));
 
-      tracker.startEvictionTimer();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      final int beforeStop = store.evictProcessedBeforeCallCount;
-      expect(beforeStop, greaterThanOrEqualTo(1));
+        tracker.startEvictionTimer();
+        time.elapse(const Duration(minutes: 1));
+        expect(store.evictProcessedBeforeCallCount, 2);
 
-      tracker.stopEvictionTimer();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(store.evictProcessedBeforeCallCount, beforeStop);
+        tracker.stopEvictionTimer();
+        time.elapse(const Duration(minutes: 3));
+        expect(store.evictProcessedBeforeCallCount, 2);
+      });
     });
 
     // ── PRD-CP-41 §B10 — _evictOldProcessed failure path ─────────────
 
-    test('PRD-CP-41 B10: failed eviction is logged via onLog and timer keeps running', () async {
+    test('PRD-CP-41 B10: failed eviction is logged via onLog and timer keeps running', () {
       // When the underlying store throws on evictProcessedBefore,
       // the tracker must NOT propagate the error (which would kill
       // the periodic timer). Instead it logs at warn level and the
@@ -90,16 +95,18 @@ void main() {
       tracker = DedupTracker(
         store: failingStore,
         clock: clock,
-        evictionInterval: const Duration(milliseconds: 25),
+        evictionInterval: const Duration(minutes: 1),
         onLog: (LogLevel _, String msg) => logs.add(msg),
       );
 
-      tracker.startEvictionTimer();
-      // Wait for first immediate eviction + at least one periodic tick.
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      fakeAsync((FakeAsync time) {
+        tracker.startEvictionTimer();
+        time.elapse(const Duration(minutes: 2));
+        tracker.stopEvictionTimer();
+      });
 
-      expect(failingStore.evictCallCount, greaterThanOrEqualTo(2), reason: 'timer must keep firing despite throws');
-      expect(logs.where((String l) => l.contains('failed to evict old dedup rows')), isNotEmpty);
+      expect(failingStore.evictCallCount, 3, reason: 'timer must keep firing despite throws');
+      expect(logs.where((String l) => l.contains('failed to evict old dedup rows')), hasLength(3));
     });
   });
 }

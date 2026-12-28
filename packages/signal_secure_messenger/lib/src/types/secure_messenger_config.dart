@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:comm_pipe/comm_pipe.dart' show EventType, FetchDrainObserver, OutboundPipe, QuarantinedInboundEvent;
 import 'package:signal_crypto/signal_crypto.dart' show SignalKeyCipher;
 
@@ -72,6 +74,14 @@ class SecureMessengerConfig {
   /// placeholder. Forwarded verbatim into `CommPipeConfig.onQuarantined`.
   final void Function(QuarantinedInboundEvent)? onQuarantined;
 
+  /// AM-5301 — awaited before an inbound event is retired as a hole, and before
+  /// [onQuarantined]: a host that persists its placeholder here never loses an
+  /// event without a trace. If it throws, the event stays and is reported again;
+  /// one the host itself could not save, and that is not kept, only with
+  /// [wasContentCommitted], else [onQuarantined] is told at once.
+  /// Forwarded verbatim into `CommPipeConfig.beforeQuarantine`.
+  final Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine;
+
   /// AM-3269 — notified once per catch-up drain, with the drain's outcome
   /// and the pipe's trigger label, so a host can count the drains that did
   /// NOT complete (a 5xx, a timeout or a thrown request used to look exactly
@@ -106,6 +116,14 @@ class SecureMessengerConfig {
   /// `CommPipeConfig.wasHandledElsewhere`: a `true` retires the event without decoding it, because decoding it again would be a
   /// second decrypt of a ratchet step that already advanced. `null` (the default) never asks.
   final Future<bool> Function(String eventId)? wasHandledElsewhere;
+
+  /// AM-5301 — forwarded verbatim into `CommPipeConfig.mayKeepDecoded`: whether the decoded payload of an inbound event may be kept in the event store until the host confirms its
+  /// commit. The pipe asks for durable content only ([awaitInboundCommit]), after the decode and before the one-time key it
+  /// used is settled, so the content survives an end of the process at any moment. It is kept as plaintext in the event
+  /// store's file: answer `false` for whatever must never be written down. Everything that encrypts or decrypts waits for the
+  /// answer, so give it at once, and never by way of the messenger.
+  /// `null` (the default) or an error keeps nothing.
+  final FutureOr<bool> Function(EventType type, Map<String, dynamic> payload, String? sender)? mayKeepDecoded;
 
   /// AM-4509 (PRD-329 D7) — forwarded verbatim into `CommPipeConfig.acquireDecodeLease`: the host's lease around a decode
   /// pass, so the push handler and the app never advance the Signal ratchet at once. Returns the release callback, or `null`
@@ -179,11 +197,13 @@ class SecureMessengerConfig {
     this.ackAfterDecode,
     this.submittedRetention = OutboundPipe.kDefaultSubmittedRetention,
     this.onQuarantined,
+    this.beforeQuarantine,
     this.onFetchDrain,
     this.awaitInboundCommit,
     this.isDurableContent,
     this.wasContentCommitted,
     this.wasHandledElsewhere,
+    this.mayKeepDecoded,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
     this.shouldResyncPreKeys,

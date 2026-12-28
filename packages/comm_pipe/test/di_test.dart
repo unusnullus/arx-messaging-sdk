@@ -44,6 +44,33 @@ void main() {
       expect(locator.isRegistered<CommPipe>(), isTrue);
     });
 
+    test('AM-5301 — what the config says is durable reaches the InboundPipe', () async {
+      final InMemoryEventStore store = InMemoryEventStore();
+      final MockInboundTransport transport = MockInboundTransport();
+      bool isOn = true;
+      CommPipeDI.register(
+        locator,
+        store: store,
+        inboundTransport: transport,
+        outboundTransport: MockOutboundTransport(),
+        clock: SystemClock(),
+        registry: kTestEventTypeRegistry,
+        config: CommPipeConfig(awaitInboundCommit: (_) => isOn, isDurableContent: (_) => true),
+      );
+      locator<CodecRegistry>().register(TestEventTypes.directMessage, const PassthroughCodec());
+      final InboundPipe pipe = locator<InboundPipe>();
+      pipe.subscribe(EventChannel.message).listen((_) {});
+      await pipe.start(processInterval: const Duration(hours: 1));
+      await Future<void>.delayed(const Duration(milliseconds: 20)); // The pass of the start itself.
+      transport.emit(const RawInboundEvent(id: 'a', name: 'direct_message', data: '{}', senderAddr: 'peer', timestamp: 1));
+      await Future<void>.delayed(Duration.zero);
+      isOn = false;
+      await pipe.processQueue();
+      await pipe.processQueue();
+      expect(await store.isDuplicate('a'), isTrue);
+      pipe.stop();
+    });
+
     // AM-3011 — the TTL sweep deletes user data, so its kill switch must be
     // reachable from a remote flag rather than a store release. Both
     // construction sites once dropped the value on the floor: the parameter

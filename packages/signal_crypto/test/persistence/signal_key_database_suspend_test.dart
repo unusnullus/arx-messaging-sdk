@@ -44,6 +44,33 @@ void main() {
     await blocker;
   });
 
+  test('AM-5305: a store whose writer is busy is left out of a pause, for the others and for later', () async {
+    final SignalKeyDatabase other = await SignalKeyDatabase.open(_tempDbPath());
+    addTearDown(other.close);
+    await SignalKeyDatabase.resumeAllFromSuspend();
+    final Completer<void> hold = Completer<void>();
+    final Future<void> writing = db.connection.writeLock((_) => hold.future);
+
+    final Future<KeyDbSuspendOutcome> pause = SignalKeyDatabase.quiesceAllForSuspend();
+    final KeyDbSuspendOutcome? outcome = await pause
+        .then<KeyDbSuspendOutcome?>((KeyDbSuspendOutcome o) => o)
+        .timeout(const Duration(seconds: 2), onTimeout: () => null);
+    final int othersPages = await other.debugReadWalAutocheckpoint();
+    hold.complete();
+    await writing;
+    await pause;
+    expect((outcome?.drained, outcome?.checkpointed), (false, false));
+    expect(othersPages, 0, reason: 'the other store is ready for the pause');
+    expect(
+      await db.debugReadWalAutocheckpoint(),
+      SignalKeyOpenFactory.foregroundAutoCheckpointPages,
+      reason: 'nothing of the pause comes late',
+    );
+
+    await SignalKeyDatabase.resumeAllFromSuspend();
+    expect(await other.debugReadWalAutocheckpoint(), SignalKeyOpenFactory.foregroundAutoCheckpointPages);
+  });
+
   test('close() removes the instance from the live registry', () async {
     expect(SignalKeyDatabase.liveInstanceCount, greaterThanOrEqualTo(1));
     final int before = SignalKeyDatabase.liveInstanceCount;
