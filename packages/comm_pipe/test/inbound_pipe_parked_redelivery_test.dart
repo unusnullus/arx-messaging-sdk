@@ -404,6 +404,13 @@ void main() {
     }
     expect(holes, isEmpty);
 
+    final _Session lastTry = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
+    await lastTry.pipe.processQueue();
+    await settle();
+    expect(lastTry.received, hasLength(2));
+    expect(holes, hasLength(1), reason: 'before it comes once more');
+    await lastTry.close();
+
     final _Session last = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
     await last.pipe.processQueue();
     await settle();

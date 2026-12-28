@@ -116,6 +116,8 @@ class InboundPipe {
     _unansweredParked.clear();
     _parkedAwaitingSweep.clear();
     _countedParked = null;
+    _failedReads.clear();
+    _owedAnswers.clear();
   }
 
   /// Set by [haltForSuspend], cleared by [start]. While set, a pass takes no
@@ -389,7 +391,8 @@ class InboundPipe {
     // AM-3856 — a new session hands every parked envelope over again. A pipe
     // that is only started again keeps [_parkedInHand]: the host has those.
     _mayFindParked = true;
-    _hasRunAWhile = false;
+    _startedAtMs = null;
+    _oweAnswers();
 
     // PRD-224 C2 — crash recovery: rows a previous session claimed
     // (`processing`) or dispatched without a confirmed durable commit
@@ -672,6 +675,7 @@ class InboundPipe {
     _dedup.stopEvictionTimer();
     _processTimer?.cancel();
     _processTimer = null;
+    _owedAnswersTimer?.cancel();
 
     // `_shutdownRequested` is set when the bounded wait RESOLVES, never when
     // shutdown is merely requested. Setting it up front looked equivalent but
@@ -769,6 +773,7 @@ class InboundPipe {
   /// AM-3856 — how many sessions a parked envelope is handed over again before
   /// the pipe gives up on it: the requeue cap's number, for the same reason (a
   /// host that never settles it must not see it every launch forever).
+  /// AM-5301 — content comes once more after that, its hole shown before.
   static const int kMaxParkedRedeliveries = 5;
 
   /// AM-3856 — parked envelopes the host was handed in this process, so a pass
@@ -781,8 +786,9 @@ class InboundPipe {
   /// saved yet is parked: looking through all of it in every pass would cost more with each one that waits.
   bool _mayFindParked = true;
 
-  /// AM-5301 — whether this session got as far as a forced pass: who wants to listen does by then.
-  bool _hasRunAWhile = false;
+  /// AM-5301 — when the first pass since the last [start] began, and how long somebody has from then on to listen for what is a week old.
+  int? _startedAtMs;
+  static const int _listenGraceMs = 30 * 1000;
 
   /// AM-5301 — those of [_parkedInHand] that were handed over again and have no answer yet, in their order.
   final Set<String> _unansweredParked = <String>{};
@@ -802,10 +808,36 @@ class InboundPipe {
     await parking.markParkedRedelivered(_countedParked = _unansweredParked.first);
   }
 
+  /// AM-5301 — answers of the host the store could not take ([DecodedInboundParkingStore.markParkedAnswered]). Without them the tries that
+  /// ended in one count as if they had not.
+  final Set<String> _owedAnswers = <String>{};
+  Timer? _owedAnswersTimer;
+
+  /// Writes the [_owedAnswers] after [pause], which doubles up to a minute as long as the store takes none. A halt or a shutdown ends it,
+  /// and the next [start] begins it again.
+  void _oweAnswers([Duration pause = const Duration(seconds: 1)]) {
+    _owedAnswersTimer?.cancel();
+    if (_owedAnswers.isEmpty) return;
+    _owedAnswersTimer = Timer(pause, () async {
+      final bool Function() isOver = _whetherOver();
+      for (final String eventId in _owedAnswers.toList()) {
+        if (isOver() || _haltedForSuspend) return;
+        try {
+          await _parking?.markParkedAnswered(eventId);
+          _owedAnswers.remove(eventId);
+        } catch (_) {
+          if (isOver() || _haltedForSuspend) return;
+          return _oweAnswers(pause * 2 > const Duration(minutes: 1) ? const Duration(minutes: 1) : pause * 2);
+        }
+      }
+    });
+  }
+
   /// AM-5301 — the host has [eventIds] no longer: saved, given up or given back.
   void _leftTheHost(Iterable<String> eventIds) {
     _parkedInHand.removeAll(eventIds);
     _unansweredParked.removeAll(eventIds);
+    _owedAnswers.removeAll(eventIds);
   }
 
   /// AM-3856 — parked envelopes handed over with no commit to wait for. They
@@ -901,7 +933,6 @@ class InboundPipe {
       // AM-5301 — another process may have parked something, or somebody listens to the dispatcher itself since. In a busy
       // connection too, so only this pass starts the count again.
       _mayFindParked = true;
-      _hasRunAWhile = true;
     }
     unawaited(_runGatedPass());
   }
@@ -1076,6 +1107,7 @@ class InboundPipe {
       // PRD-235 IT-2a — one clock read drives both the retry-eligibility filter
       // below and the (throttled) quarantine TTL sweep.
       final int nowMs = (await _clock.now()).millisecondsSinceEpoch;
+      _startedAtMs ??= nowMs;
 
       // PRD-235 IT-2a — bound quarantine growth (Risk R8): drop kept-but-
       // un-decodable rows past their TTL. Throttled to at most once per
@@ -1269,6 +1301,12 @@ class InboundPipe {
             _log(LogLevel.info, 'inbound pass abandoned after a decode: eventId=${entry.eventId} isKept=${kept != null}');
             break;
           }
+
+          if (kept != null && await _isClearedByAnother(entry.eventId)) {
+            _log(LogLevel.info, 'kept inbound event gone before its hand-over: eventId=${entry.eventId}');
+            break;
+          }
+          if (isOver()) break;
 
           // Decode succeeded → it is now safe to ACK. A decode failure throws
           // before reaching here, so no ACK is sent and the server redelivers.
@@ -1572,6 +1610,15 @@ class InboundPipe {
     return null;
   }
 
+  /// AM-5301 — whether what was just parked is gone again: another process has cleared the store.
+  Future<bool> _isClearedByAnother(String eventId) async {
+    try {
+      return await _parking!.getParkedInboundById(eventId) == null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// AM-4509 — asks the host for the decode lease. A host that throws counts as "not available": the pass is skipped and
   /// retried, which is safe, where decoding without the lease would not be.
   Future<void Function()?> _takeDecodeLease() async {
@@ -1718,6 +1765,7 @@ class InboundPipe {
         // As of before the read: what the host settles during it is in the page and no longer in its hand.
         final Set<String> inHand = Set<String>.of(_parkedInHand);
         final List<ParkedInboundEntry> page = await parking.getParkedInbound(limit: _batchLimit, afterParkSeq: afterParkSeq);
+        _failedReads.remove('');
         if (page.isEmpty) return null;
         afterParkSeq = page.last.parkSeq;
         for (final ParkedInboundEntry entry in page) {
@@ -1730,22 +1778,56 @@ class InboundPipe {
           try {
             if (await _handOverAgain(parking, entry, nowMs, isOver)) handedOver++;
           } catch (error) {
-            // The store cannot be read or written now. It holds up nobody; if the host does not have it, a later pass tries again.
             _mayFindParked = true;
             _log(LogLevel.error, 'parked inbound event left for later: eventId=${entry.eventId} error=${error.runtimeType}');
+            // Only a write failed, or the host has it.
+            if (_parkedInHand.contains(entry.eventId)) continue;
+            if (!await _isReadTooOften(parking, entry, isOver)) {
+              // Nothing after it goes before it.
+              _maybeHasWork = true;
+              return 0;
+            }
           }
         }
       }
     } catch (error) {
       _mayFindParked = true;
+      final bool isTooOften = _countFailedRead('') >= _maxFailedReads;
+      _log(LogLevel.error, 'parked envelopes cannot be read (what is newer ${isTooOften ? 'goes on' : 'waits'}): ${error.runtimeType}');
+      if (isTooOften) return null;
       _maybeHasWork = true;
-      _log(LogLevel.error, 'parked envelopes cannot be read (nothing newer is handed over before them): ${error.runtimeType}');
       return 0;
     }
   }
 
+  /// AM-5301 — how often in a row a parked envelope, or a page of them (''), could not be read in this process.
+  final Map<String, int> _failedReads = <String, int>{};
+  static const int _maxFailedReads = 3;
+
+  int _countFailedRead(String eventId) => _failedReads[eventId] = (_failedReads[eventId] ?? 0) + 1;
+
+  /// Whether [entry] is not to hold up the others any longer in this process. That counts as a try, so after some starts it is given up
+  /// with its hole.
+  Future<bool> _isReadTooOften(DecodedInboundParkingStore parking, ParkedInboundEntry entry, bool Function() isOver) async {
+    if (_countFailedRead(entry.eventId) < _maxFailedReads) return false;
+    _parkedInHand.add(entry.eventId);
+    try {
+      if (entry.redeliveries < kMaxParkedRedeliveries) {
+        await parking.markParkedRedelivered(entry.eventId);
+      } else if (entry.awaitsDurableCommit) {
+        await _giveUpParked(parking, entry, 'cannot be read', isOver);
+      } else {
+        await parking.deleteParked(entry.eventId);
+      }
+    } catch (error) {
+      _log(LogLevel.error, 'unreadable parked event not settled: eventId=${entry.eventId} error=${error.runtimeType}');
+    }
+    return true;
+  }
+
   /// Hands [entry] over again, unless its time has come. Returns whether the host was handed it.
   Future<bool> _handOverAgain(DecodedInboundParkingStore parking, ParkedInboundEntry entry, int nowMs, bool Function() isOver) async {
+    if (!entry.isReadable) throw const FormatException('unreadable');
     // The host's push handler can have taken a server copy of it since.
     final bool isHandledElsewhere = await _handledElsewhere(entry.eventId);
     // Gone meanwhile: with its chat, for example.
@@ -1761,11 +1843,23 @@ class InboundPipe {
       return false;
     }
     final EventType? type = _registry.fromWireValue(entry.eventName);
-    final bool isAtLimit = entry.redeliveries >= kMaxParkedRedeliveries;
+    // The host's answers can be missing: a full disk takes none. So content comes once more, as soon as its hole can be written down.
+    final bool isLastTry = entry.awaitsDurableCommit && entry.redeliveries == kMaxParkedRedeliveries;
+    final bool isAtLimit = !isLastTry && entry.redeliveries >= kMaxParkedRedeliveries;
+    if (isLastTry && type != null) {
+      // Once in a process, also when it fails: the host would write the hole down again and again.
+      _parkedInHand.add(entry.eventId);
+      if (!await _showParkedHole(parking, entry, 'never settled', isOver) || isOver()) return false;
+      if (_haltedForSuspend) {
+        _parkedInHand.remove(entry.eventId);
+        _mayFindParked = true;
+        return false;
+      }
+    }
     if (isAtLimit || type == null || !_handOverParked(entry, type, isRetry: true)) {
       // One that ends the process each time, or that is a week old and nobody listens for. The app may have been closed all that time, so
       // not before there was a chance to listen.
-      if (isAtLimit || (_hasRunAWhile && nowMs - entry.parkedAt > _quarantineTtlMs)) {
+      if (isAtLimit || (nowMs - (_startedAtMs ?? nowMs) >= _listenGraceMs && nowMs - entry.parkedAt > _quarantineTtlMs)) {
         _log(LogLevel.error, 'parked inbound event never settled, given up: eventId=${entry.eventId} eventName=${entry.eventName}');
         // Once in a process, also when it fails: the host would write the hole down again and again.
         _parkedInHand.add(entry.eventId);
@@ -2273,7 +2367,11 @@ class InboundPipe {
         // First and by itself: whatever becomes of the hole, this was an answer.
         await parking.markParkedAnswered(eventId);
       } catch (error) {
-        _log(LogLevel.warn, 'the tries of a parked event cannot be given back: eventId=$eventId error=${error.runtimeType}');
+        _log(LogLevel.warn, 'the tries of a parked event cannot be given back yet: eventId=$eventId error=${error.runtimeType}');
+        if (!isOver()) {
+          _owedAnswers.add(eventId);
+          _oweAnswers();
+        }
       }
     }
     final int age = (await _clock.now()).millisecondsSinceEpoch - parked.parkedAt;
@@ -2540,6 +2638,7 @@ class InboundPipe {
 
   void dispose() {
     stop();
+    _owedAnswersTimer?.cancel();
     _dispatcher.dispose();
   }
 

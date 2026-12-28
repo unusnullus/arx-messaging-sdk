@@ -438,6 +438,99 @@ void main() {
     await free.close();
   });
 
+  group('an answer that cannot be written down,', () {
+    void fill() => write(
+      'CREATE TRIGGER full BEFORE UPDATE ON cp_inbound_parked WHEN NEW.redeliveries = 0 OR NEW.hole_shown = 1 '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    void free() => write('DROP TRIGGER full');
+
+    /// Four starts have ended without an answer.
+    Future<void> fourTries() async {
+      await keepAndEnd(<String>['a']);
+      write('UPDATE cp_inbound_parked SET redeliveries = 4');
+    }
+
+    test('at the last try: the text comes once more when there is room again', () async {
+      await fourTries();
+      final _Run full = await open(codec(), confirms: false, beforeQuarantine: (_) async => throw StateError('disk full'));
+      fill();
+      await work(full);
+      expect(await full.pipe.retryKept('a', 'disk full'), isTrue);
+      await full.close();
+      free();
+      expect(count('cp_inbound_parked', 'redeliveries = 5 AND hole_shown = 0'), 1);
+
+      final _Run next = await open(codec());
+      await work(next);
+      expect(next.received.map((Envelope e) => (e.payload['text'], e.isRetry)), <(String, bool)>[('text of a', true)]);
+      expect(count('cp_inbound_parked'), 0);
+      await next.close();
+    });
+
+    test('is written once there is room, without a new start', () async {
+      await fourTries();
+      final _Run run = await open(codec(), confirms: false);
+      fill();
+      await work(run);
+      expect(await run.pipe.retryKept('a', 'disk full'), isTrue);
+      expect(count('cp_inbound_parked', 'redeliveries = 5'), 1);
+      free();
+      await _until(() => count('cp_inbound_parked', 'redeliveries = 0') == 1);
+      expect(count('cp_inbound_parked', 'redeliveries = 0'), 1);
+      await run.close();
+    });
+
+    test('is not written while the pipe is halted, and is after the next start', () async {
+      await fourTries();
+      final _Run run = await open(codec(), confirms: false);
+      fill();
+      await work(run);
+      expect(await run.pipe.retryKept('a', 'disk full'), isTrue);
+      run.pipe.haltForSuspend();
+      free();
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(count('cp_inbound_parked', 'redeliveries = 5'), 1);
+      await run.pipe.start(processInterval: const Duration(hours: 1));
+      await _until(() => count('cp_inbound_parked', 'redeliveries = 0') == 1);
+      expect(count('cp_inbound_parked', 'redeliveries = 0'), 1);
+      await run.close();
+    });
+
+    test('is forgotten when the store is cleared', () async {
+      await fourTries();
+      final _Run run = await open(codec(), confirms: false);
+      fill();
+      await work(run);
+      expect(await run.pipe.retryKept('a', 'disk full'), isTrue);
+      await wipe(run);
+      free();
+      await receive(run, <String>['c']);
+      await work(run);
+      write('UPDATE cp_inbound_parked SET redeliveries = 3');
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(count('cp_inbound_parked', 'redeliveries = 3'), 1);
+      await run.close();
+    });
+  });
+
+  test('a text that ends the process each time is given up after one more start, its hole shown before', () async {
+    await keepAndEnd(<String>['a', 'b']);
+    final List<int> holes = <int>[];
+    final List<bool> had = <bool>[];
+    for (int i = 0; i < 7; i++) {
+      final _Run run = await open(codec(), confirms: false);
+      await work(run);
+      had.add(run.ids.contains('a'));
+      holes.add(run.holes.length);
+      run.store.close();
+      ended.add(run);
+    }
+    expect(had, <bool>[true, true, true, true, true, true, false]);
+    expect(holes, <int>[0, 0, 0, 0, 0, 1, 0]);
+    expect(count('cp_inbound_parked', "event_id = 'a'"), 0);
+  });
+
   test('a week after it came a text that still cannot be saved is given up, and nothing readable is left of it', () async {
     final _Run first = await open(codec(), confirms: false);
     await receive(first, <String>['a']);
@@ -468,7 +561,7 @@ void main() {
     await receive(first, <String>['a']);
     await work(first);
     await first.close();
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 10; i++) {
       final _Run run = await open(codec(), confirms: false);
       await work(run);
       expect(run.ids, <String>['a'], reason: 'start $i');
@@ -488,18 +581,19 @@ void main() {
       await receive(first, <String>['a', if (isSlow) 'a2', 'b', 'c']);
       await work(first);
       await first.close();
-      for (int i = 0; i < 5; i++) {
+      for (int i = 0; i < 6; i++) {
         final _Run run = await open(codec(), confirms: false);
         await work(run);
         expect(run.ids, <String>['a', if (isSlow) 'a2', 'b', 'c'], reason: 'start $i');
         await run.pipe.retryKept('a', 'disk full');
         if (isSlow) await run.pipe.retryKept('a2', 'disk full');
+        if (i == 5) expect(run.holes.map((QuarantinedInboundEvent e) => e.eventId), contains('b'));
         await run.close(); // While it is at "b".
       }
       final _Run next = await open(codec(), confirms: false);
       await work(next);
       expect(next.ids, <String>['a', if (isSlow) 'a2', 'c']);
-      expect(next.holes.single.eventId, 'b');
+      expect(next.holes, isEmpty, reason: 'it was shown before the last try');
       expect((await next.store.getParkedInboundById('c'))!.redeliveries, 0, reason: 'the host never got to it');
       await next.close();
     });
@@ -860,6 +954,24 @@ void main() {
     });
   }
 
+  test('a wipe by another connection after a text was stored: it is not handed over, nor confirmed to the server', () async {
+    final _Keyed keyed = codec(end: _End.afterStore, at: 'a');
+    final _Run run = await open(keyed);
+    await receive(run, <String>['a']);
+    final Future<int> pass = run.pipe.processQueue();
+    await keyed.reached.future;
+    final EventStoreSqlite other = await EventStoreSqlite.open(dbPath: path, clock: SystemClock(), registry: kTestEventTypeRegistry);
+    await other.clear();
+    other.close();
+    keyed.goOn.complete();
+    await pass;
+    await _settle();
+    expect(run.received, isEmpty);
+    expect(run.acked, isEmpty);
+    expect(run.holes, isEmpty);
+    await run.close();
+  });
+
   test('an id is not noted, nor confirmed to the server, for a store that is cleared meanwhile', () async {
     await keepAndEnd(<String>['a']);
     final Completer<void> goOn = Completer<void>();
@@ -887,23 +999,58 @@ void main() {
 
   test('one that cannot be read for a moment comes later in the same process', () async {
     await keepAndEnd(<String>['a', 'b']);
+    bool hasFailed = false;
     final _Run run = await open(
       codec(),
-      processInterval: const Duration(milliseconds: 4),
+      processInterval: const Duration(milliseconds: 100),
       wasHandledElsewhere: (String id) async {
-        if (id == 'a' && count('cp_inbound_parked') == 2) write('ALTER TABLE cp_inbound_parked RENAME TO gone');
-        if (id == 'b') {
-          try {
-            write('ALTER TABLE gone RENAME TO cp_inbound_parked');
-          } on sqlite.SqliteException {
-            // It is back already.
-          }
+        if (id == 'a' && !hasFailed) {
+          hasFailed = true;
+          write('ALTER TABLE cp_inbound_parked RENAME TO gone');
         }
         return false;
       },
     );
+    await _until(() => hasFailed);
+    write('ALTER TABLE gone RENAME TO cp_inbound_parked');
     await _until(() => run.ids.length == 2);
-    expect(run.ids, <String>['b', 'a']);
+    expect(run.ids, <String>['a', 'b']);
+    await run.close();
+  });
+
+  test('one that can never be read holds up the others for a moment only, and is given up after some starts with its hole', () async {
+    await keepAndEnd(<String>['a', 'b', 'c']);
+    // Not a number, so the entry cannot be read.
+    write("UPDATE cp_inbound_parked SET parked_at = 'x' WHERE event_id = 'b'");
+    final List<String> holes = <String>[];
+    for (int i = 0; i < 6; i++) {
+      final _Run run = await open(codec(), confirms: false, processInterval: const Duration(milliseconds: 10));
+      run.transport.emit(raw('n$i', 10 + i));
+      await _until(() => run.ids.contains('n$i'));
+      expect(run.ids.where((String id) => !id.startsWith('n')), <String>['a', 'c'], reason: 'start $i');
+      expect(run.log.where((String line) => line.contains('left for later')), hasLength(lessThanOrEqualTo(3)), reason: 'start $i');
+      for (final String id in run.ids.toList()) {
+        if (id.startsWith('n')) await run.pipe.confirmCommitted(id);
+        if (id == 'a' || id == 'c') expect(await run.pipe.retryKept(id, 'disk full'), isTrue);
+      }
+      await _settle();
+      holes.addAll(run.holes.map((QuarantinedInboundEvent e) => e.eventId));
+      await run.close();
+    }
+    expect(holes.where((String id) => id == 'b'), hasLength(1));
+    expect(count('cp_inbound_parked', "event_id = 'b'"), 0);
+    expect(count('cp_inbound_parked'), 2);
+  });
+
+  test('a table that cannot be read at all holds up what is new for a moment only', () async {
+    await keepAndEnd(<String>['a']);
+    final _Run run = await open(codec(), listens: false, processInterval: const Duration(milliseconds: 10));
+    await receive(run, <String>['n']);
+    write('ALTER TABLE cp_inbound_parked RENAME TO gone');
+    run.listen(confirms: false);
+    await _until(() => run.ids.contains('n'));
+    write('ALTER TABLE gone RENAME TO cp_inbound_parked');
+    await _until(() => run.ids.contains('a'));
     await run.close();
   });
 
@@ -1076,7 +1223,7 @@ void main() {
 
   test('a host that fails to take a hole holds up nothing, and it is told once', () async {
     await keepAndEnd(<String>['a', 'b', 'c']);
-    write("UPDATE cp_inbound_parked SET redeliveries = 5 WHERE event_id = 'a'");
+    write("UPDATE cp_inbound_parked SET redeliveries = 6 WHERE event_id = 'a'");
     final _Run run = await open(codec(), confirms: false, onQuarantined: (QuarantinedInboundEvent _) => throw StateError('host'));
     await receive(run, <String>['d']);
     for (int i = 0; i < 4; i++) {
@@ -1182,13 +1329,27 @@ void main() {
     await run.close();
   });
 
+  test('one that nobody has listened for in a week stays for half a minute after a start, however often the pipe looks', () async {
+    await keepAndEnd(<String>['a']);
+    write('UPDATE cp_inbound_parked SET parked_at = 1');
+    final _Run run = await open(codec(), listens: false, processInterval: const Duration(milliseconds: 4));
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    run.listen(confirms: true);
+    await _until(() => run.ids.isNotEmpty);
+    expect(run.holes, isEmpty);
+    await run.close();
+  });
+
   test('one that nobody has listened for in a week goes with its hole, once the pipe has run for a while', () async {
     final _Run first = await open(codec(), listens: false);
     await receive(first, <String>['a']);
     await work(first);
     await first.close();
     for (final int left in <int>[1, 0]) {
-      final _Run run = await open(codec(), listens: false, processInterval: const Duration(milliseconds: 4));
+      final _LateClock clock = _LateClock();
+      final _Run run = await open(codec(), listens: false, processInterval: const Duration(milliseconds: 4), clock: clock);
+      await work(run);
+      clock.ahead = const Duration(seconds: 31);
       left == 0 ? await _until(() => run.holes.isNotEmpty) : await Future<void>.delayed(const Duration(milliseconds: 700));
       await _settle();
       expect((count('cp_inbound_parked'), run.holes.length), (left, 1 - left));
@@ -1691,10 +1852,11 @@ class _Plain implements EventCodec {
 
 class _LateClock implements Clock {
   Future<void> Function()? wait;
+  Duration ahead = Duration.zero;
 
   @override
   Future<DateTime> now() async {
     await wait?.call();
-    return DateTime.now();
+    return DateTime.now().add(ahead);
   }
 }

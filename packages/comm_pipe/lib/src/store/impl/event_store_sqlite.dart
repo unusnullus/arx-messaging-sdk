@@ -1494,11 +1494,50 @@ class EventStoreSqlite
   @override
   Future<List<ParkedInboundEntry>> getParkedInbound({int limit = 100, int afterParkSeq = 0}) async {
     if (limit <= 0) return <ParkedInboundEntry>[];
-    final sqlite.ResultSet rows = _select('SELECT * FROM $_inboundParkedTable WHERE park_seq > ? ORDER BY park_seq ASC LIMIT ?', <Object?>[
-      afterParkSeq,
-      limit,
-    ]);
-    return rows.map(_parkedEntryOf).toList(growable: false);
+    try {
+      final sqlite.ResultSet rows = _select('SELECT * FROM $_inboundParkedTable WHERE park_seq > ? ORDER BY park_seq ASC LIMIT ?', <Object?>[
+        afterParkSeq,
+        limit,
+      ]);
+      return rows.map(_parkedEntryOf).toList(growable: false);
+    } catch (_) {
+      return _readParkedOneByOne(limit: limit, afterParkSeq: afterParkSeq);
+    }
+  }
+
+  /// AM-5301 — so that one which cannot be read does not take the others along. Throws when nothing can be read at all.
+  List<ParkedInboundEntry> _readParkedOneByOne({required int limit, required int afterParkSeq}) {
+    final sqlite.ResultSet rows = _select(
+      'SELECT event_id, event_name, sender_addr, park_seq, cleartext_chat_id, CAST(timestamp AS INTEGER) AS timestamp, '
+      'CAST(awaits_durable_commit AS INTEGER) AS awaits, CAST(redeliveries AS INTEGER) AS redeliveries, '
+      'CAST(hole_shown AS INTEGER) AS hole_shown FROM $_inboundParkedTable WHERE park_seq > ? ORDER BY park_seq ASC LIMIT ?',
+      <Object?>[afterParkSeq, limit],
+    );
+    return <ParkedInboundEntry>[
+      for (final sqlite.Row row in rows)
+        _readParked(row['event_id'] as String) ??
+            ParkedInboundEntry(
+              eventId: row['event_id'] as String,
+              eventName: row['event_name'] as String,
+              senderAddr: row['sender_addr'] as String?,
+              timestamp: row['timestamp'] as int,
+              payload: const <String, dynamic>{},
+              awaitsDurableCommit: row['awaits'] != 0,
+              redeliveries: row['redeliveries'] as int,
+              isHoleShown: row['hole_shown'] != 0,
+              cleartextChatId: row['cleartext_chat_id'] as String?,
+              parkSeq: row['park_seq'] as int,
+              isReadable: false,
+            ),
+    ];
+  }
+
+  ParkedInboundEntry? _readParked(String eventId) {
+    try {
+      return _parkedEntryOf(_select('SELECT * FROM $_inboundParkedTable WHERE event_id = ?', <Object?>[eventId]).single);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

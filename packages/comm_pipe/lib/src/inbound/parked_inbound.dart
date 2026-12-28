@@ -43,6 +43,10 @@ final class ParkedInboundEntry {
   /// When it was parked, in milliseconds; 0 for an entry not read from a store.
   final int parkedAt;
 
+  /// AM-5301 — false for one the store has and cannot read, which has no
+  /// [payload].
+  final bool isReadable;
+
   /// AM-5301 — what has to be in the store for this one to be parked.
   final ParkedInboundOrigin origin;
 
@@ -56,6 +60,7 @@ final class ParkedInboundEntry {
     this.redeliveries = 0,
     this.isHoleShown = false,
     this.parkedAt = 0,
+    this.isReadable = true,
     this.origin = ParkedInboundOrigin.host,
     this.cleartextChatId,
     this.parkSeq = 0,
@@ -106,7 +111,8 @@ abstract interface class DecodedInboundParkingStore {
   Future<int> parkDecodedInbound(List<ParkedInboundEntry> entries);
 
   /// Parked entries in the order they were parked, oldest first, from after
-  /// [afterParkSeq] (a page's last [ParkedInboundEntry.parkSeq]).
+  /// [afterParkSeq] (a page's last [ParkedInboundEntry.parkSeq]). One that
+  /// cannot be read is among them, not [ParkedInboundEntry.isReadable].
   Future<List<ParkedInboundEntry>> getParkedInbound({int limit = 100, int afterParkSeq = 0});
 
   /// [eventId]'s parked entry, or null.

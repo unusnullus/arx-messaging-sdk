@@ -364,7 +364,9 @@ abstract class EventStore {
   ///
   /// Defaults to `null` so a store that does not retain rows individually keeps
   /// working — the caller degrades to "quarantine without a routed placeholder"
-  /// rather than failing.
+  /// rather than failing. A store whose events the host confirms
+  /// (`awaitInboundCommit`) must implement it: the confirmation of an event it
+  /// does not find is not recorded.
   Future<InboundEntry?> getInboundById(String eventId) async => null;
 
   /// Mark an inbound entry as processing.
