@@ -704,6 +704,7 @@ void main() {
       final MockInboundTransport i = MockInboundTransport();
       final MockOutboundTransport o = MockOutboundTransport();
       final MockFetchInboundTransport f = MockFetchInboundTransport()
+        ..enqueueBatch(<RawInboundEvent>[]) // beside the connection
         ..enqueueBatch(<RawInboundEvent>[]) // first-connect drain
         ..enqueueBatch(<RawInboundEvent>[
           const RawInboundEvent(id: 'pulled-1', name: 'direct_message', data: '{}', senderAddr: 's1', timestamp: 1000),
@@ -727,7 +728,7 @@ void main() {
 
       final int count = await p.drainPending(timeout: const Duration(seconds: 1));
       expect(count, 3);
-      expect(f.drainCalls, hasLength(2), reason: 'first-connect + forced');
+      expect(f.drainCalls, hasLength(3), reason: 'the two of a start + forced');
     });
 
     test('PRD-125 T5-g: drainPending() returns 0 when no fetch transport is configured', () async {
@@ -743,6 +744,7 @@ void main() {
       final MockOutboundTransport o = MockOutboundTransport();
       final MockFetchInboundTransport f = MockFetchInboundTransport()
         ..delay = const Duration(milliseconds: 50)
+        ..enqueueBatch(<RawInboundEvent>[]) // beside the connection
         ..enqueueBatch(<RawInboundEvent>[]) // first-connect drain
         ..enqueueBatch(<RawInboundEvent>[
           const RawInboundEvent(id: 'co-1', name: 'direct_message', data: '{}', senderAddr: 's1', timestamp: 1000),
@@ -758,14 +760,14 @@ void main() {
       });
 
       await p.start();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(f.drainCalls, hasLength(1));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(f.drainCalls, hasLength(2));
 
       final Future<int> a = p.drainPending();
       final Future<int> b = p.drainPending();
       final List<int> results = await Future.wait(<Future<int>>[a, b]);
       expect(results, <int>[1, 1]);
-      expect(f.drainCalls, hasLength(2), reason: 'second forced drain coalesces');
+      expect(f.drainCalls, hasLength(3), reason: 'second forced drain coalesces');
     });
   });
 

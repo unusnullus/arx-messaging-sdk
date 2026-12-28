@@ -1369,10 +1369,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "41c26f550dbb60819f55c48527b3ba6ef54a1b7d45993cbc3d04c6ca213d8a08",
+      "candidate_sha256": "1a28a089b72b847420cef6111718d654097ebe37c748eb8ecb034ec6d89d9a54",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook. AM-5355: An arrival starts a pass at once, 250 ms after the pass before it at the earliest. What was handed over with nothing to confirm it stays in hand for a second at least, and only other passes than those of an arrival take it out."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook. AM-5355: An arrival starts a pass at once, 250 ms after the pass before it at the earliest. What was handed over with nothing to confirm it stays in hand for a second at least, and only other passes than those of an arrival take it out. AM-5356: A start asks the server for what waits beside the connection, and once more after the subscription."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1519,9 +1519,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/fetch_inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/fetch_inbound_transport.dart",
       "source_sha256": "199df1c78cff9d7165c2221aee032e1f489a0946df1bec9aa28e41396a7a98f8",
-      "candidate_sha256": "f18e4b7f6b9c97eb7c17438ea44b5ff34e9875dcfec2c9802dea629035063a70",
+      "candidate_sha256": "7a5b6b5cd973821dd57665524ba3c349e0442637192ceb07c689e9b0db728fc6",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5356: Fetch in pages; the next page is asked for before the one before it is handed on."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/http/default_http.dart",
@@ -1799,9 +1799,9 @@
       "source_path": "packages/comm_pipe/test/comm_pipe_test.dart",
       "path": "packages/comm_pipe/test/comm_pipe_test.dart",
       "source_sha256": "294529965385fc4c7f6e5ad6a85d22e8320c7bfb97537434fac5e2f391aed7ee",
-      "candidate_sha256": "9c9f7b3a1a860f83200743646a5c279ca82abba2610593f903a18c2c16d18656",
+      "candidate_sha256": "ed50998ed24e4d4fbb768b519ccc70b5fb2cb538f97751eb551421b829c27558",
       "adaptation": null,
-      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5356: A start fetches twice: beside the connection and after the subscription."
     },
     {
       "source_path": "packages/comm_pipe/test/core_types_test.dart",
@@ -1895,9 +1895,9 @@
       "source_path": "packages/comm_pipe/test/heartbeat/inbound_pipe_heartbeat_test.dart",
       "path": "packages/comm_pipe/test/heartbeat/inbound_pipe_heartbeat_test.dart",
       "source_sha256": "6af565c8ed1a8d617ae03d308c9aabf97dbe5dc70053fe661973f694df615283",
-      "candidate_sha256": "d563e54ad714962917ce1398c468d253bfc60fceebc3d623125726345823260b",
+      "candidate_sha256": "6bc4e5e0f4a7d041a29b98515e53a718c8252d06b122600ded1bb916e7e7b6c2",
       "adaptation": null,
-      "sdk_change": "AM-5290: Verify who keeps the delays."
+      "sdk_change": "AM-5290: Verify who keeps the delays. AM-5356: A start fetches twice: beside the connection and after the subscription."
     },
     {
       "source_path": "packages/comm_pipe/test/helpers.dart",
@@ -1919,8 +1919,9 @@
       "source_path": "packages/comm_pipe/test/inbound_initial_subscription_test.dart",
       "path": "packages/comm_pipe/test/inbound_initial_subscription_test.dart",
       "source_sha256": "cee7a60215a6d7c63cd172604d4f494d03b37768b02668ba331660b320f5f597",
-      "candidate_sha256": "cee7a60215a6d7c63cd172604d4f494d03b37768b02668ba331660b320f5f597",
-      "adaptation": null
+      "candidate_sha256": "e3884b0bad5630f1dd67d49464ab79256ef34e40d279c321dc43af5185c4ca68",
+      "adaptation": null,
+      "sdk_change": "AM-5356: A start fetches twice: beside the connection and after the subscription."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
@@ -1948,10 +1949,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "3eba9a3f6ae49325a576d48867626d08faba1b3c1eae0b8482c44f0ccb9f510c",
+      "candidate_sha256": "ae7bd8b51987aa2915dd924b33d39a79857b6e275f9ccf95a5ddb028eafdb9a4",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5356: A start fetches twice: beside the connection and after the subscription."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -2118,9 +2119,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/fetch_inbound_transport_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/fetch_inbound_transport_test.dart",
       "source_sha256": "24b0137ad7dc6deb5a8a4d4482b2fa8041aa603c7ce703a932378dc312d286cd",
-      "candidate_sha256": "e9ac89dd0c34c1dcbea2f557b43c4ee8a8ae82f97e9884e90b5ba8ef88b247e1",
+      "candidate_sha256": "f58f44615e64e8eead648dfead6c8ede2be605016acd410fe678ea6c08871f06",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5356: Cover the pages of a fetch."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_additional_channels_test.dart",

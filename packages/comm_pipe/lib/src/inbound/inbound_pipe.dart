@@ -178,7 +178,7 @@ class InboundPipe {
   // onto the in-flight drain and return the same emitted count rather
   // than a no-op `0`. Existing internal callers continue to use
   // `unawaited(...)` and observe identical behaviour.
-  Future<int>? _drainInFlight;
+  Future<FetchDrainResult>? _drainInFlight;
 
   /// PRD-235 IT-2b — when this returns true, a `needsAck` event is ACKed only
   /// AFTER its codec.decode succeeds, so a ciphertext we cannot decrypt is left
@@ -290,6 +290,10 @@ class InboundPipe {
   /// store, so `drainPending` returns BEFORE its events are in the store; the
   /// start-time hold waits on these to release only once they are.
   final Set<Future<void>> _fetchIngestInFlight = <Future<void>>{};
+
+  /// From [start] until the fetch after the subscription is stored or given up: until then the server may hold something older
+  /// than what arrives.
+  bool _awaitsFirstFetches = false;
 
   InboundPipe({
     required InboundTransport transport,
@@ -502,12 +506,16 @@ class InboundPipe {
     _wasRealtimeConnected = _transport.isConnected;
     final Completer<void> catchUp = Completer<void>();
     _startCatchUp = catchUp;
+    _awaitsFirstFetches = _fetchTransport != null;
     if (_fetchTransport == null) {
       catchUp.complete();
     }
-    unawaited(_drainStoreBacklogAfterCatchUp(catchUp));
+    final Future<void> backlog = _drainStoreBacklogAfterCatchUp(catchUp);
+    unawaited(backlog);
 
     final StreamSubscription<RawInboundEvent>? initialFetchSub = _fetchSub;
+    // What waits on the server needs no connection to be read.
+    final Future<void> early = _drainBesideConnect(initialFetchSub, catchUp, backlog);
     try {
       await _transport.connect();
       if (isOver()) return;
@@ -522,22 +530,54 @@ class InboundPipe {
       // the reconnect drain either way.
       _realtimeEstablished = true;
       unawaited(
-        _drainAfterInitialSubscription(initialFetchSub).whenComplete(() async {
+        _drainAfterInitialSubscription(initialFetchSub, early: early).then((int brought) async {
           await _awaitFetchIngest();
-          if (!catchUp.isCompleted) catchUp.complete();
+          _endFirstFetches(initialFetchSub);
+          if (!catchUp.isCompleted) {
+            catchUp.complete();
+          } else if (brought > 0) {
+            // The start-time pass went out with the first answer: what this one brought must not wait for a tick.
+            await _drainStoreBacklog();
+          }
         }),
       );
     } catch (error) {
       _log(LogLevel.error, 'transport.connect() failed: ${error.runtimeType}');
-      if (!catchUp.isCompleted) catchUp.complete();
+      unawaited(
+        early.whenComplete(() {
+          _endFirstFetches(initialFetchSub);
+          if (!catchUp.isCompleted) catchUp.complete();
+        }),
+      );
     }
 
     // PRD-CP-43 — arm the liveness probe once listening has begun.
     if (!isOver()) _heartbeat?.start();
   }
 
-  Future<void> _drainAfterInitialSubscription(StreamSubscription<RawInboundEvent>? ingest) async {
-    if (ingest == null || _stopping || !identical(_fetchSub, ingest)) return;
+  /// Asks for what waits on the server at once, beside the connection, and hands it on. [start]'s hold on the staged [backlog] ends
+  /// when the answer is stored; a failed fetch leaves that to [_drainAfterInitialSubscription], which asks again in any case.
+  Future<void> _drainBesideConnect(StreamSubscription<RawInboundEvent>? ingest, Completer<void> catchUp, Future<void> backlog) async {
+    if (ingest == null) return;
+    final FetchDrainResult result = await _maybeDrainFetchTransport(reason: 'start');
+    await _awaitFetchIngest();
+    if (_stopping || !identical(_fetchSub, ingest)) return;
+    // On a slow line the hold runs out before the answer is there, and the staged pass is over: this answer gets one of its own.
+    final bool isHeld = identical(_startCatchUp, catchUp);
+    if (result.isComplete && !catchUp.isCompleted) catchUp.complete();
+    if (result.emitted > 0) await (isHeld ? backlog : _drainStoreBacklog());
+  }
+
+  /// Ends [_awaitsFirstFetches] for the start that listens with [ingest], and lets what arrived meanwhile through.
+  void _endFirstFetches(StreamSubscription<RawInboundEvent>? ingest) {
+    if (!identical(_fetchSub, ingest)) return;
+    _awaitsFirstFetches = false;
+    _passSoon();
+  }
+
+  /// Returns how many events the fetch after the subscription brought.
+  Future<int> _drainAfterInitialSubscription(StreamSubscription<RawInboundEvent>? ingest, {required Future<void> early}) async {
+    if (ingest == null || _stopping || !identical(_fetchSub, ingest)) return 0;
     // A connected socket precedes its private-channel subscription. Fetching
     // before that confirmation leaves a gap: messages sent after the GET but
     // before subscription stay on the server until the next reconnect.
@@ -550,8 +590,15 @@ class InboundPipe {
     }
     // A late confirmation from a retired session must not drain the server
     // into a new session (or into a cancelled fetch listener).
-    if (_stopping || !identical(_fetchSub, ingest)) return;
-    await _maybeDrainFetchTransport(reason: 'first-connect');
+    if (_stopping || !identical(_fetchSub, ingest)) return 0;
+    // What the first answer brought is still on the server until its acks are there: asking now would bring it all once more.
+    await early.timeout(_reconnectDrainFallback, onTimeout: () {});
+    // A fetch under way may have been answered before the subscription: never join it here.
+    while (_drainInFlight != null) {
+      await _drainInFlight;
+    }
+    if (_stopping || !identical(_fetchSub, ingest)) return 0;
+    return (await _maybeDrainFetchTransport(reason: 'first-connect')).emitted;
   }
 
   /// Fails at once while the pipe is stopped. A connection made then would have
@@ -1045,9 +1092,13 @@ class InboundPipe {
       _startCatchUp == null &&
       !_isCatchingUp;
 
-  /// From a lost connection until the fetch after it is done.
+  /// From [start], or a lost connection, until the fetch after it is done.
   bool get _isCatchingUp =>
-      _realtimeInterrupted || _reconnectDrainTimer != null || _drainInFlight != null || (_transport.isConnected && !_wasRealtimeConnected);
+      _awaitsFirstFetches ||
+      _realtimeInterrupted ||
+      _reconnectDrainTimer != null ||
+      _drainInFlight != null ||
+      (_transport.isConnected && !_wasRealtimeConnected);
 
   /// Consume the wake signal, drain until idle (or the budget elapses), and
   /// stay hot only while a backlog remains. The flag is consumed BEFORE the
@@ -2821,9 +2872,8 @@ class InboundPipe {
   /// coalesced onto the in-flight Future via [_drainInFlight], so
   /// two near-simultaneous callers (e.g. CallKit ring + lifecycle
   /// resume in the same wake) issue a single HTTP roundtrip.
-  Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) {
-    return _maybeDrainFetchTransport(reason: 'forced', timeout: timeout);
-  }
+  Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) async =>
+      (await _maybeDrainFetchTransport(reason: 'forced', timeout: timeout)).emitted;
 
   /// PRD-CP-38 — fire a fetch-transport drain unless one is already
   /// in flight or the pipe is shutting down. The fetch transport
@@ -2831,19 +2881,17 @@ class InboundPipe {
   /// to keep log noise predictable and to avoid scheduling redundant
   /// async work.
   ///
-  /// Returns the number of envelopes emitted to the inbound stream
-  /// during this drain. Existing internal call sites use
-  /// `unawaited(...)` and discard the value; PRD-125 §9 made the
-  /// return type non-`void` so the new public [drainPending] API
-  /// can surface the count.
+  /// Returns the outcome, with the number of envelopes emitted to the inbound
+  /// stream during this drain (PRD-125 §9: [drainPending] surfaces it).
   ///
   /// AM-3269 — [reason] now also reaches the host metric sink as a
   /// dimension. Keep it a LOW-CARDINALITY label: never interpolate a call
   /// uuid, event id, chat id or any other per-occurrence value into it.
-  Future<int> _maybeDrainFetchTransport({required String reason, Duration timeout = const Duration(seconds: 10)}) {
+  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = const Duration(seconds: 10)}) {
+    const FetchDrainResult notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
     final FetchInboundTransport? fetch = _fetchTransport;
-    if (fetch == null) return Future<int>.value(0);
-    if (_stopping) return Future<int>.value(0);
+    if (fetch == null) return Future<FetchDrainResult>.value(notAttempted);
+    if (_stopping) return Future<FetchDrainResult>.value(notAttempted);
     // AM-4279 — the GET is destructive on read and `fetch.events` is a
     // broadcast stream: with no ingest subscription every fetched event is
     // dropped, and the server will not offer it again. [start] clears
@@ -2853,14 +2901,14 @@ class InboundPipe {
     // stays there for [start]'s first-connect drain or the next one asked.
     if (_fetchSub == null) {
       _log(LogLevel.info, 'fetch drain skipped (fetch stream not listened to yet): reason=$reason');
-      return Future<int>.value(0);
+      return Future<FetchDrainResult>.value(notAttempted);
     }
-    final Future<int>? pending = _drainInFlight;
+    final Future<FetchDrainResult>? pending = _drainInFlight;
     if (pending != null) {
       _log(LogLevel.debug, 'fetch drain coalesced (in-flight): reason=$reason');
       return pending;
     }
-    final Future<int> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
+    final Future<FetchDrainResult> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
     _drainInFlight = started;
     started.whenComplete(() {
       if (identical(_drainInFlight, started)) _drainInFlight = null;
@@ -2869,7 +2917,7 @@ class InboundPipe {
     return started;
   }
 
-  Future<int> _runDrain({required FetchInboundTransport fetch, required String reason, required Duration timeout}) async {
+  Future<FetchDrainResult> _runDrain({required FetchInboundTransport fetch, required String reason, required Duration timeout}) async {
     try {
       _log(LogLevel.debug, 'fetch drain start: reason=$reason');
       // AM-3269 — remember WHICH subscription was draining into the pipe. A
@@ -2890,11 +2938,12 @@ class InboundPipe {
         _log(LogLevel.warn, 'fetch drain INCOMPLETE: reason=$reason $result');
       }
       _reportDrain(result, reason);
-      return result.emitted;
+      return result;
     } catch (error) {
       _log(LogLevel.error, 'fetch drain failed: reason=$reason error=${error.runtimeType}');
-      _reportDrain(FetchDrainResult(outcome: FetchDrainOutcome.transportError, errorKind: error.runtimeType.toString()), reason);
-      return 0;
+      final FetchDrainResult failed = FetchDrainResult(outcome: FetchDrainOutcome.transportError, errorKind: error.runtimeType.toString());
+      _reportDrain(failed, reason);
+      return failed;
     }
   }
 

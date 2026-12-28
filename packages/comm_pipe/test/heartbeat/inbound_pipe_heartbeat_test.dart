@@ -374,10 +374,10 @@ void main() {
       final InboundPipe pipe = buildPipe(interval: const Duration(milliseconds: 60), overrideTransport: stale, fetchTransport: fetch);
 
       // processInterval is an hour, so processQueue never ticks: the only
-      // path that can fire a second drain is _forceReconnect itself.
+      // path that can fire a third drain is _forceReconnect itself.
       await pipe.start(processInterval: const Duration(hours: 1));
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(1), reason: 'first-connect drain');
+      expect(fetch.drainCalls, hasLength(2), reason: 'the two of a start');
 
       // T=60ms → reconnect threshold 90ms. Wait past it so the watchdog fires.
       await Future<void>.delayed(const Duration(milliseconds: 260));
@@ -385,7 +385,7 @@ void main() {
       expect(stale.reconnectCount, greaterThanOrEqualTo(1), reason: 'watchdog must force a reconnect on the stale socket');
       expect(
         fetch.drainCalls.length,
-        greaterThanOrEqualTo(2),
+        greaterThanOrEqualTo(3),
         reason: 'watchdog reconnect must trigger a catch-up drain even though isConnected stayed true',
       );
       pipe.stop();
@@ -402,12 +402,12 @@ void main() {
 
       await pipe.start(processInterval: const Duration(hours: 1));
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(1), reason: 'first-connect drain');
+      expect(fetch.drainCalls, hasLength(2), reason: 'the two of a start');
 
       await Future<void>.delayed(const Duration(milliseconds: 260));
 
       expect(stale.reconnectCount, greaterThanOrEqualTo(1), reason: 'a missing echo means inbound is dead');
-      expect(fetch.drainCalls.length, greaterThanOrEqualTo(2), reason: 'the replacement is followed by a catch-up drain');
+      expect(fetch.drainCalls.length, greaterThanOrEqualTo(3), reason: 'the replacement is followed by a catch-up drain');
       pipe.stop();
       await fetch.dispose();
     });

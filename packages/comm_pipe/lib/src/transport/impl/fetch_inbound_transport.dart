@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:pipe_log/pipe_log.dart';
 
@@ -28,7 +29,10 @@ class HttpFetchGetResponse {
 /// an answer shape that carries no events but is NOT treated as a failure
 /// (see [FetchDrainOutcome.empty]), so the metric can count it without
 /// alerting on it.
-typedef _ParsedBody = ({List<RawInboundEvent> events, int skipped, String? malformedKind, String? emptyKind});
+typedef _ParsedBody = ({List<RawInboundEvent> events, int skipped, String? malformedKind, String? emptyKind, String? next});
+
+/// One answer. [body] is null when it failed, and [failed] says how.
+typedef _Page = ({_ParsedBody? body, FetchDrainResult? failed, Duration took});
 
 class HttpFetchInboundTransportConfig {
   final Uri endpoint;
@@ -53,6 +57,11 @@ class HttpFetchInboundTransportConfig {
   /// time, each chunk is stored in a task of its own.
   final int emitChunk;
 
+  /// AM-5356 — how many events the first page of a drain asks for ([kFetchPageEvents] by default). A long queue comes in pages: the
+  /// first texts are there before the rest, and [timeout] is for one page, so a slow line that needs longer for the whole queue still
+  /// gets it. A server that doesn't know pages answers with everything.
+  final int pageEvents;
+
   const HttpFetchInboundTransportConfig({
     required this.endpoint,
     this.timeout = const Duration(seconds: 10),
@@ -62,7 +71,9 @@ class HttpFetchInboundTransportConfig {
     this.onLog,
     this.senderAddrResolver,
     this.emitChunk = kFetchEmitChunk,
-  }) : assert(emitChunk > 0, 'a drain emits at least one event per turn');
+    this.pageEvents = kFetchPageEvents,
+  }) : assert(emitChunk > 0, 'a drain emits at least one event per turn'),
+       assert(pageEvents > 0, 'a page asks for at least one event');
 }
 
 /// AM-2988 — the events a drain emits per turn of the event loop
@@ -71,6 +82,15 @@ class HttpFetchInboundTransportConfig {
 /// store, as PRD-279J's benchmark measured), large enough that a 500-event
 /// catch-up takes some thirty turns.
 const int kFetchEmitChunk = 16;
+
+/// The first page: about 64 KB, two seconds on a line with 256 kbit/s.
+const int kFetchPageEvents = 50;
+
+/// The server's largest page.
+const int _kMaxPageEvents = 400;
+
+/// A page that is there within this time makes the next one twice as large, so a good line needs few of them.
+const Duration _kQuickPage = Duration(seconds: 1);
 
 /// [FetchInboundTransport] implementation for HTTP recovery fetches.
 ///
@@ -117,48 +137,45 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
 
   Future<FetchDrainResult> _drain(Duration timeout) async {
     final Stopwatch elapsed = Stopwatch()..start();
-    final Duration effectiveTimeout = timeout < _config.timeout ? timeout : _config.timeout;
-    try {
-      final Map<String, String> headers = await _resolveHeaders();
-      final HttpFetchGet get = _config.get ?? defaultFetchGet;
+    final Duration pageTimeout = timeout < _config.timeout ? timeout : _config.timeout;
+    int emitted = 0;
+    int available = 0;
+    int skipped = 0;
+    FetchDrainResult result(FetchDrainOutcome outcome, {int? statusCode, String? errorKind}) => FetchDrainResult(
+      outcome: outcome,
+      emitted: emitted,
+      available: available,
+      skipped: skipped,
+      statusCode: statusCode,
+      errorKind: errorKind,
+      elapsedMs: elapsed.elapsedMilliseconds,
+    );
 
-      _config.onLog?.call(LogLevel.debug, 'fetch GET timeout=${effectiveTimeout.inMilliseconds}ms');
-      _config.onLog?.call(LogLevel.debug, 'request headers=${headerNamesForLog(headers)}');
-
-      final HttpFetchGetResponse response = await get(
-        uri: _config.endpoint,
-        headers: headers,
-        timeout: effectiveTimeout,
-      ).timeout(effectiveTimeout);
-
-      _config.onLog?.call(LogLevel.debug, 'fetch response status=${response.statusCode}');
-
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        _config.onLog?.call(LogLevel.warn, 'fetch failed: non-2xx status ${response.statusCode}');
-        return FetchDrainResult(
-          outcome: FetchDrainOutcome.httpError,
-          statusCode: response.statusCode,
-          elapsedMs: elapsed.elapsedMilliseconds,
-        );
+    int limit = _config.pageEvents;
+    String? after;
+    Future<_Page>? asked = _getPage(limit: limit, after: after, timeout: pageTimeout);
+    String? emptyKind;
+    while (asked != null) {
+      final _Page page = await asked;
+      final _ParsedBody? body = page.body;
+      if (body == null) {
+        // The pages before this one are handed on; the next drain starts at the front and brings the rest.
+        final FetchDrainResult? failed = page.failed;
+        return result(failed?.outcome ?? FetchDrainOutcome.transportError, statusCode: failed?.statusCode, errorKind: failed?.errorKind);
+      }
+      // The page behind this one is asked for before this one is handed on, so the line doesn't wait for the store.
+      if (body.next == null || body.next == after || _disposed) {
+        asked = null;
+      } else {
+        after = body.next;
+        if (page.took < _kQuickPage) limit = min(limit * 2, _kMaxPageEvents);
+        asked = _getPage(limit: limit, after: after, timeout: pageTimeout);
       }
 
-      if (response.body.trim().isEmpty) {
-        _config.onLog?.call(LogLevel.debug, 'fetch returned empty body — 0 events');
-        return FetchDrainResult(outcome: FetchDrainOutcome.empty, elapsedMs: elapsed.elapsedMilliseconds);
-      }
-
-      final _ParsedBody parsed = _parse(response.body);
-      if (parsed.malformedKind != null) {
-        return FetchDrainResult(
-          outcome: FetchDrainOutcome.transportError,
-          errorKind: parsed.malformedKind,
-          elapsedMs: elapsed.elapsedMilliseconds,
-        );
-      }
-
-      final List<RawInboundEvent> events = parsed.events;
-      int emitted = 0;
-      bool truncated = false;
+      final List<RawInboundEvent> events = body.events;
+      emptyKind = body.emptyKind;
+      skipped += body.skipped;
+      available += events.length;
       for (final RawInboundEvent event in events) {
         // AM-2988 — a turn of the event loop after each chunk: the chunk just
         // emitted is delivered and stored in this task's microtasks, and the
@@ -173,48 +190,65 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
         // stay on the server until they are acknowledged, and come with a
         // later fetch; saying `done` here is what made the gap invisible.
         if (_disposed || _controller.isClosed) {
-          truncated = true;
-          break;
+          _config.onLog?.call(LogLevel.warn, 'fetch drain TRUNCATED: emitted $emitted of $available event(s) before the transport closed');
+          return result(FetchDrainOutcome.truncated);
         }
         _controller.add(event);
         emitted++;
       }
+    }
 
-      if (truncated) {
-        _config.onLog?.call(
-          LogLevel.warn,
-          'fetch drain TRUNCATED: emitted $emitted of ${events.length} event(s) before the transport closed',
-        );
-        return FetchDrainResult(
-          outcome: FetchDrainOutcome.truncated,
-          emitted: emitted,
-          available: events.length,
-          skipped: parsed.skipped,
-          elapsedMs: elapsed.elapsedMilliseconds,
-        );
+    _config.onLog?.call(LogLevel.info, 'fetch drained $emitted event(s)');
+    return result(
+      available == 0 && skipped == 0 ? FetchDrainOutcome.empty : FetchDrainOutcome.drained,
+      // Non-null only on the two `empty`-by-shape answers.
+      errorKind: emptyKind,
+    );
+  }
+
+  /// Asks for one page behind [after]; never throws.
+  Future<_Page> _getPage({required int limit, required String? after, required Duration timeout}) async {
+    final Stopwatch took = Stopwatch()..start();
+    _Page failed(FetchDrainOutcome outcome, {int? statusCode, String? errorKind}) =>
+        (body: null, failed: FetchDrainResult(outcome: outcome, statusCode: statusCode, errorKind: errorKind), took: took.elapsed);
+    try {
+      final Map<String, String> headers = await _resolveHeaders();
+      final HttpFetchGet get = _config.get ?? defaultFetchGet;
+
+      _config.onLog?.call(LogLevel.debug, 'fetch GET limit=$limit timeout=${timeout.inMilliseconds}ms');
+      _config.onLog?.call(LogLevel.debug, 'request headers=${headerNamesForLog(headers)}');
+
+      final HttpFetchGetResponse response = await get(
+        uri: _config.endpoint.replace(
+          queryParameters: <String, String>{..._config.endpoint.queryParameters, 'limit': '$limit', 'after': ?after},
+        ),
+        headers: headers,
+        timeout: timeout,
+      ).timeout(timeout);
+
+      _config.onLog?.call(LogLevel.debug, 'fetch response status=${response.statusCode}');
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        _config.onLog?.call(LogLevel.warn, 'fetch failed: non-2xx status ${response.statusCode}');
+        return failed(FetchDrainOutcome.httpError, statusCode: response.statusCode);
       }
 
-      _config.onLog?.call(LogLevel.info, 'fetch drained $emitted event(s)');
-      return FetchDrainResult(
-        outcome: events.isEmpty && parsed.skipped == 0 ? FetchDrainOutcome.empty : FetchDrainOutcome.drained,
-        emitted: emitted,
-        available: events.length,
-        skipped: parsed.skipped,
-        // Non-null only on the two `empty`-by-shape answers above.
-        errorKind: parsed.emptyKind,
-        elapsedMs: elapsed.elapsedMilliseconds,
-      );
+      if (response.body.trim().isEmpty) {
+        _config.onLog?.call(LogLevel.debug, 'fetch returned empty body — 0 events');
+        const _ParsedBody nothing = (events: <RawInboundEvent>[], skipped: 0, malformedKind: null, emptyKind: null, next: null);
+        return (body: nothing, failed: null, took: took.elapsed);
+      }
+
+      final _ParsedBody parsed = _parse(response.body);
+      if (parsed.malformedKind != null) return failed(FetchDrainOutcome.transportError, errorKind: parsed.malformedKind);
+      return (body: parsed, failed: null, took: took.elapsed);
     } on TimeoutException {
       _config.onLog?.call(LogLevel.warn, 'fetch failed: request timed out');
-      return FetchDrainResult(outcome: FetchDrainOutcome.timedOut, elapsedMs: elapsed.elapsedMilliseconds);
+      return failed(FetchDrainOutcome.timedOut);
     } catch (e) {
       _config.onLog?.call(LogLevel.error, 'fetch failed: ${e.runtimeType}');
-      return FetchDrainResult(
-        outcome: FetchDrainOutcome.transportError,
-        // An exception may include a URL with a bearer token. Keep only its type.
-        errorKind: e.runtimeType.toString(),
-        elapsedMs: elapsed.elapsedMilliseconds,
-      );
+      // An exception may include a URL with a bearer token. Keep only its type.
+      return failed(FetchDrainOutcome.transportError, errorKind: e.runtimeType.toString());
     }
   }
 
@@ -300,11 +334,11 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
       decoded = jsonDecode(body);
     } catch (e) {
       _config.onLog?.call(LogLevel.warn, 'fetch failed: response is not JSON: ${e.runtimeType}');
-      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: 'notJson', emptyKind: null);
+      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: 'notJson', emptyKind: null, next: null);
     }
     if (decoded is! Map<String, dynamic>) {
       _config.onLog?.call(LogLevel.warn, 'fetch failed: top-level is not a JSON object');
-      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: 'notObject', emptyKind: null);
+      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: 'notObject', emptyKind: null, next: null);
     }
     // AM-3269 — NOT failures. The backend wraps every answer in a `data`
     // envelope, and an empty PHP associative array encodes as `[]`, not `{}`,
@@ -313,11 +347,11 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
     // tagged instead, so the metric can show how often they really occur.
     final dynamic data = decoded['data'];
     if (data is! Map<String, dynamic>) {
-      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: null, emptyKind: 'noDataMap');
+      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: null, emptyKind: 'noDataMap', next: null);
     }
     final dynamic events = data['events'];
     if (events is! List<dynamic>) {
-      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: null, emptyKind: 'noEventsList');
+      return (events: const <RawInboundEvent>[], skipped: 0, malformedKind: null, emptyKind: 'noEventsList', next: null);
     }
 
     final List<RawInboundEvent> out = <RawInboundEvent>[];
@@ -335,7 +369,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
         skipped++;
       }
     }
-    return (events: out, skipped: skipped, malformedKind: null, emptyKind: null);
+    return (events: out, skipped: skipped, malformedKind: null, emptyKind: null, next: _asString(data['next']));
   }
 
   RawInboundEvent? _mapEntry(Map<String, dynamic> entry) {
