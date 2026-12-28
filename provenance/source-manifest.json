@@ -1622,7 +1622,7 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "source_sha256": "bf619ace4b1729f3189e03edb10f45ed67b1eea534d81642937c3a3e19cfac19",
-      "candidate_sha256": "1ebef7ac9a7f099312d6675b5f4aba0eaf19bf79c6c64146575cc01f1ad31f44",
+      "candidate_sha256": "bd5215a312f5e1b0ba91a23b424f30f7ff4475c40a774167ecc4bccf701fc028",
       "adaptation": null,
       "sdk_change": "AM-5290: End an unanswered upgrade when its connection is closed. AM-5290: End an unanswered upgrade on every native system. AM-5412: Close the socket of an attempt that is given up, also during TLS or before it is connected."
     },

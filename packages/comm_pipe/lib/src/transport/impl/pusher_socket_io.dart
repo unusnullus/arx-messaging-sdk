@@ -64,17 +64,22 @@ abstract class _IoPusherConnection implements PusherChannelsConnection {
 
   Future<_Opened> _upgrade();
 
-  /// Makes the upgrade, of this connection alone. Until it is through there is no socket to close: ending this ends the request.
+  /// Makes the upgrade, of this connection alone: ending it ends the request.
   final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
 
-  /// The TCP socket of the attempt under way. [_client] can't end it before it is connected, nor while TLS waits for the server's answer.
-  RawSocket? _connecting;
+  /// The TCP sockets of the attempt under way, more than one after a redirect. [_client] doesn't end one that waits for the server's
+  /// TLS answer, nor one that was only just asked for.
+  final Set<RawSocket> _connecting = Set<RawSocket>.identity();
 
-  /// `dart:io` hands the socket out only after TLS. A zone sees it as soon as it is connected, and leaves the certificate check alone.
+  /// The upgrade is through: what the zone sees from now on isn't this attempt's.
+  bool _handedOver = false;
+
+  /// [HttpClient] hands no socket out before TLS is through. A zone sees it pass by as soon as it is connected, and leaves the
+  /// certificate check alone. This rests on how `dart:io` is built inside; given_up_attempt_test.dart fails if that changes.
   late final ZoneSpecification _seesSocket = ZoneSpecification(
     runUnary: <R, T>(Zone _, ZoneDelegate parent, Zone zone, R Function(T) callback, T argument) {
-      if (argument is RawSocket && argument is! RawSecureSocket) {
-        _connecting = argument;
+      if (!_handedOver && argument is RawSocket && argument is! RawSecureSocket) {
+        _connecting.add(argument);
         if (_closed || !_opening) _giveUp();
       }
       return parent.runUnary(zone, callback, argument);
@@ -82,8 +87,10 @@ abstract class _IoPusherConnection implements PusherChannelsConnection {
   );
 
   void _giveUp() {
-    unawaited(_connecting?.close());
-    _connecting = null;
+    for (final RawSocket socket in _connecting) {
+      unawaited(socket.close());
+    }
+    _connecting.clear();
   }
 
   WebSocket? _socket;
@@ -112,7 +119,8 @@ abstract class _IoPusherConnection implements PusherChannelsConnection {
   }) async {
     try {
       final _Opened opened = await runZoned(_upgrade, zoneSpecification: _seesSocket);
-      _connecting = null;
+      _handedOver = true;
+      _connecting.clear();
       if (_closed) {
         _abandon(opened.webSocket, opened.raw);
         return;

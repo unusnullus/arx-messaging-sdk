@@ -17,18 +17,24 @@ void main() {
     expect(done(), isTrue, reason: what);
   }
 
-  /// Accepts and says nothing.
-  Future<({int port, int Function() accepted, int Function() open})> silent() async {
+  /// Accepts and says nothing. [heard] counts the connections that sent something.
+  Future<({int port, int Function() heard, int Function() open})> silent() async {
     final ServerSocket server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(server.close);
-    int accepted = 0;
+    final List<Socket> peers = <Socket>[];
+    addTearDown(() async {
+      await server.close();
+      for (final Socket peer in peers) {
+        peer.destroy();
+      }
+    });
+    final Set<Socket> heard = <Socket>{};
     int open = 0;
     server.listen((Socket peer) {
-      accepted++;
+      peers.add(peer);
       open++;
-      peer.listen((_) {}, onDone: () => open--, onError: (Object _) => open--, cancelOnError: true);
+      peer.listen((_) => heard.add(peer), onDone: () => open--, onError: (Object _) => open--, cancelOnError: true);
     });
-    return (port: server.port, accepted: () => accepted, open: () => open);
+    return (port: server.port, heard: () => heard.length, open: () => open);
   }
 
   List<String> connect(PusherChannelsConnection connection) {
@@ -51,8 +57,7 @@ void main() {
         for (int i = 1; i <= 3; i++) {
           final PusherChannelsConnection connection = open(Uri.parse('wss://127.0.0.1:${server.port}/'));
           final List<String> reported = connect(connection);
-          await until(() => server.accepted() == i, 'attempt $i arrives');
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await until(() => server.heard() == i, 'attempt $i begins its handshake');
           await connection.close();
           await until(() => server.open() == 0, 'attempt $i is gone');
           expect(reported, isEmpty, reason: 'a close is not an error');
@@ -84,7 +89,7 @@ void main() {
         );
         await until(() => reported.isNotEmpty, 'the limit is reported');
         expect(reported, <String>['SocketException']);
-        expect(server.accepted(), 1);
+        expect(server.heard(), 1);
         await until(() => server.open() == 0, 'its socket is gone');
         await connection.close();
       });
@@ -112,19 +117,29 @@ void main() {
         });
         tearDownAll(() => folder.delete(recursive: true));
 
-        /// Answers the handshake once [answer] completes, and a request with an upgrade.
-        Future<({int port, List<Socket> peers, int Function() open, int Function() upgraded})> answering(Future<void> answer) async {
+        /// Answers the handshake once [answer] completes, and a request with an upgrade, or with a [redirect].
+        Future<({int port, int Function() heard, int Function() open, int Function() upgraded})> answering(
+          Future<void> answer, {
+          Uri? redirect,
+        }) async {
           final ServerSocket server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
           addTearDown(server.close);
-          final List<Socket> peers = <Socket>[];
+          int heard = 0;
           int open = 0;
           int upgraded = 0;
           server.listen((Socket peer) async {
-            peers.add(peer);
             open++;
-            await answer;
             try {
-              final SecureSocket secure = await SecureSocket.secureServer(peer, context);
+              final Completer<Uint8List> hello = Completer<Uint8List>();
+              late final StreamSubscription<Uint8List> beforeTls;
+              beforeTls = peer.listen((Uint8List bytes) {
+                beforeTls.pause();
+                hello.complete(bytes);
+              });
+              final Uint8List begun = await hello.future;
+              heard++;
+              await answer;
+              final SecureSocket secure = await SecureSocket.secureServer(peer, context, bufferedData: begun);
               final BytesBuilder request = BytesBuilder();
               await for (final List<int> bytes in secure) {
                 if (upgraded > 0) continue;
@@ -135,6 +150,11 @@ void main() {
                   multiLine: true,
                 ).firstMatch(utf8.decode(request.toBytes()));
                 if (key == null) continue;
+                if (redirect != null) {
+                  request.clear();
+                  secure.write('HTTP/1.1 302 Found\r\nLocation: $redirect\r\nContent-Length: 0\r\n\r\n');
+                  continue;
+                }
                 upgraded++;
                 final String accept = base64Encode(sha1.convert(utf8.encode('${key[1]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11')).bytes);
                 secure
@@ -149,14 +169,15 @@ void main() {
               open--;
             }
           });
-          return (port: server.port, peers: peers, open: () => open, upgraded: () => upgraded);
+          return (port: server.port, heard: () => heard, open: () => open, upgraded: () => upgraded);
         }
 
         /// Asks [accepts] about the certificate, in the middle of the handshake.
         PusherChannelsConnection trusting(Uri uri, bool Function() accepts) => HttpOverrides.runZoned(
           () => open(uri),
-          createHttpClient: (SecurityContext? _) =>
-              _plainClient()..badCertificateCallback = (X509Certificate _, String _, int _) => accepts(),
+          createHttpClient: (SecurityContext? _) => _plainClient()
+            ..idleTimeout = const Duration(milliseconds: 100)
+            ..badCertificateCallback = (X509Certificate _, String _, int _) => accepts(),
         );
 
         test('connects, and a certificate that is not valid is still refused', () async {
@@ -192,6 +213,40 @@ void main() {
           expect(reported, isEmpty);
         });
 
+        test('closed after a redirect to a silent server, when the first connection has ended', () async {
+          if (context == null) return markTestSkipped('needs openssl');
+          final second = await silent();
+          final first = await answering(Future<void>.value(), redirect: Uri.parse('https://127.0.0.1:${second.port}/'));
+          final PusherChannelsConnection connection = trusting(Uri.parse('wss://127.0.0.1:${first.port}/'), () => true);
+          final List<String> reported = connect(connection);
+          await until(() => second.heard() == 1 && first.open() == 0, 'only the second is left');
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          expect(second.open(), 1);
+          await connection.close();
+          await until(() => second.open() == 0, 'the second is gone');
+          expect(reported, isEmpty);
+        });
+
+        test('leaves a connection of the host alone once it is through', () async {
+          if (context == null) return markTestSkipped('needs openssl');
+          final server = await answering(Future<void>.value());
+          final other = await silent();
+          late Zone inside;
+          final PusherChannelsConnection connection = trusting(Uri.parse('wss://127.0.0.1:${server.port}/'), () {
+            inside = Zone.current;
+            return true;
+          });
+          final List<String> reported = connect(connection);
+          await until(() => reported.isNotEmpty, 'the frame arrives');
+          final Socket ofHost = await inside.run(() => Socket.connect(InternetAddress.loopbackIPv4, other.port));
+          ofHost.write('hello');
+          await until(() => other.heard() == 1, 'the host is heard');
+          await connection.close();
+          await until(() => server.open() == 0, 'the attempt is gone');
+          expect(other.open(), 1);
+          ofHost.destroy();
+        });
+
         test('answers only after the attempt is closed', () async {
           if (context == null) return markTestSkipped('needs openssl');
           final Completer<void> answer = Completer<void>();
@@ -199,8 +254,7 @@ void main() {
           bool answered = false;
           final PusherChannelsConnection connection = trusting(Uri.parse('wss://127.0.0.1:${server.port}/'), () => answered = true);
           final List<String> reported = connect(connection);
-          await until(() => server.peers.length == 1, 'the attempt arrives');
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await until(() => server.heard() == 1, 'the attempt begins its handshake');
           await connection.close();
           answer.complete();
           await until(() => server.open() == 0, 'its socket is gone');
