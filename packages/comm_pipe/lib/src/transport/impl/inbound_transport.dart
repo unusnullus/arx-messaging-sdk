@@ -794,8 +794,10 @@ class _PusherChannelsRuntimeRunner {
     });
   }
 
+  /// The limit of the connection before and an attempt planned for it would cut the new one.
   int _newConnectionTry() {
     _connectDeadline?.cancel();
+    _reconnect.dropPlannedAttempt();
     return ++_connectionTry;
   }
 
@@ -1307,9 +1309,8 @@ class _PusherChannelsRuntimeRunner {
       _cancelSubscriptionAckTimer();
       if (state != PusherChannelsClientLifeCycleState.connectionError) _reconnect.onConnecting();
       if (state == PusherChannelsClientLifeCycleState.reconnecting) {
-        // The library makes another one by itself: the limit of the one before and an attempt planned for it would cut that.
+        // The library makes another one by itself.
         _newConnectionTry();
-        _reconnect.dropPlannedAttempt();
       }
       if (state != PusherChannelsClientLifeCycleState.connectionError) _armConnectDeadline();
       _emitConnectionEvent(InboundTransportConnectionState.connecting);

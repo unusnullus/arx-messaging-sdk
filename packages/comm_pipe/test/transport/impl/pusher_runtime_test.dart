@@ -800,6 +800,19 @@ void main() {
         }, reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(seconds: 3)));
       });
 
+      test('a wait for the connection takes the place of a planned attempt, and one follows if it fails', () {
+        inFakeTime((FakeAsync time) {
+          fake.refuseAuth(const PusherChannelAuthRejected(503));
+          time.elapse(const Duration(milliseconds: 100));
+          expect((attempts(), fake.connectCalls), (1, 1));
+          unawaited(transport.waitForConnection().then((_) {}, onError: (Object _) {}));
+          time.elapse(const Duration(milliseconds: 19900));
+          expect((attempts(), fake.connectCalls), (1, 2), reason: 'only the attempt of the wait');
+          time.elapse(const Duration(milliseconds: 200));
+          expect(logs.lastWhere((String l) => l.contains('reconnect scheduled')), contains('attempt=2 '));
+        }, reconnectPolicy: const PusherInboundReconnectPolicy());
+      });
+
       test('a connect that runs out counts as one failure, not two', () {
         fakeAsync((FakeAsync time) {
           transport = build(connectTimeout: const Duration(seconds: 20));
