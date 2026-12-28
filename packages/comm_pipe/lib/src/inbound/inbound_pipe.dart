@@ -359,7 +359,7 @@ class InboundPipe {
       _heartbeat = HeartbeatController(
         config: heartbeatConfig,
         sendHeartbeat: _sendHeartbeat,
-        forceReconnect: _forceReconnect,
+        forceReconnect: () => _forceReconnect(keepBackoff: true),
         forceRebuild: _forceRebuild,
         isConnected: () => _transport.isConnected,
         // PRD-253 — gate the grace-expiry force-reconnect on real connectivity.
@@ -2541,7 +2541,7 @@ class InboundPipe {
 
   /// PRD-CP-43 — watchdog hard reset. Forces a full inbound-transport
   /// reconnect regardless of a possibly-stale `isConnected == true`.
-  Future<void> _forceReconnect({String reason = 'heartbeat-reconnect'}) async {
+  Future<void> _forceReconnect({String reason = 'heartbeat-reconnect', bool keepBackoff = false}) async {
     if (_stopping) return;
     final int startMs = (await _clock.now()).millisecondsSinceEpoch;
     if (_stopping) return;
@@ -2559,7 +2559,7 @@ class InboundPipe {
       // reconnect() reuses the client. On Windows that left the original
       // socket open and the channel unsubscribed, so the warning repeated
       // every minute and the call arrived only on the drain below.
-      await _transport.rebuild();
+      await _transport.rebuild(keepBackoff: keepBackoff);
       final int elapsedMs = (await _clock.now()).millisecondsSinceEpoch - startMs;
       _logHeartbeat(LogLevel.info, 'forced reconnect ($reason): completed in ${elapsedMs}ms (isConnected=${_transport.isConnected})');
       // A watchdog reconnect is a connection edge just like a cold-start
@@ -2603,7 +2603,7 @@ class InboundPipe {
       'rebuilding the inbound transport (isConnected=${_transport.isConnected})',
     );
     try {
-      await _transport.rebuild();
+      await _transport.rebuild(keepBackoff: true);
       _logHeartbeat(LogLevel.info, 'heartbeat floor: transport rebuilt (isConnected=${_transport.isConnected})');
     } catch (error) {
       _logHeartbeat(LogLevel.error, 'heartbeat floor: transport rebuild failed: ${error.runtimeType}');

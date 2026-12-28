@@ -545,7 +545,7 @@ class MockInboundTransport implements InboundTransport {
   int rebuildCount = 0;
 
   @override
-  Future<void> rebuild() async {
+  Future<void> rebuild({bool keepBackoff = false}) async {
     rebuildCount++;
     await reconnect();
   }

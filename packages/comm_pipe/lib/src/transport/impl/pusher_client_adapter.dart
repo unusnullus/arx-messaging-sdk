@@ -24,8 +24,8 @@ typedef PusherChannelAuthPost = HttpBatchPost;
 /// deadline notices a hung one, the ladder hard-resets about half a second
 /// later, and whatever the POST ends in is dropped, because by then the channel
 /// is unsubscribed or a newer authorization has started. A host POST that
-/// timed out first, while it was still the latest attempt, would be a refusal:
-/// `markAuthFailure` halts the ladder instead of retrying. The ack deadline
+/// timed out first, while it was still the latest attempt, would count as a
+/// second failure of an attempt the ladder already replaces. The ack deadline
 /// itself is not enough, since the POST starts after its clock does (the token
 /// provider runs first). Twice the deadline leaves a whole deadline of margin.
 Duration _hostAuthPostTimeout(Duration subscriptionAckTimeout) =>
@@ -44,6 +44,16 @@ class PusherChannelAuthRejected implements Exception {
   String toString() =>
       statusCode == 200 ? 'PusherChannelAuthRejected(HTTP 200 without an auth signature)' : 'PusherChannelAuthRejected(HTTP $statusCode)';
 }
+
+/// Whether the server refused a channel authorization: a 401 or 403, however it was asked. Any other end of the request says nothing about
+/// the token: a server in trouble, no network, no answer in time.
+bool isChannelAuthRefusal(Object? error) => switch (error) {
+  PusherChannelAuthRejected(:final int statusCode) => _isRefusal(statusCode),
+  EndpointAuthorizableChannelTokenAuthorizationException(:final response) => _isRefusal(response.statusCode),
+  _ => false,
+};
+
+bool _isRefusal(int statusCode) => statusCode == 401 || statusCode == 403;
 
 /// PRD-253 — the three channel streams plus its subscribe/unsubscribe hooks,
 /// flattened into plain Dart types.

@@ -54,7 +54,7 @@ class LoopbackInbound implements InboundTransport {
 
   /// PRD-253 — no separate client to discard in a loopback; reconnect is equivalent.
   @override
-  Future<void> rebuild() => reconnect();
+  Future<void> rebuild({bool keepBackoff = false}) => reconnect();
 
   @override
   Future<void> waitForConnection({Duration timeout = const Duration(seconds: 10)}) async {}

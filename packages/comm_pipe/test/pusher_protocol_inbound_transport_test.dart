@@ -902,7 +902,7 @@ void main() {
         authEndpoint: Uri.parse('https://example.com/auth'),
       );
       // Spot-check the default values match the PRD's documented
-      // production policy (500 ms initial → 15 s cap, 0.2 jitter, hard
+      // production policy (500 ms initial → 15 s cap, 0.5 jitter, hard
       // reset after 3 same-type errors).
       const PusherInboundReconnectPolicy expected = PusherInboundReconnectPolicy();
       expect(cfg.reconnectPolicy.initialDelay, expected.initialDelay);

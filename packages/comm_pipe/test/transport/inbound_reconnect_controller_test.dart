@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:comm_pipe/comm_pipe.dart';
 import 'package:test/test.dart';
@@ -35,9 +36,9 @@ void main() {
 
       expect(controller.hasPendingAttempt, isTrue);
       expect(controller.attempts, 1);
-      // Default policy: 500 ms ± 20 % → between 400 ms and 600 ms.
+      // Default policy: 500 ms ± 50 % → between 250 ms and 750 ms.
       final Duration scheduled = clock.scheduledDelays.single;
-      expect(scheduled.inMilliseconds, inInclusiveRange(400, 600));
+      expect(scheduled.inMilliseconds, inInclusiveRange(250, 750));
     });
 
     // ── PRD-125 §8.2 T2-b — backoff schedule across attempts ───────
@@ -74,7 +75,7 @@ void main() {
     test('T2-c: delay caps at policy.maxDelay (15 s) for attempts 6-7, then hits the PRD-229 idle floor', () async {
       clock.fixedDouble = 0.5;
       final PusherInboundReconnectController c = PusherInboundReconnectController(
-        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0),
+        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0, idleAfter: Duration(seconds: 48)),
         onRefresh: actions.recordRefresh,
         onHardReset: actions.recordHardReset,
         clock: clock,
@@ -86,7 +87,7 @@ void main() {
       }
 
       // First 5 follow the schedule; attempts 6-7 are capped at 15 s;
-      // attempt 8 (default idleAfterAttempts) settles on the 60 s idle poll.
+      // attempt 8 (idleAfter is over) settles on the 60 s idle poll.
       expect(clock.scheduledDelays.skip(5).take(2).toList(), List<Duration>.filled(2, const Duration(seconds: 15)));
       expect(clock.scheduledDelays.last, const Duration(seconds: 60));
     });
@@ -103,7 +104,7 @@ void main() {
       // the scheduled delay (initialDelay window).
       expect(controller.attempts, 1);
       expect(clock.scheduledDelays, hasLength(2));
-      expect(clock.scheduledDelays.last.inMilliseconds, inInclusiveRange(400, 600));
+      expect(clock.scheduledDelays.last.inMilliseconds, inInclusiveRange(250, 750));
     });
 
     // ── PRD-125 §8.2 T2-e — hard reset after 3 same-type errors ────
@@ -202,7 +203,7 @@ void main() {
 
     // ── PRD-125 §8.2 T2-j — hot-loop guard on synchronous re-error ─
 
-    test('T2-j: errors fired during an in-flight action are coalesced (no recursive scheduling)', () async {
+    test('T2-j: errors fired during an in-flight action are coalesced into one next attempt, after the usual delay', () async {
       clock.fixedDouble = 0.5;
       final Completer<void> refreshGate = Completer<void>();
       final PusherInboundReconnectController c = PusherInboundReconnectController(
@@ -224,18 +225,18 @@ void main() {
       await clock.fireAndSettle();
       refreshGate.complete();
 
-      // We should see exactly one scheduled action from the first onError.
-      // The reentrant onError fired while _actionInFlight=true is
-      // coalesced and produces NO new timer.
-      expect(clock.scheduledDelays, hasLength(1));
+      // The reentrant onError schedules nothing while the action runs. When
+      // it is over there is one next attempt, a step further in the backoff:
+      // no hot loop, and no standstill either.
+      expect(clock.scheduledDelays, const <Duration>[Duration(milliseconds: 500), Duration(seconds: 1)]);
       expect(actions.refreshCount, 1);
     });
 
     // ── PRD-125 §8.2 T2-k — jitter stays within bounds ─────────────
 
-    test('T2-k: jitter never produces a delay outside [80 %, 120 %] of base', () {
+    test('T2-k: jitter never produces a delay outside [50 %, 150 %] of base', () {
       // Statistical: 1000 schedules at attempt 1, with policy default
-      // 20 % jitter, all must fall in [400 ms, 600 ms] inclusive.
+      // 50 % jitter, all must fall in [250 ms, 750 ms] inclusive.
       final _CountingRandomClock counter = _CountingRandomClock();
       final PusherInboundReconnectController c = PusherInboundReconnectController(
         policy: const PusherInboundReconnectPolicy(),
@@ -250,7 +251,7 @@ void main() {
       }
 
       for (final Duration d in counter.scheduledDelays) {
-        expect(d.inMilliseconds, inInclusiveRange(400, 600), reason: 'observed delay outside jitter window: $d');
+        expect(d.inMilliseconds, inInclusiveRange(250, 750), reason: 'observed delay outside jitter window: $d');
       }
       expect(counter.scheduledDelays, hasLength(1000));
     });
@@ -287,10 +288,10 @@ void main() {
 
     // ── PRD-229 A3 T2-n — prolonged-outage idle floor ──────────────
 
-    test('T2-n: attempts at and beyond idleAfterAttempts stay on the 60 s idle poll', () async {
+    test('T2-n: attempts past idleAfter stay on the 60 s idle poll', () async {
       clock.fixedDouble = 0.5;
       final PusherInboundReconnectController c = PusherInboundReconnectController(
-        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0),
+        policy: const PusherInboundReconnectPolicy(jitterFraction: 0.0, idleAfter: Duration(seconds: 48)),
         onRefresh: actions.recordRefresh,
         onHardReset: actions.recordHardReset,
         clock: clock,
@@ -367,6 +368,266 @@ void main() {
       expect(c.lastScheduledKind, ReconnectAttemptKind.refresh);
     });
 
+    // ── AM-5290 — a failed hard reset is not the end ───────────────
+
+    group('AM-5290 the server is away', () {
+      /// The server is away for [away] and every attempt until then fails, a hard reset by an error that comes while it is still awaited.
+      /// Answers how long after its return the connection is up again.
+      Future<Duration> outage(Duration away, _FakeReconnectClock clock) async {
+        Duration now = Duration.zero;
+        bool isBack = false;
+        late final PusherInboundReconnectController c;
+        void attempt() {
+          if (now < away) return c.onError(const SocketException('away'));
+          isBack = true;
+          c.onLifecycleEstablished();
+        }
+
+        c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: attempt,
+          onHardReset: () async {
+            await Future<void>.delayed(Duration.zero);
+            attempt();
+          },
+          clock: clock,
+        );
+        c.onError(const SocketException('cut'));
+        while (!isBack) {
+          expect(c.hasPendingAttempt, isTrue, reason: 'nothing is scheduled after $now');
+          now += clock.scheduledDelays.last;
+          await clock.fireAndSettle();
+        }
+        expect(c.hasPendingAttempt, isFalse);
+
+        return now - away;
+      }
+
+      test('a hard reset that fails is followed by a fourth attempt', () async {
+        controller = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: () async {
+            await actions.recordHardReset();
+            controller
+              ..onError(const SocketException('3'))
+              ..onError(const SocketException('and its echo'));
+          },
+          clock: clock,
+        );
+        controller.onError(const SocketException('1'));
+        await clock.fireAndSettle();
+        controller.onError(const SocketException('2'));
+        await clock.fireAndSettle();
+        controller.onError(const SocketException('3'));
+        await clock.fireAndSettle();
+        expect(actions.hardResetCount, 1);
+        expect(controller.attempts, 4);
+        expect(controller.hasPendingAttempt, isTrue);
+      });
+
+      for (final int seconds in <int>[10, 60, 180]) {
+        test('for $seconds s: the next attempt after its return comes within 15 s', () async {
+          for (int seed = 0; seed < 50; seed++) {
+            expect(
+              await outage(Duration(seconds: seconds), _RandomReconnectClock(seed)),
+              lessThanOrEqualTo(const Duration(seconds: 15)),
+              reason: 'seed $seed',
+            );
+          }
+        });
+      }
+
+      test('for three minutes, whatever is drawn every time: within 15 s as well', () async {
+        for (int i = 0; i < 100; i++) {
+          final double chance = i / 100;
+          expect(
+            await outage(const Duration(minutes: 3), _FakeReconnectClock()..fixedDouble = chance),
+            lessThanOrEqualTo(const Duration(seconds: 15)),
+          );
+        }
+      });
+
+      test('for longer than about four minutes: a minute between attempts', () async {
+        final PusherInboundReconnectController c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock..fixedDouble = 0.5,
+        );
+        while (clock.scheduledDelays.isEmpty || clock.scheduledDelays.last < const Duration(seconds: 60)) {
+          c.onError(const SocketException('away'));
+          await clock.fireAndSettle();
+        }
+        final Duration before = clock.scheduledDelays.reversed.skip(1).reduce((Duration a, Duration b) => a + b);
+        expect(before.inSeconds, inInclusiveRange(210, 270));
+      });
+
+      /// Six minutes away, with a rebuild by the heartbeat every 90 s.
+      Future<PusherInboundReconnectController> sixMinutesAway() async {
+        final PusherInboundReconnectController c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock..fixedDouble = 0.5,
+        );
+        Duration now = Duration.zero;
+        Duration rebuilt = Duration.zero;
+        while (now < const Duration(minutes: 6)) {
+          c.onError(const SocketException('away'));
+          now += clock.scheduledDelays.last;
+          await clock.fireAndSettle();
+          if (now - rebuilt >= const Duration(seconds: 90)) {
+            rebuilt = now;
+            c
+              ..stop()
+              ..resume(keepAttempts: true);
+          }
+        }
+        return c;
+      }
+
+      test('a connection made anew while the server is away goes on with the backoff', () async {
+        await sixMinutesAway();
+        expect(clock.scheduledDelays.last, const Duration(seconds: 60));
+      });
+
+      test('after minutes without internet another network comes, its first attempt fails: the second follows at once', () async {
+        final PusherInboundReconnectController c = await sixMinutesAway();
+        c
+          ..stop()
+          ..resume()
+          ..onError(const SocketException('not ready yet'));
+        expect(clock.scheduledDelays.last, const Duration(milliseconds: 500));
+      });
+
+      test('a wait that was cut short counts only for as long as it lasted', () async {
+        final PusherInboundReconnectController c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock..fixedDouble = 0.5,
+        );
+        for (int i = 0; i < 5; i++) {
+          c.onError(const SocketException('away'));
+          await clock.fireAndSettle();
+        }
+        // A socket comes up after two seconds each time and brings no subscription.
+        int cut = 0;
+        while (clock.scheduledDelays.last < const Duration(seconds: 48)) {
+          c.onError(const SocketException('no subscription'));
+          clock.now += const Duration(seconds: 2);
+          c.dropPlannedAttempt();
+          cut++;
+        }
+        // 18.5 s of whole waits, and the rest of the four minutes by twos.
+        expect(cut, 112);
+        // Longer than the wait itself nothing counts: a computer asleep has not tried.
+        final PusherInboundReconnectController asleep = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock,
+        )..onError(const SocketException('away'));
+        clock.now += const Duration(hours: 8);
+        asleep
+          ..stop()
+          ..resume(keepAttempts: true)
+          ..onError(const SocketException('away'));
+        expect(clock.scheduledDelays.last, const Duration(seconds: 1));
+      });
+
+      test('a confirmed subscription leaves nothing of the waits before', () async {
+        final PusherInboundReconnectController c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(jitterFraction: 0, idleAfter: Duration(milliseconds: 400)),
+          onRefresh: actions.recordRefresh,
+          onHardReset: actions.recordHardReset,
+          clock: clock,
+        )..onError(const SocketException('cut'));
+        clock.now += const Duration(milliseconds: 450);
+        c
+          ..onLifecycleEstablished()
+          ..onError(const SocketException('cut'));
+        expect(clock.scheduledDelays.last, const Duration(milliseconds: 500));
+      });
+
+      test('a confirmed subscription lifts a halt', () {
+        controller
+          ..markAuthFailure()
+          ..dropPlannedAttempt();
+        expect(controller.isHalted, isTrue);
+        controller
+          ..onLifecycleEstablished()
+          ..onError(const SocketException('cut'));
+        expect(controller.isHalted, isFalse);
+        expect(controller.hasPendingAttempt, isTrue);
+      });
+
+      test('the longest delays are spread, not gathered at 15 s', () async {
+        final List<Duration> delays = <Duration>[];
+        for (int i = 0; i < 100; i++) {
+          final _FakeReconnectClock clock = _FakeReconnectClock()..fixedDouble = i / 100;
+          final PusherInboundReconnectController c = PusherInboundReconnectController(
+            policy: const PusherInboundReconnectPolicy(),
+            onRefresh: actions.recordRefresh,
+            onHardReset: actions.recordHardReset,
+            clock: clock,
+          );
+          for (int attempt = 0; attempt < 6; attempt++) {
+            c.onError(const SocketException('away'));
+            if (attempt < 5) await clock.fireAndSettle();
+          }
+          delays.add(clock.scheduledDelays.last);
+        }
+        expect(delays.toSet(), hasLength(100));
+        expect(delays.first, const Duration(milliseconds: 7500));
+        expect(delays.last, lessThan(const Duration(seconds: 15)));
+      });
+
+      test('a stop or an auth failure during a hard reset that fails: no attempt afterwards', () async {
+        for (final void Function(PusherInboundReconnectController) end in <void Function(PusherInboundReconnectController)>[
+          (PusherInboundReconnectController c) => c.stop(),
+          (PusherInboundReconnectController c) => c.markAuthFailure(),
+        ]) {
+          final _FakeReconnectClock clock = _FakeReconnectClock();
+          late final PusherInboundReconnectController c;
+          c = PusherInboundReconnectController(
+            policy: const PusherInboundReconnectPolicy(hardResetAfterRepeatedErrors: 1),
+            onRefresh: actions.recordRefresh,
+            onHardReset: () async {
+              c.onError(const SocketException('away'));
+              end(c);
+              c.onError(const SocketException('late'));
+            },
+            clock: clock,
+          );
+          c.onError(const SocketException('cut'));
+          await clock.fireAndSettle();
+          expect(clock.scheduledDelays, hasLength(1));
+          expect(c.hasPendingAttempt, isFalse);
+        }
+      });
+
+      test('the network goes during a hard reset: a slow probe follows, as without a network', () async {
+        bool isOnline = true;
+        late final PusherInboundReconnectController c;
+        c = PusherInboundReconnectController(
+          policy: const PusherInboundReconnectPolicy(hardResetAfterRepeatedErrors: 1),
+          onRefresh: actions.recordRefresh,
+          onHardReset: () async {
+            isOnline = false;
+            c.onError(const SocketException('away'));
+          },
+          isNetworkAvailable: () => isOnline,
+          clock: clock..fixedDouble = 0.5,
+        );
+        c.onError(const SocketException('cut'));
+        await clock.fireAndSettle();
+        expect(clock.scheduledDelays.last, const Duration(seconds: 60));
+        expect(c.attempts, 1);
+      });
+    });
+
     // ── Auth halt + stop interplay ─────────────────────────────────
 
     test('halted controller ignores further onError calls until resume()', () {
@@ -396,6 +657,11 @@ void main() {
 class _FakeReconnectClock implements ReconnectClock {
   final List<Duration> scheduledDelays = <Duration>[];
   void Function()? _pendingCallback;
+
+  Duration now = Duration.zero;
+
+  @override
+  Duration elapsed() => now;
 
   /// Fixed value returned by [nextDouble]. Defaults to 0.0 which
   /// produces a -jitterFraction multiplier (lower bound).
@@ -430,11 +696,24 @@ class _FakeReconnectClock implements ReconnectClock {
   }
 }
 
+/// Draws another delay each time, as a client does.
+class _RandomReconnectClock extends _FakeReconnectClock {
+  _RandomReconnectClock(int seed) : _random = Random(seed);
+
+  final Random _random;
+
+  @override
+  double nextDouble() => _random.nextDouble();
+}
+
 /// Counts schedule calls without storing pending callbacks (for the
 /// statistical jitter test where we don't care about firing).
 class _CountingRandomClock implements ReconnectClock {
   final List<Duration> scheduledDelays = <Duration>[];
   int _seed = 0;
+
+  @override
+  Duration elapsed() => Duration.zero;
 
   @override
   Timer schedule(Duration delay, void Function() callback) {

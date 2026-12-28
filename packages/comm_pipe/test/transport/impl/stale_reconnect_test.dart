@@ -15,6 +15,7 @@ class _Server {
   int connections = 0;
   final Map<WebSocket, int> subscriptions = <WebSocket, int>{};
   void Function()? onUpgrade;
+  bool greets = true;
 
   int get live => subscriptions.length;
   int get liveSubscriptions => subscriptions.values.fold(0, (int all, int one) => all + one);
@@ -30,6 +31,7 @@ class _Server {
       connections++;
       onUpgrade?.call();
       final WebSocket socket = await WebSocketTransformer.upgrade(request);
+      if (!greets) return unawaited(socket.close());
       subscriptions[socket] = 0;
       socket.add(
         jsonEncode(<String, dynamic>{
@@ -101,8 +103,8 @@ Future<void> _until(bool Function() done, {int ms = 15000}) async {
 }
 
 /// `dart_pusher_channels` does not cancel a reconnect it started when it is
-/// told to disconnect: about a second after a dropped socket, a stopped client
-/// still opens a new one. These run the real client and the real pipe against
+/// told to disconnect: about a second after a dropped socket it would still
+/// open a new one, so a stop discards that client. These run the real client and the real pipe against
 /// a real socket, because the defect lives in how that client orders its work.
 void main() {
   // The client's delay before its own reconnect, plus room to act on it.
@@ -185,24 +187,23 @@ void main() {
     await expectOneLiveSocket('after-failed');
   });
 
-  test('a stale reconnect that succeeds after stop() does not bring the client back', () async {
+  test('stop() ends the stale reconnect', () async {
     await stopDuringStaleReconnect();
-    await _until(() => server.connections == 2);
-    await _until(() => server.live == 0);
     await _wait(pastStaleReconnect);
     expect(states, isEmpty, reason: 'it used to read connected, with its inbound side off');
     expect(pipe.connectionState, CommPipeConnectionState.disconnected);
     expect(server.live, 0);
-    expect(server.connections, 2, reason: 'nothing reconnects after it');
+    expect(server.connections, 1, reason: 'the client used to open one more');
 
     await pipe.start();
     await expectOneLiveSocket('after-succeeded');
   });
 
-  test('start() as the stale socket reaches the server ends with one live socket', () async {
-    await stopDuringStaleReconnect();
+  test('stop() and start() as the stale socket reaches the server ends with one live socket', () async {
+    server.dropSockets();
     server.onUpgrade = () {
       server.onUpgrade = null;
+      pipe.stop();
       unawaited(pipe.start());
     };
     await _until(() => server.connections >= 2);
@@ -210,8 +211,12 @@ void main() {
   });
 
   for (final int delay in <int>[0, 2, 5, 10, 25, 50]) {
-    test('start() ${delay}ms after the stale socket was opened ends with one live socket', () async {
-      await stopDuringStaleReconnect();
+    test('start() ${delay}ms after a stop as the stale socket was opened ends with one live socket', () async {
+      server.dropSockets();
+      server.onUpgrade = () {
+        server.onUpgrade = null;
+        pipe.stop();
+      };
       await _until(() => server.connections == 2);
       if (delay > 0) await _wait(delay);
       await pipe.start();
@@ -224,6 +229,52 @@ void main() {
     await pipe.start();
     await expectOneLiveSocket('before-stale');
     expect(server.connections, 2, reason: 'the first socket and the new one, no third');
+  });
+
+  test('a server that closes every socket before its greeting is not asked again after a stop', () async {
+    server.greets = false;
+    server.dropSockets();
+    await _until(() => server.connections == 2);
+    pipe.stop();
+    await _wait(50);
+    final int before = server.connections;
+    await _wait(2 * pastStaleReconnect);
+    expect(server.connections, before);
+
+    server.greets = true;
+    await pipe.start();
+    await expectOneLiveSocket('after-closing');
+  });
+
+  test('start() in the same turn as stop() ends with one live socket', () async {
+    pipe.stop();
+    await pipe.start();
+    await expectOneLiveSocket('same-turn');
+  });
+
+  test('a stopped transport reads disconnected at once, and a start in the same turn ends connected', () async {
+    pipe.stop();
+    await transport.connect();
+    final Future<void> stopping = transport.disconnect();
+    expect(transport.isConnected, isFalse);
+    await transport.connect();
+    await stopping;
+    await _until(() => transport.isConnected && server.live == 1);
+    await _wait(pastStaleReconnect);
+    expect((transport.isConnected, server.live, server.liveSubscriptions), (true, 1, 1));
+    await transport.disconnect();
+    expect(transport.isConnected, isFalse);
+    await _until(() => server.live == 0);
+  });
+
+  test('a rebuild under way brings nothing back after a stop', () async {
+    final Future<void> rebuild = transport.rebuild();
+    pipe.stop();
+    await rebuild;
+    await _wait(pastStaleReconnect);
+    expect((transport.isConnected, server.live, pipe.connectionState), (false, 0, CommPipeConnectionState.disconnected));
+    await pipe.start();
+    await expectOneLiveSocket('after-rebuild');
   });
 
   test('stop() during a forced reconnect stays stopped', () async {
