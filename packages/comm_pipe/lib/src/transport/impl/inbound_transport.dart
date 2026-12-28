@@ -1098,7 +1098,7 @@ class _PusherChannelsRuntimeRunner {
   }
 
   Future<void> _disconnect() async {
-    _newConnectionTry();
+    final int own = _newConnectionTry();
     _stopped = true;
     _connected = false;
     _connecting = false;
@@ -1107,6 +1107,8 @@ class _PusherChannelsRuntimeRunner {
     _cancelHealthTimer(); // PRD-253 — see _armHealthTimer for why not the ctor.
     _reconnect.stop();
     await _cancelChannelSubscriptions();
+    // A start or a rebuild meanwhile has the client now, and closes the old socket itself.
+    if (own != _connectionTry) return;
     // PRD-253 WS-1 — bounded; `disconnect()` sits on the watchdog's recovery
     // path (`reconnect()` = disconnect + connect), so it must never be able to
     // strand it. A TimeoutException here is not actionable: the flags above are
@@ -1119,6 +1121,22 @@ class _PusherChannelsRuntimeRunner {
         'disconnect timed out after ${config.disconnectTimeout.inSeconds}s — continuing (state already reset)',
       );
     }
+    if (own != _connectionTry) return;
+    _failSubscriptionWaiters(StateError('Disconnected before subscription succeeded'));
+    _replaceClient();
+  }
+
+  /// In one turn, so that whoever connects next has the new one. Told to disconnect, the old one would still finish a reconnect it began.
+  void _replaceClient() {
+    unawaited(_lifecycleSubscription.cancel());
+    unawaited(_client.recycle());
+    if (_disposed) return;
+    _client.registerConnectionErrorHandler(_handleConnectionError);
+    // A fresh client means a fresh lifecycle stream — re-subscribe or we would
+    // never hear `establishedConnection` again.
+    _lifecycleSubscription = _client.lifecycleStream.listen((PusherChannelsClientLifeCycleState state) {
+      unawaited(_handleLifecycle(state));
+    });
   }
 
   Future<void> _closeLeftoverSocket() async {
@@ -1221,15 +1239,8 @@ class _PusherChannelsRuntimeRunner {
 
       // Once more: a stop and a start may have connected the old client while this waited for it.
       await _forgetClient();
-      await _client.recycle();
+      _replaceClient();
       if (_disposed) return;
-
-      // A fresh client means a fresh lifecycle stream — re-subscribe or we would
-      // never hear `establishedConnection` again.
-      _client.registerConnectionErrorHandler(_handleConnectionError);
-      _lifecycleSubscription = _client.lifecycleStream.listen((PusherChannelsClientLifeCycleState state) {
-        unawaited(_handleLifecycle(state));
-      });
     } finally {
       _rebuilding = null;
     }

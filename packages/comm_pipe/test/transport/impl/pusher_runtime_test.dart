@@ -864,6 +864,20 @@ void main() {
         expect(fake.disconnectCalls, disconnects + 1, reason: 'the leftover socket');
       });
 
+      test('a start while the old socket is slow to close keeps its client', () async {
+        transport = build();
+        await transport.connect();
+        fake.hangDisconnect = true;
+        final Future<void> stopping = transport.disconnect();
+        await pump();
+        await transport.connect();
+        await stopping;
+        expect(fake.connectsByClient[fake.recycleCalls], isNotNull, reason: 'the client there is was told to connect');
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        expect(transport.isConnected, isTrue);
+      });
+
       test('the owner connecting again takes events as before', () async {
         transport = build();
         await transport.connect();
