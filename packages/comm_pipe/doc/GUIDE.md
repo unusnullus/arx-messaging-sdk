@@ -306,7 +306,7 @@ pipe.codecs.registerAll(
 
 1. **Tier 1 (call signaling):** `call_offer`, `call_accept`, `call_renegotiate`, `call_candidate` — no cooldown, always first.
 2. **Tier 2 (reactions):** `reaction_message` — no cooldown.
-3. **Tier 3 (everything else):** standard cooldown (`retryCooldown`, default 60s) before re-attempting events that have already been sent.
+3. **Tier 3 (everything else):** standard cooldown (`retryCooldown`, default 60s) before re-attempting events that have already been sent. A hang-up or a decline waits only 5s after each of its first two failed attempts, and those two retries come on top of `maxAttempts`.
 
 The total batch is capped at `maxBatchSize` (default 100, hard-bounded above by `kBatchApiMaxEvents` = 150).
 

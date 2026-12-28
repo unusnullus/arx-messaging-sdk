@@ -102,6 +102,9 @@ abstract final class ContractEventTypes {
   static const EventType renegotiateCall = EventType('renegotiate_call', EventChannel.call);
   static const EventType callCandidate = EventType('call_candidate_add', EventChannel.call);
   static const EventType endCall = EventType('end_call', EventChannel.call);
+  static const EventType rejectCall = EventType('reject_call', EventChannel.call);
+  static const EventType callE2eEnd = EventType('call_e2e_end', EventChannel.call);
+  static const EventType callE2eReject = EventType('call_e2e_reject', EventChannel.call);
   static const EventType reaction = EventType('message_reaction', EventChannel.message);
 
   static const List<EventType> values = <EventType>[
@@ -112,6 +115,9 @@ abstract final class ContractEventTypes {
     renegotiateCall,
     callCandidate,
     endCall,
+    rejectCall,
+    callE2eEnd,
+    callE2eReject,
     reaction,
   ];
 }
@@ -383,6 +389,52 @@ void defineEventStoreContract({required String label, required EventStoreContrac
         expect(await readyIds(cooldown: const Duration(seconds: 60)), <String>['call', 'react']);
         clock.advance(const Duration(seconds: 60));
         expect(await readyIds(cooldown: const Duration(seconds: 60)), <String>['call', 'react', 'msg']);
+      });
+
+      test('a hang-up or a decline has two attempts more, 5 seconds after each of its first two (AM-5418)', () async {
+        const Duration cooldown = Duration(seconds: 60);
+        const List<EventType> callEnds = <EventType>[
+          ContractEventTypes.endCall,
+          ContractEventTypes.rejectCall,
+          ContractEventTypes.callE2eEnd,
+          ContractEventTypes.callE2eReject,
+        ];
+        await store.enqueue(out('msg', createdAt: 1));
+        for (final (int i, EventType type) in callEnds.indexed) {
+          await store.enqueue(out(type.wireValue, type: type, createdAt: 2 + i));
+        }
+        final List<String> ends = <String>[for (final EventType type in callEnds) type.wireValue];
+        Future<List<String>> ready() => readyIds(cooldown: cooldown, maxAttempts: 5);
+        expect(await ready(), <String>['msg', ...ends], reason: 'never attempted: by age');
+
+        await store.incrementSendAttempts('msg');
+        for (final int seconds in <int>[5, 5, 60, 60, 60, 60]) {
+          for (final String id in ends) {
+            await store.incrementSendAttempts(id);
+          }
+          clock.advance(Duration(seconds: seconds) - const Duration(milliseconds: 1));
+          expect(await ready(), isNot(contains(anyOf(ends))), reason: 'held for $seconds s');
+          clock.advance(const Duration(milliseconds: 1));
+          expect(await ready(), <String>[if (seconds == 60) 'msg', ...ends], reason: 'ready after $seconds s');
+        }
+        for (final String id in ends) {
+          await store.incrementSendAttempts(id);
+        }
+        for (int i = 2; i <= 5; i++) {
+          await store.incrementSendAttempts('msg');
+        }
+        clock.advance(const Duration(hours: 1));
+        expect(await ready(), isEmpty, reason: 'seven attempts for a hang-up, five for a message');
+      });
+
+      test('a cooldown under 5 seconds holds a hang-up no longer than it says (AM-5418)', () async {
+        await store.enqueue(out('end', type: ContractEventTypes.endCall));
+        await store.incrementSendAttempts('end');
+        expect(await readyIds(), <String>['end'], reason: 'a zero cooldown never holds anything');
+        const Duration cooldown = Duration(seconds: 2);
+        expect(await readyIds(cooldown: cooldown), isEmpty);
+        clock.advance(cooldown);
+        expect(await readyIds(cooldown: cooldown), <String>['end']);
       });
 
       test('dequeue order is wire-type tier, then age; Priority is stored but not an ordering input (AM-2559)', () async {

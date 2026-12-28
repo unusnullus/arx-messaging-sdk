@@ -1464,7 +1464,7 @@ void main() {
         for (final bool limitsAttempts in <bool>[false, true]) {
           final String tier3 = plan(
             EventStoreSqlite.readyOtherTypesSql(excludedTypeCount: excluded.length, limitsAttempts: limitsAttempts),
-            <Object?>['PENDING', ...excluded, 1000, 1000, if (limitsAttempts) 5, 100],
+            <Object?>['PENDING', ...excluded, 1000, 1000, 1000, if (limitsAttempts) 5, 100],
           );
           expect(
             tier3,

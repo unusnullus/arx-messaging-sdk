@@ -1138,7 +1138,8 @@ class OutboundPipe {
             continue;
           }
           final int newAttempts = await _store.incrementSendAttempts(envelope.outboxId);
-          if (newAttempts >= maxAttempts && !_cancelledInFlight.contains(envelope.outboxId)) {
+          final int limit = maxAttempts + (kCallEndTypes.contains(envelope.type) ? kCallEndQuickRetries : 0);
+          if (newAttempts >= limit && !_cancelledInFlight.contains(envelope.outboxId)) {
             _log(LogLevel.warn, 'outbound permanently failed after $newAttempts attempt(s): eventId=${envelope.eventId}');
             await _store.removeCompleted(<String>[envelope.outboxId]);
             _statusTracker.advance(envelope.outboxId, EventStatus.failed);

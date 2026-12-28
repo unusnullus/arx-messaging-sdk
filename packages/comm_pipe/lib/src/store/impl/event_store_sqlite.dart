@@ -208,6 +208,9 @@ class EventStoreSqlite
 
   static const String _reactionType = 'message_reaction';
 
+  /// What one of [kCallEndTypes] waits before each of its [kCallEndQuickRetries] (AM-5418); after them it waits as everything else.
+  static const Duration _callEndCooldown = Duration(seconds: 5);
+
   /// The types tier 3 of [dequeueReady] excludes (tiers 1 and 2 serve them):
   /// the production `NOT IN` list, exposed so the query-plan pin binds the
   /// statement's real shape (SQLite plans very short IN lists differently).
@@ -482,10 +485,12 @@ class EventStoreSqlite
     remaining = limit - ready.length;
     if (remaining <= 0) return ready;
 
-    final int cutoff = (await _timestamp()) - cooldown.inMilliseconds;
+    final int now = await _timestamp();
+    final Duration callEndCooldown = cooldown < _callEndCooldown ? cooldown : _callEndCooldown;
     final List<sqlite.Row> tier3Rows = _selectReadyOtherTypes(
       excludedTypes: tier3ExcludedTypes,
-      attemptCutoff: cutoff,
+      attemptCutoff: now - cooldown.inMilliseconds,
+      callEndCutoff: now - callEndCooldown.inMilliseconds,
       limit: remaining,
       maxAttempts: maxAttempts,
       excluding: excluding,
@@ -525,10 +530,12 @@ class EventStoreSqlite
   }
 
   /// Tier-3 rows, holding back any row attempted after [attemptCutoff] — the
-  /// `last_attempt_at` stamp a failed send leaves (AM-2559) or a `sent_at`.
+  /// `last_attempt_at` stamp a failed send leaves (AM-2559) or a `sent_at`. A
+  /// hang-up or a decline is held to [callEndCutoff] for its [kCallEndQuickRetries].
   List<sqlite.Row> _selectReadyOtherTypes({
     required List<String> excludedTypes,
     required int attemptCutoff,
+    required int callEndCutoff,
     required int limit,
     required Set<String> excluding,
     int? maxAttempts,
@@ -538,6 +545,7 @@ class EventStoreSqlite
     final List<Object?> args = <Object?>[
       _outboundPending,
       ...excludedTypes,
+      callEndCutoff,
       attemptCutoff,
       attemptCutoff,
       if (maxAttempts != null) maxAttempts,
@@ -560,13 +568,17 @@ class EventStoreSqlite
   @visibleForTesting
   static String readyOtherTypesSql({required int excludedTypeCount, required bool limitsAttempts, bool excludesIds = false}) {
     final String placeholders = _placeholders(excludedTypeCount);
-    final String attemptsClause = limitsAttempts ? 'AND send_attempts < ?' : '';
+    final String isCallEnd = "type IN ('${kCallEndTypes.join("', '")}')";
+    final String attemptsClause = limitsAttempts
+        ? 'AND send_attempts < ? + CASE WHEN $isCallEnd THEN $kCallEndQuickRetries ELSE 0 END'
+        : '';
     return '''
       SELECT *
       FROM $_outboundTable
       WHERE status = ?
         AND type NOT IN ($placeholders)
-        AND (last_attempt_at IS NULL OR last_attempt_at <= ?)
+        AND (last_attempt_at IS NULL
+          OR last_attempt_at <= CASE WHEN $isCallEnd AND send_attempts <= $kCallEndQuickRetries THEN ? ELSE ? END)
         AND (sent_at IS NULL OR sent_at <= ?)
         $attemptsClause
         ${excludesIds ? _excludingClause : ''}
