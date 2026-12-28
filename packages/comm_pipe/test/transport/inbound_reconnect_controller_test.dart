@@ -517,7 +517,7 @@ void main() {
         while (clock.scheduledDelays.last < const Duration(seconds: 48)) {
           c.onError(const SocketException('no subscription'));
           clock.now += const Duration(seconds: 2);
-          c.onSocketEstablished();
+          c.dropPlannedAttempt();
           cut++;
         }
         // 18.5 s of whole waits, and the rest of the four minutes by twos.
@@ -554,7 +554,7 @@ void main() {
       test('a confirmed subscription lifts a halt', () {
         controller
           ..markAuthFailure()
-          ..onSocketEstablished();
+          ..dropPlannedAttempt();
         expect(controller.isHalted, isTrue);
         controller
           ..onLifecycleEstablished()

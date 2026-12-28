@@ -143,8 +143,8 @@ enum ReconnectAttemptKind { refresh, hardReset }
 /// Reconnect orchestrator for the Pusher inbound transport.
 ///
 /// Owns no transport state of its own: callers drive it via [onError]
-/// (transport reported a connection error), [onSocketEstablished]
-/// (transport reached `establishedConnection`), [onLifecycleEstablished]
+/// (transport reported a connection error), [dropPlannedAttempt]
+/// (transport reached `establishedConnection`, or makes a new connection), [onLifecycleEstablished]
 /// (its subscription is confirmed), [markAuthFailure]
 /// (the server refused the authorization — non-recoverable), [stop] (called
 /// from `disconnect()` / `dispose()`), and [resume] (called from a
@@ -323,9 +323,10 @@ class PusherInboundReconnectController {
   /// one by now. If it is refused again, that halts again.
   void onConnecting() => _halted = false;
 
-  /// The socket is up, its subscription not confirmed yet. Cancels any pending reconnect timer and keeps the backoff: while the server
-  /// refuses or fails the subscription each new socket would otherwise start it anew, and the client would come back every half second.
-  void onSocketEstablished() {
+  /// The socket is up, its subscription not confirmed yet, or a newer connection is being made. Cancels any pending reconnect timer and
+  /// keeps the backoff: while the server refuses or fails the subscription each new socket would otherwise start it anew, and the client
+  /// would come back every half second.
+  void dropPlannedAttempt() {
     _actionFailed = false;
     _endWait();
   }

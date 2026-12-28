@@ -667,9 +667,14 @@ void main() {
       int attempts() => logs.where((String l) => l.contains('reconnect scheduled')).length;
 
       /// Runs [make] in fake time on a connection that was healthy before.
-      void inFakeTime(void Function(FakeAsync time) make) {
+      void inFakeTime(void Function(FakeAsync time) make, {PusherInboundReconnectPolicy? reconnectPolicy}) {
         fakeAsync((FakeAsync time) {
-          transport = build(connectTimeout: const Duration(seconds: 20), subscriptionAckTimeout: const Duration(seconds: 30));
+          transport = build(
+            connectTimeout: const Duration(seconds: 20),
+            subscriptionAckTimeout: const Duration(seconds: 30),
+            reconnectPolicy:
+                reconnectPolicy ?? const PusherInboundReconnectPolicy(initialDelay: Duration(seconds: 30), maxDelay: Duration(seconds: 30)),
+          );
           unawaited(transport.connect());
           time.flushMicrotasks();
           fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
@@ -759,6 +764,40 @@ void main() {
           unawaited(transport.disconnect());
           time.elapse(const Duration(minutes: 1));
         });
+      });
+
+      test('one that takes the place of another before its limit gets its own time', () {
+        fakeAsync((FakeAsync time) {
+          transport = build(connectTimeout: const Duration(seconds: 20), reconnectPolicy: const PusherInboundReconnectPolicy());
+          final Completer<void> first = fake.connectGate = Completer<void>();
+          unawaited(transport.connect());
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+          // The server closes it before the greeting. The library waits a second and connects again.
+          time.elapse(const Duration(milliseconds: 19300));
+          first.complete();
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.reconnecting);
+          time.elapse(const Duration(seconds: 1));
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+          time.elapse(const Duration(milliseconds: 19900));
+          expect((attempts(), fake.connectCalls), (0, 1));
+          time.elapse(const Duration(milliseconds: 200));
+          expect(attempts(), 1, reason: 'it has a limit too');
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
+      });
+
+      test('an attempt planned for the one before leaves the new one alone, and the delays go on growing', () {
+        inFakeTime((FakeAsync time) {
+          int refreshes = 0;
+          fake.errorHandler!(StateError('cut'), () => refreshes++);
+          expect(attempts(), 1);
+          connecting(time);
+          time.elapse(const Duration(seconds: 19));
+          expect((refreshes, attempts()), (0, 1));
+          fake.errorHandler!(StateError('cut'), () => refreshes++);
+          expect(logs.lastWhere((String l) => l.contains('reconnect scheduled')), contains('attempt=2 '));
+        }, reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(seconds: 3)));
       });
 
       test('a connect that runs out counts as one failure, not two', () {

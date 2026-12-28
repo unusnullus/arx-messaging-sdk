@@ -1549,17 +1549,17 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "source_sha256": "27d8a30ab0a2d18301cf4f8d483cdad7f6709a8e345fb93f3ec26171939d4935",
-      "candidate_sha256": "8d66953a7566570c2ceca585615ffa5482e6967ff896208fb90f1a2431975292",
+      "candidate_sha256": "6aa146562b75be453889e4533b66d229f1d28378ade4fc5fea183057d9a54a08",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Go on reconnecting after a failed hard reset, with every delay in the policy. AM-5290: Begin the slow poll after a time waited, also across the heartbeat's rebuilds. AM-5290: Keep the delays until a subscription is confirmed, which also lifts a halt. AM-5290: a new connection attempt lifts the halt. AM-5290: a wait cut short counts only for as long as it lasted."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Go on reconnecting after a failed hard reset, with every delay in the policy. AM-5290: Begin the slow poll after a time waited, also across the heartbeat's rebuilds. AM-5290: Keep the delays until a subscription is confirmed, which also lifts a halt. AM-5290: a new connection attempt lifts the halt. AM-5290: a wait cut short counts only for as long as it lasted. AM-5290: Leave the connection the library makes by itself its own time."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "source_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "candidate_sha256": "7b2bfdfd78f63834a8d0f5b698e3c01e32f95d8c06183e11e67741e029f91a88",
+      "candidate_sha256": "70ade7e14debe41b04aa9847d2c8805c6ff4d033e2748b35c9c8b2e7cb14d206",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization. AM-5290: Limit every connection from the moment it begins. AM-5290: Share a rebuild that waits for the old client. AM-5290: a new connection attempt lifts the halt, and a refusal counts only on the socket there is. AM-5290: after a connect that hangs the next attempt is a hard reset. AM-5290: a rebuild cancels only the frame listener it found."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization. AM-5290: Limit every connection from the moment it begins. AM-5290: Share a rebuild that waits for the old client. AM-5290: a new connection attempt lifts the halt, and a refusal counts only on the socket there is. AM-5290: after a connect that hangs the next attempt is a hard reset. AM-5290: a rebuild cancels only the frame listener it found. AM-5290: Leave the connection the library makes by itself its own time."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
@@ -2138,9 +2138,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "source_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "candidate_sha256": "1fe858583a4ec00f5d6f453bac20bf9a57ca23132b168139bb5dfd61db622453",
+      "candidate_sha256": "174f2b3f9559b1193c9204624a28ed10550cef0d335df2870d76e5cdd2f95dbe",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Verify that a hung hard reset is followed by another."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Verify that a hung hard reset is followed by another. AM-5290: Leave the connection the library makes by itself its own time."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
@@ -2161,9 +2161,9 @@
       "source_path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "source_sha256": "da09700db7ec3200b2932a26a06b19c75c35858318d0d20347d8761938a1c3d0",
-      "candidate_sha256": "b8c0e9d5721bb3eb6bb4b10c8efa5a416f488b347baa4f2db8a7557099ee9b87",
+      "candidate_sha256": "7dc897e0ff817a8265733a9264a2cd8da139a4ef4cbf294f93d9e9dbef68951f",
       "adaptation": null,
-      "sdk_change": "AM-5290: Verify reconnecting while the server is away."
+      "sdk_change": "AM-5290: Verify reconnecting while the server is away. AM-5290: Leave the connection the library makes by itself its own time."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/request_header_log_test.dart",

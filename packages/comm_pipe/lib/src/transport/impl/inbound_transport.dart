@@ -1258,7 +1258,7 @@ class _PusherChannelsRuntimeRunner {
       _connected = true;
       _connectedSince = DateTime.now();
       _connectDeadline?.cancel();
-      _reconnect.onSocketEstablished();
+      _reconnect.dropPlannedAttempt();
       // PRD-253 WS-0 — `info`, not `debug`: at the production `commPipeInbound`
       // level `establishedConnection` was invisible, which made "the socket came
       // back but the channel never did" impossible to see in a capture.
@@ -1306,7 +1306,12 @@ class _PusherChannelsRuntimeRunner {
       _subscribed = false;
       _cancelSubscriptionAckTimer();
       if (state != PusherChannelsClientLifeCycleState.connectionError) _reconnect.onConnecting();
-      if (state == PusherChannelsClientLifeCycleState.pendingConnection) _armConnectDeadline();
+      if (state == PusherChannelsClientLifeCycleState.reconnecting) {
+        // The library makes another one by itself: the limit of the one before and an attempt planned for it would cut that.
+        _newConnectionTry();
+        _reconnect.dropPlannedAttempt();
+      }
+      if (state != PusherChannelsClientLifeCycleState.connectionError) _armConnectDeadline();
       _emitConnectionEvent(InboundTransportConnectionState.connecting);
       return;
     }
