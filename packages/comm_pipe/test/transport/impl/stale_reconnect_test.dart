@@ -95,6 +95,16 @@ class _Server {
   }
 }
 
+class _Store extends InMemoryEventStore {
+  int startWaitsMs = 0;
+
+  @override
+  Future<int> requeueInFlight() async {
+    if (startWaitsMs > 0) await _wait(startWaitsMs);
+    return super.requeueInFlight();
+  }
+}
+
 Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 
 Future<void> _until(bool Function() done, {int ms = 15000}) async {
@@ -115,6 +125,7 @@ void main() {
   late CommPipe pipe;
   late PusherProtocolInboundTransport transport;
   late MockOutboundTransport outbound;
+  late _Store store;
   late List<CommPipeConnectionState> states;
   late List<String> frames;
   late StreamSubscription<CommPipeConnectionState> watching;
@@ -139,9 +150,10 @@ void main() {
     );
     transport.events.listen((RawInboundEvent event) => frames.add(event.id));
     outbound = MockOutboundTransport();
+    store = _Store();
     pipe = CommPipe(
       config: const CommPipeConfig(batchIntervalMs: 50, processInterval: Duration(milliseconds: 100)),
-      store: InMemoryEventStore(),
+      store: store,
       transports: TransportBundle(inbound: transport, outbound: outbound),
       registry: kTestEventTypeRegistry,
     );
@@ -294,6 +306,29 @@ void main() {
     await startAndWait();
     pipe.stop();
     await expectStartReceivesAndSends();
+  });
+
+  test('a stop while a start waits for the store: the next start receives and sends', () async {
+    pipe.stop();
+    store.startWaitsMs = 200;
+    final Future<void> starting = pipe.start();
+    await _wait(50);
+    pipe.stop();
+    await starting;
+    await _wait(300);
+    await expectStartReceivesAndSends();
+  });
+
+  test('a stop and a start while the first start waits for the store: one socket, and every message once', () async {
+    pipe.stop();
+    store.startWaitsMs = 200;
+    unawaited(pipe.start());
+    await _wait(50);
+    pipe.stop();
+    unawaited(pipe.start());
+    await _wait(1000);
+    await expectStartReceivesAndSends();
+    expect(server.connections, 2, reason: 'the first socket and the last start\'s');
   });
 
   test('a wait on a stopped pipe fails at once and connects nothing', () async {

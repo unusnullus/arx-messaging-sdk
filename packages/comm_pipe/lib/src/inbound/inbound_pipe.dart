@@ -82,6 +82,9 @@ class InboundPipe {
   Completer<void>? _processingDone;
   bool _stopping = false;
 
+  /// Raised by every [start].
+  int _starts = 0;
+
   /// AM-1724 — set when [shutdown]'s bounded wait RESOLVES (either path),
   /// and never cleared. It means "the wait is over, the host may now close
   /// the store", not merely "shutdown was called": a pass that finishes
@@ -385,8 +388,13 @@ class InboundPipe {
   /// the first frames after connection are not lost. Connection failures are
   /// logged but do not throw — the transport is expected to recover via its
   /// own reconnect logic.
+  ///
+  /// A stop or another start while this one waits ends it, without an error:
+  /// whatever listens, ticks or connects from then on is not its own.
   Future<void> start({Duration processInterval = const Duration(seconds: 1)}) async {
     _stopping = false;
+    final int own = ++_starts;
+    bool isOver() => _stopping || own != _starts;
     _haltedForSuspend = false;
     // AM-3856 — a new session hands every parked envelope over again. A pipe
     // that is only started again keeps [_parkedInHand]: the host has those.
@@ -404,6 +412,8 @@ class InboundPipe {
     // A pass that is still under way ([stop] does not wait for it) ends after the event it is at, and the next one does this.
     _isRecovered = false;
     if (!_processing) await _recover();
+    // No other wait from here to the connect.
+    if (isOver()) return;
 
     // PRD-235 IT-3 — cancel any prior subscriptions before re-listening. These
     // transports expose BROADCAST streams, so a second start() without an
@@ -411,7 +421,7 @@ class InboundPipe {
     // every frame twice (a requeue-storm amplifier). Idempotent/gated start()
     // (SecureMessengerImpl + AppLifecycleTracker) makes a double-start rare, but
     // guard here regardless.
-    await _realtimeSub?.cancel();
+    unawaited(_realtimeSub?.cancel());
     // PRD-CP-43 — record liveness on every REALTIME frame (the heartbeat
     // echo included). Fetch-transport frames (below) are HTTP, not Pusher
     // liveness, so they deliberately do NOT reset the heartbeat clock.
@@ -426,7 +436,7 @@ class InboundPipe {
     // and dispatch all happen in the existing path with no per-source
     // branching. When [_fetchTransport] is null the subscription is
     // simply not created and the fetch-recovery path is a no-op.
-    await _fetchSub?.cancel();
+    unawaited(_fetchSub?.cancel());
     _fetchSub = _fetchTransport?.events.listen((RawInboundEvent event) {
       final Future<void> ingest = _onRawEvent(event);
       _fetchIngestInFlight.add(ingest);
@@ -434,7 +444,7 @@ class InboundPipe {
       // exactly as it did when the stream called [_onRawEvent] directly.
       unawaited(ingest.whenComplete(() => _fetchIngestInFlight.remove(ingest)));
     });
-    await _livenessSub?.cancel();
+    unawaited(_livenessSub?.cancel());
     // Channel traffic the pipe does not store (presence, feature flags) still
     // proves the subscription is delivering. Protocol pings do not: a socket
     // can answer those after its channel was unsubscribed, and treating that
@@ -442,7 +452,7 @@ class InboundPipe {
     _livenessSub = _transport.liveness.listen((_) => _heartbeat?.recordActivity());
     // AM-2711 — listen BEFORE connecting so the first establishment is seen
     // (and recorded as the first, not as a reconnect).
-    await _connectionEventsSub?.cancel();
+    unawaited(_connectionEventsSub?.cancel());
     _cancelReconnectDrain();
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
@@ -493,6 +503,7 @@ class InboundPipe {
     final StreamSubscription<RawInboundEvent>? initialFetchSub = _fetchSub;
     try {
       await _transport.connect();
+      if (isOver()) return;
       // PRD-CP-38 — first connect after [start] is the cold-start
       // recovery point (PRD-87 case). Drain unconditionally; the fetch
       // transport itself coalesces concurrent calls and degrades to a
@@ -515,7 +526,7 @@ class InboundPipe {
     }
 
     // PRD-CP-43 — arm the liveness probe once listening has begun.
-    _heartbeat?.start();
+    if (!isOver()) _heartbeat?.start();
   }
 
   Future<void> _drainAfterInitialSubscription(StreamSubscription<RawInboundEvent>? ingest) async {

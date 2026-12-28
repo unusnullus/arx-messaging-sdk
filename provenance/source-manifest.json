@@ -1369,10 +1369,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "511e994d683d92fce5b70fa65056749ec633f6e4c4c9216b6e90af0062b2cfb6",
+      "candidate_sha256": "810da3c24508d5d38b206d55b3b6d68a698a3c1dd68d58caefcaf7b143dcd9a5",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -2154,9 +2154,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
       "source_sha256": "2fbca70e5f38f775a995d734cfc9f87d1e1ec1e5e0f44a36faad7d4243f19ca4",
-      "candidate_sha256": "8958f954afa1b86a21491c987a4ecad75b11f88f350be6a39be5ebd95f4b35ec",
+      "candidate_sha256": "da851c191511b5ebb1756bccccce50aca73e28d070cfbba6510432e04003be92",
       "adaptation": null,
-      "sdk_change": "AM-5290: End the reconnect of the library with a stop. AM-5372: Fail a wait on a stopped pipe instead of connecting."
+      "sdk_change": "AM-5290: End the reconnect of the library with a stop. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/windows_pusher_connection_test.dart",
@@ -4051,9 +4051,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "source_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "candidate_sha256": "3ee062b07fcce9949cfde608339370878e977c50786a602d7117d19682ab9316",
+      "candidate_sha256": "44f23a18b17efa37c2cc60ce3cf8504e7b7d010b15739f7d686b0651c9697568",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: No checkpoint of the key store at a pause while a write is under way in it. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: No checkpoint of the key store at a pause while a write is under way in it. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/file_encryption_result.dart",
@@ -4239,9 +4239,9 @@
       "source_path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "source_sha256": "287870c32f5340db494e3d13f23cca6c750a1ab3c42164b0b8e4ca3a3bbad437",
-      "candidate_sha256": "e42f73735e85e7af1981a1c60bb15fceb42039f579f92325dda5c563f982f633",
+      "candidate_sha256": "f0791101a3a420869d80fe1195e672d97a29e1e7e205509669c7a720f6834780",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: peers publish Kyber prekeys; new sessions without one are refused. AM-5290: Follow the rebuild parameter."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: peers publish Kyber prekeys; new sessions without one are refused. AM-5290: Follow the rebuild parameter. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/logging/component_log_config_test.dart",
@@ -4290,9 +4290,9 @@
       "source_path": "packages/signal_secure_messenger/test/secure_messenger_impl_test.dart",
       "path": "packages/signal_secure_messenger/test/secure_messenger_impl_test.dart",
       "source_sha256": "f79f39c8a5d09f1a48adadd3be323a9a14789eec7de2dda0d538098860296163",
-      "candidate_sha256": "b1dabca170d581d509029326d9ee8296932acac87f5e24bd8607b1dbecdd413a",
+      "candidate_sha256": "538f7e57cbfaa3f7106e4fa84c4ed09db573b0d9170be7061d66b73a1e5a00cb",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/types/file_encryption_result_test.dart",
