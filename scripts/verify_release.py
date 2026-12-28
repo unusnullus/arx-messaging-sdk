@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import BadZipFile
 
 from sdk_sources import PACKAGES, compare_record, git, validate_revision
@@ -27,6 +27,13 @@ from verify_packaged_signal import (
 )
 
 REPO = 'unusnullus/arx-messaging-sdk'
+RELEASES = f'https://api.github.com/repos/{REPO}/releases'
+DOWNLOADS = f'https://github.com/{REPO}/releases/download/'
+ASSET_ORIGINS = (
+    'https://release-assets.githubusercontent.com/',
+    'https://objects.githubusercontent.com/',
+    'https://github-releases.githubusercontent.com/',
+)
 HEADERS = {'User-Agent': 'ARX-Release-Verifier/1.0 (+https://github.com/unusnullus/arx-messaging-sdk)'}
 PAGE_SIZE = 50
 MAX_REPORT = 65536
@@ -35,6 +42,15 @@ SUFFIXES = {'.apk', '.aab', '.ipa', '.pkg', '.deb', '.zip'}
 
 class Unavailable(Exception):
     """No matching record or required tool is available."""
+
+
+class ReleaseRedirects(HTTPRedirectHandler):
+    """Only a release attachment may redirect, once, to GitHub's file storage."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not req.full_url.startswith(DOWNLOADS) or not newurl.startswith(ASSET_ORIGINS):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def unique_object(items):
@@ -54,10 +70,13 @@ def read_json(stream, limit=MAX_REPORT):
 
 
 def github_json(url, limit=MAX_REPORT):
+    if not url.startswith((RELEASES + '?', DOWNLOADS)):
+        raise ValueError('Unexpected SDK release URL')
     try:
-        with urlopen(Request(url, headers=HEADERS), timeout=20) as response:
+        with build_opener(ReleaseRedirects).open(Request(url, headers=HEADERS), timeout=20) as response:
             return read_json(response, limit)
     except HTTPError as error:
+        error.close()
         raise Unavailable(f'GitHub returned HTTP {error.code}. Supply the matching JSON with --report.') from error
     except OSError as error:
         raise Unavailable('Cannot reach GitHub. Supply the matching JSON with --report.') from error
@@ -67,9 +86,7 @@ def find_report(digest):
     # Compare locally. No archive bytes, file names or hashes are sent to GitHub.
     # The Web version can repeat across releases, so never select by version alone.
     for page in range(1, 21):
-        releases = github_json(
-            f'https://api.github.com/repos/{REPO}/releases?per_page={PAGE_SIZE}&page={page}', 16 * 1024 * 1024
-        )
+        releases = github_json(f'{RELEASES}?per_page={PAGE_SIZE}&page={page}', 16 * 1024 * 1024)
         for release in releases:
             tag = release['tag_name']
             match = re.fullmatch(r'verification-(\d+\.\d+\.\d+)-build\.(\d+)', tag)
@@ -88,7 +105,7 @@ def find_report(digest):
                 ]
                 if len(names) != 1:
                     raise Unavailable('Expected one JSON attachment for this distribution')
-                report = github_json(f'https://github.com/{REPO}/releases/download/{tag}/{names[0]}')
+                report = github_json(f'{DOWNLOADS}{tag}/{names[0]}')
                 version = report['version']
                 if (
                     report['profile'] != profile
@@ -112,15 +129,15 @@ def validate_report(report):
 
 
 def live_web_file(relative):
-    # Only request the three fixed paths selected by web_components.
-    origin = 'https://app.arx.pro/'
+    if relative not in ('version.json', 'arx_signal/arx_signal_web.js', 'arx_signal/arx_signal_web_bg.wasm'):
+        raise ValueError('Unexpected Web component')
+    url = 'https://app.arx.pro/' + relative
     limit = 8 * 1024 * 1024
     try:
-        with urlopen(Request(origin + relative, headers=HEADERS), timeout=20) as response:
-            if response.geturl() != origin + relative:
-                raise Unavailable('Unexpected redirect from the Web distribution')
+        with build_opener(ReleaseRedirects).open(Request(url, headers=HEADERS), timeout=20) as response:
             data = response.read(limit + 1)
     except HTTPError as error:
+        error.close()
         raise Unavailable(f'Web host returned HTTP {error.code}. Use a local copy instead.') from error
     except OSError as error:
         raise Unavailable('Cannot download the Web files. Use a local copy instead.') from error

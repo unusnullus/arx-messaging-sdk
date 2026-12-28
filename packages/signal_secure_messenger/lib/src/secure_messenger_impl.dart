@@ -28,6 +28,7 @@ class SecureMessengerImpl
         SecureMessenger,
         CheckedInboundQueueSettlement,
         DecodedInboundParking,
+        KeptInboundRetry,
         RecipientScopedDeliveryTracking,
         PostQuantumKeyLifecycle {
   final CommPipe _commPipe;
@@ -150,6 +151,9 @@ class SecureMessengerImpl
   @override
   Future<void> confirmInboundFailed(String eventId, String reason) => _commPipe.confirmInboundFailed(eventId, reason);
 
+  @override
+  Future<bool> retryKeptInbound(String eventId, String reason) => _commPipe.retryKeptInbound(eventId, reason);
+
   /// AM-3856 — see `CommPipe.parkDecodedInbound`. Call before [shutdown].
   @override
   Future<int> parkDecodedInbound(List<Envelope> envelopes) => _commPipe.parkDecodedInbound(envelopes);
@@ -213,7 +217,7 @@ class SecureMessengerImpl
     final Completer<void> completer = Completer<void>();
     _startInFlight = completer.future;
 
-    _doStart().then<void>(
+    _doStart(completer.future).then<void>(
       (void _) {
         if (identical(_startInFlight, completer.future)) {
           _startInFlight = null;
@@ -231,11 +235,13 @@ class SecureMessengerImpl
     return completer.future;
   }
 
-  Future<void> _doStart() async {
+  Future<void> _doStart(Future<void> own) async {
     await _commPipe.start();
+    // A stop came meanwhile, and maybe a start after it: what follows is theirs.
+    if (!identical(_startInFlight, own)) return;
     // PRD-235 IT-3 — cancel any prior subscription before re-listening so a
     // second start() cannot stack a duplicate `_onLowPrekeys` handler.
-    await _preKeySubscription?.cancel();
+    unawaited(_preKeySubscription?.cancel());
     _preKeySubscription = _commPipe.on(EventChannel.other, types: <EventType>{SignalEventTypes.lowPrekeysCount}).listen(_onLowPrekeys);
 
     // PRD-235 IT-7 — proactive OPK replenishment. The server's `low_prekeys`
@@ -433,6 +439,7 @@ class SecureMessengerImpl
     _preKeySubscription = null;
     _preKeyCheckTimer?.cancel();
     _preKeyCheckTimer = null;
+    _startInFlight = null;
     await _commPipe.shutdown();
   }
 
@@ -442,6 +449,7 @@ class SecureMessengerImpl
     _preKeySubscription = null;
     _preKeyCheckTimer?.cancel();
     _preKeyCheckTimer = null;
+    _startInFlight = null;
     _commPipe.dispose();
   }
 

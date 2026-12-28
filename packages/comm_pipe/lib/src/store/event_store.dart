@@ -3,6 +3,12 @@ import '../types/event_status.dart';
 import '../types/event_type.dart';
 import '../types/inbound_entry_status.dart';
 
+/// A hang-up or a decline: until it arrives, the other phone rings or shows the call (AM-5418).
+const Set<String> kCallEndTypes = <String>{'end_call', 'reject_call', 'call_e2e_end', 'call_e2e_reject'};
+
+/// How many retries, each a few seconds after the failed attempt, one of [kCallEndTypes] gets on top of the usual attempts.
+const int kCallEndQuickRetries = 2;
+
 /// Persisted outbound queue entry.
 class OutboundEntry {
   /// Group ID shared across recipients from the same send call.
@@ -186,13 +192,16 @@ abstract class EventStore {
   /// `call_e2e_reject` / `call_e2e_end` / `call_e2e_recording_*`), then
   /// `message_reaction`, then everything else. The first two tiers are EXEMPT from the cooldown — call signaling
   /// is time-critical, and a reaction is cheap and idempotent — and only the
-  /// third tier waits. [OutboundEntry.priority] is stored and round-tripped
+  /// third tier waits. In it a hang-up or a decline ([kCallEndTypes]) waits only
+  /// 5 seconds after its first and after its second failed attempt, or [cooldown]
+  /// if that is shorter, and the whole [cooldown] from the third on (AM-5418). [OutboundEntry.priority] is stored and round-tripped
   /// but is NOT an ordering input: the tier is decided by the wire type, so a
   /// `Priority.high` message still queues behind a `Priority.low` call (pinned;
   /// `Batcher`'s doc used to describe a priority ordering that never existed).
   ///
   /// When [maxAttempts] is non-null, entries whose `send_attempts` counter
-  /// has reached or exceeded it are skipped, tiers included. `null` preserves
+  /// has reached or exceeded it are skipped, tiers included; a hang-up or a
+  /// decline has [kCallEndQuickRetries] more (AM-5418). `null` preserves
   /// legacy "no upper bound" behaviour. A non-positive [limit] returns nothing.
   ///
   /// Rows whose [OutboundEntry.eventId] is in [excluding] (the ones a transport
@@ -364,7 +373,9 @@ abstract class EventStore {
   ///
   /// Defaults to `null` so a store that does not retain rows individually keeps
   /// working — the caller degrades to "quarantine without a routed placeholder"
-  /// rather than failing.
+  /// rather than failing. A store whose events the host confirms
+  /// (`awaitInboundCommit`) must implement it: the confirmation of an event it
+  /// does not find is not recorded.
   Future<InboundEntry?> getInboundById(String eventId) async => null;
 
   /// Mark an inbound entry as processing.

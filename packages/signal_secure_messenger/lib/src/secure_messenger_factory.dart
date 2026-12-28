@@ -83,6 +83,7 @@ class SecureMessengerFactory {
     final LogFn? fileCryptoLog = log.fileCrypto?.resolve();
     final LogFn? messengerLog = log.messenger?.resolve();
     final LogFn? inboundLog = log.commPipeInbound?.resolve();
+    final LogFn? outboundLog = log.commPipeOutbound?.resolve();
     final LogFn? heartbeatLog = log.commPipeHeartbeat?.resolve();
 
     final SignalCryptoEventStreamImpl eventStream = SignalCryptoEventStreamImpl(onLog: sessionLog);
@@ -123,6 +124,7 @@ class SecureMessengerFactory {
         batchMaxSize: config.batchMaxSize,
         defaultCodec: codec,
         inboundOnLog: inboundLog,
+        outboundOnLog: outboundLog,
         heartbeatOnLog: heartbeatLog,
         heartbeatEnabled: config.heartbeatEnabled,
         heartbeatInterval: config.heartbeatInterval,
@@ -132,13 +134,16 @@ class SecureMessengerFactory {
         ackAfterDecode: config.ackAfterDecode,
         submittedRetention: config.submittedRetention,
         onQuarantined: config.onQuarantined,
+        beforeQuarantine: config.beforeQuarantine,
         onFetchDrain: config.onFetchDrain,
         awaitInboundCommit: config.awaitInboundCommit,
         isDurableContent: config.isDurableContent,
         wasContentCommitted: config.wasContentCommitted,
         wasHandledElsewhere: config.wasHandledElsewhere,
+        mayKeepDecoded: config.mayKeepDecoded,
         acquireDecodeLease: config.acquireDecodeLease,
         acquireEncodeLease: config.acquireEncodeLease,
+        settleEncoded: writeThroughOf(protocolStore),
       ),
       store: eventStore,
       transports: TransportBundle(inbound: inboundTransport, outbound: outboundTransport, fetch: fetchInboundTransport),

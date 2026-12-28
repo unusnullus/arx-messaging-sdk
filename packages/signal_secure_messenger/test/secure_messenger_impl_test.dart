@@ -207,7 +207,12 @@ class _FakeCryptoKeyManager implements CryptoKeyManager {
   Future<void> commitPreKeyBatch(PreKeyBatchPayload batch) async {}
 
   @override
-  Future<int> oneTimePreKeyCount() async => preKeyCount;
+  Future<int> oneTimePreKeyCount() async {
+    poolChecks++;
+    return preKeyCount;
+  }
+
+  int poolChecks = 0;
 
   /// AM-1809 — a Kyber-capable device also keeps a one-time Kyber pool.
   bool kyberCapable = false;
@@ -404,6 +409,40 @@ void main() {
 
       await messenger.start();
       expect(fakeCommPipe.startCallCount, equals(2));
+    });
+
+    for (final (String name, void Function(SecureMessengerImpl) end) in <(String, void Function(SecureMessengerImpl))>[
+      ('stop', (SecureMessengerImpl m) => m.stop()),
+      ('quiesceForSuspend', (SecureMessengerImpl m) => unawaited(m.quiesceForSuspend())),
+      ('shutdown', (SecureMessengerImpl m) => unawaited(m.shutdown().catchError((Object _) {}))),
+    ]) {
+      test('$name() during a start: it does not go on with the pre-keys', () async {
+        fakeCommPipe.pendingStart = Completer<void>();
+        final Future<void> first = messenger.start();
+        await pumpEventQueue();
+        end(messenger);
+        fakeCommPipe.pendingStart!.complete();
+        await first;
+        await pumpEventQueue();
+        expect(fakeKeyManager.poolChecks, 0);
+        expect(fakeCommPipe.controllerFor(EventChannel.other).hasListener, isFalse);
+      });
+    }
+
+    test('stop() and start() during a start: only the last one goes on with the pre-keys', () async {
+      fakeCommPipe.pendingStart = Completer<void>();
+      final Future<void> first = messenger.start();
+      await pumpEventQueue();
+      messenger.stop();
+      final Future<void> second = messenger.start();
+      fakeCommPipe.pendingStart!.complete();
+      await Future.wait(<Future<void>>[first, second]);
+      await pumpEventQueue();
+      expect((fakeCommPipe.startCallCount, fakeKeyManager.poolChecks), (2, 1));
+      expect(fakeCommPipe.controllerFor(EventChannel.other).hasListener, isTrue);
+
+      messenger.stop();
+      expect(fakeCommPipe.controllerFor(EventChannel.other).hasListener, isFalse);
     });
   });
 

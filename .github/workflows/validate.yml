@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/prepare
+      - uses: $/.github/actions/prepare
       - name: Rust and interop on every desktop
         run: |
           set -euo pipefail
@@ -74,15 +74,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/prepare
-      - uses: ./.github/actions/setup-chrome-for-testing
+      - uses: $/.github/actions/prepare
+      - uses: $/.github/actions/setup-chrome-for-testing
       - name: Browser toolchain
         run: |
           rustup target add --toolchain 1.96.0 wasm32-unknown-unknown
           cargo install wasm-bindgen-cli --version 0.2.100 --locked
       - name: Chrome
         run: |
-          bash scripts/test_web.sh
+          chrome_dir="$RUNNER_TEMP/chrome-for-testing"
+          test -x "$chrome_dir/google-chrome"
+          CHROME_EXECUTABLE="$chrome_dir/chrome-for-testing" PATH="$chrome_dir:$PATH" bash scripts/test_web.sh
           git diff --exit-code -- packages/arx_signal_rust/lib/src/web/pkg
       - name: Firefox
         env:
@@ -99,7 +101,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/prepare
+      - uses: $/.github/actions/prepare
       - name: Unsigned example build (iOS simulator)
         working-directory: packages/arx_signal_rust/example
         run: |
@@ -119,7 +121,7 @@ jobs:
           persist-credentials: false
       # The image ships a JDK and the Android SDK; Flutter's Android build
       # installs the platforms and NDK it needs.
-      - uses: ./.github/actions/prepare
+      - uses: $/.github/actions/prepare
       - name: Unsigned example build (Android)
         working-directory: packages/arx_signal_rust/example
         run: |
@@ -134,7 +136,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/prepare
+      - uses: $/.github/actions/prepare
       - name: State written by earlier engines still loads
         run: |
           cargo test --locked --manifest-path packages/arx_signal_rust/rust/Cargo.toml \
@@ -156,7 +158,9 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum -c -
           mkdir -p /tmp/sdk-scanner
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp/sdk-scanner
-          PATH="/tmp/sdk-scanner:$PATH" python3 scripts/scan_secrets.py
+          export PATH="/tmp/sdk-scanner:$PATH"
+          python3 scripts/test_scan_secrets.py
+          python3 scripts/scan_secrets.py
 
   generated-bindings:
     runs-on: ubuntu-24.04
@@ -165,7 +169,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/prepare
+      - uses: $/.github/actions/prepare
       - name: Reproduce committed FFI output
         run: |
           set -euo pipefail

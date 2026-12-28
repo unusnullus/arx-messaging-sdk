@@ -1,14 +1,10 @@
 name: Install Chrome for Testing
 description: >-
-  A pinned Chrome for Testing build for `dart test -p chrome` (PRD-279K XD.4c,
-  AM-2824): one fixed version, refused unless its SHA-256 is the pinned one,
-  the system libraries its own deb.deps names, and CHROME_EXECUTABLE for the
-  steps after it.
+  Install and smoke-test pinned Chrome for Testing on Linux x86_64.
+  The Chrome test step selects the wrapper under RUNNER_TEMP/chrome-for-testing.
 
-# No inputs, on purpose. The version and the SHA-256 below ARE the contract
-# (docs/conventions/cicd.md, "Toolchain Pins"), and the selector pins this
-# file's digest (ACTION_CONTRACTS in scripts/select_affected_tests.py): a bump
-# is a reviewed edit here and to that digest, never an input a caller widens.
+# Keep the version and archive digest pinned together. The SDK source
+# manifest records the reviewed action file, including both pins.
 #
 # What it runs, in order:
 # 1. the linux64 zip of the pinned version from Google's Chrome for Testing
@@ -26,24 +22,8 @@ description: >-
 #    reports the pinned version, and that it starts headless the way
 #    package:test starts it, as far as DevTools listening, so a broken install
 #    or a refused sandbox fails here and never reads as a test failure;
-# 4. a wrapper that adds `--no-sandbox`, for every later step of the job, two
-#    ways: as CHROME_EXECUTABLE, which package:test's Chrome runner reads
-#    instead of looking for `google-chrome` on PATH while no dart_test.yaml
-#    overrides Chrome's settings, and first on PATH as `google-chrome`,
-#    package:test's default, which it starts once a package's dart_test.yaml
-#    does override them (packages/arx_web_core's does, for the WebRTC tests'
-#    fake media devices, PRD-279L M6.3 / AM-3420: package:test 1.30's
-#    settings merge carries no environment override, so CHROME_EXECUTABLE is
-#    ignored there). Without this step no Chrome exists on the runner, so the
-#    browser tests fail rather than run on another one.
-#
-# Each refusal is proven to fail: ChromeActionScriptTests in
-# scripts/test_select_affected_tests.py runs this very script, read out of this
-# file, with fake tools first on PATH, and wants a non-zero exit and its message
-# for a download that is not the pin, another version, a library ldd cannot
-# resolve, an ldd that fails and a Chrome that does not start (and exit 0 with
-# CHROME_EXECUTABLE, the PATH entry and the `google-chrome` link written when
-# nothing is wrong).
+# 4. a wrapper and a google-chrome symlink for both ways package:test
+#    selects a browser. Only the Chrome test command opts into these paths.
 #
 # Why `--no-sandbox`: Chrome's sandbox needs unprivileged user namespaces or a
 # setuid helper, which a runner pod's seccomp, AppArmor or kernel settings may
@@ -64,6 +44,11 @@ runs:
         url="https://storage.googleapis.com/chrome-for-testing-public/${version}/linux64/chrome-linux64.zip"
         if [ "$(uname -s)/$(uname -m)" != 'Linux/x86_64' ]; then
           echo "::error::Chrome for Testing's linux64 build runs on Linux x86_64 only; this runner is $(uname -s)/$(uname -m)"
+          exit 1
+        fi
+        # The test step prepends this directory as a single PATH entry.
+        if [[ "$RUNNER_TEMP" != /* || "$RUNNER_TEMP" == *:* || "$RUNNER_TEMP" == *[[:cntrl:]]* ]]; then
+          echo "::error::Expected an absolute runner temp directory safe for PATH"
           exit 1
         fi
         dir="$RUNNER_TEMP/chrome-for-testing"
@@ -144,12 +129,4 @@ runs:
           exit 1
         fi
         echo "ok    Chrome for Testing ${version} starts headless ($(grep -m 1 '^DevTools listening' "$log"))"
-        echo "CHROME_EXECUTABLE=${wrapper}" >> "$GITHUB_ENV"
-        echo "ok    CHROME_EXECUTABLE=${wrapper}: Chrome for Testing ${version}, with --no-sandbox"
-        # package:test reads CHROME_EXECUTABLE only while no dart_test.yaml overrides
-        # Chrome's settings (its settings merge carries no environment override);
-        # packages/arx_web_core's does (AM-3420), so the wrapper is also package:test's
-        # default, `google-chrome`, first on PATH (GITHUB_PATH entries are prepended).
         ln -s "$wrapper" "$dir/google-chrome"
-        echo "$dir" >> "$GITHUB_PATH"
-        echo "ok    google-chrome first on PATH (${dir}): the same wrapper, for a dart_test.yaml that overrides Chrome's settings"

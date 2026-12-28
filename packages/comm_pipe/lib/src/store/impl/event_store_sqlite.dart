@@ -208,6 +208,9 @@ class EventStoreSqlite
 
   static const String _reactionType = 'message_reaction';
 
+  /// What one of [kCallEndTypes] waits before each of its [kCallEndQuickRetries] (AM-5418); after them it waits as everything else.
+  static const Duration _callEndCooldown = Duration(seconds: 5);
+
   /// The types tier 3 of [dequeueReady] excludes (tiers 1 and 2 serve them):
   /// the production `NOT IN` list, exposed so the query-plan pin binds the
   /// statement's real shape (SQLite plans very short IN lists differently).
@@ -303,17 +306,34 @@ class EventStoreSqlite
   /// (and by [open] only when [checkpointOnOpen] is true) to reclaim
   /// WAL left by extensions.
   ///
+  /// AM-5301 — TRUNCATE too while the file can hold decoded content.
+  ///
   /// TRUNCATE zeroes `busy_timeout` so a live reader cannot pin this
   /// connection inside `sqlite3_step` for the full 5 s window.
   @override
   Future<void> checkpoint({bool truncate = false}) async {
-    if (!truncate) {
+    if (!truncate && !_mayWalHoldContent) {
       _exec('PRAGMA wal_checkpoint(PASSIVE);');
       return;
     }
+    _truncateWal();
+  }
+
+  /// AM-5301 — how often the store was cleared: what waited for something since before that is not written any more.
+  int _clears = 0;
+
+  /// AM-5301 — whether the write-ahead file can hold decoded content: what this store parks, and what is left of another process, so
+  /// it is so at first. It keeps what the store itself has long overwritten, until it is truncated. Any change of a parked row writes
+  /// that row's page there again.
+  bool _mayWalHoldContent = true;
+
+  /// Whether the write-ahead file is empty now. SQLite answers that it is busy with a row, not with an error.
+  bool _truncateWal() {
     _exec('PRAGMA busy_timeout = 0;');
     try {
-      _exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      final bool isEmpty = _select('PRAGMA wal_checkpoint(TRUNCATE);').first.columnAt(0) == 0;
+      if (isEmpty) _mayWalHoldContent = false;
+      return isEmpty;
     } finally {
       _exec('PRAGMA busy_timeout = ${EventStoreSqliteSchema.busyTimeoutMs};');
     }
@@ -338,6 +358,8 @@ class EventStoreSqlite
 
   @override
   Future<void> clear() async {
+    _clears++;
+    _mayWalHoldContent = true;
     _log(LogLevel.info, 'clearing all rows from SQLite');
     _exec('BEGIN IMMEDIATE;');
     try {
@@ -352,6 +374,12 @@ class EventStoreSqlite
       _exec('ROLLBACK;');
       _log(LogLevel.error, 'failed to clear SQLite store: ${e.runtimeType}');
       rethrow;
+    }
+    // AM-5301 — the write-ahead file still has the rows, decoded content among them.
+    try {
+      if (!_truncateWal()) _log(LogLevel.warn, 'cleared, but the write-ahead file is not written back yet: somebody else reads it');
+    } catch (e) {
+      _log(LogLevel.warn, 'cleared, but the write-ahead file is not written back yet: ${e.runtimeType}');
     }
   }
 
@@ -457,10 +485,12 @@ class EventStoreSqlite
     remaining = limit - ready.length;
     if (remaining <= 0) return ready;
 
-    final int cutoff = (await _timestamp()) - cooldown.inMilliseconds;
+    final int now = await _timestamp();
+    final Duration callEndCooldown = cooldown < _callEndCooldown ? cooldown : _callEndCooldown;
     final List<sqlite.Row> tier3Rows = _selectReadyOtherTypes(
       excludedTypes: tier3ExcludedTypes,
-      attemptCutoff: cutoff,
+      attemptCutoff: now - cooldown.inMilliseconds,
+      callEndCutoff: now - callEndCooldown.inMilliseconds,
       limit: remaining,
       maxAttempts: maxAttempts,
       excluding: excluding,
@@ -500,10 +530,12 @@ class EventStoreSqlite
   }
 
   /// Tier-3 rows, holding back any row attempted after [attemptCutoff] — the
-  /// `last_attempt_at` stamp a failed send leaves (AM-2559) or a `sent_at`.
+  /// `last_attempt_at` stamp a failed send leaves (AM-2559) or a `sent_at`. A
+  /// hang-up or a decline is held to [callEndCutoff] for its [kCallEndQuickRetries].
   List<sqlite.Row> _selectReadyOtherTypes({
     required List<String> excludedTypes,
     required int attemptCutoff,
+    required int callEndCutoff,
     required int limit,
     required Set<String> excluding,
     int? maxAttempts,
@@ -513,6 +545,7 @@ class EventStoreSqlite
     final List<Object?> args = <Object?>[
       _outboundPending,
       ...excludedTypes,
+      callEndCutoff,
       attemptCutoff,
       attemptCutoff,
       if (maxAttempts != null) maxAttempts,
@@ -535,13 +568,17 @@ class EventStoreSqlite
   @visibleForTesting
   static String readyOtherTypesSql({required int excludedTypeCount, required bool limitsAttempts, bool excludesIds = false}) {
     final String placeholders = _placeholders(excludedTypeCount);
-    final String attemptsClause = limitsAttempts ? 'AND send_attempts < ?' : '';
+    final String isCallEnd = "type IN ('${kCallEndTypes.join("', '")}')";
+    final String attemptsClause = limitsAttempts
+        ? 'AND send_attempts < ? + CASE WHEN $isCallEnd THEN $kCallEndQuickRetries ELSE 0 END'
+        : '';
     return '''
       SELECT *
       FROM $_outboundTable
       WHERE status = ?
         AND type NOT IN ($placeholders)
-        AND (last_attempt_at IS NULL OR last_attempt_at <= ?)
+        AND (last_attempt_at IS NULL
+          OR last_attempt_at <= CASE WHEN $isCallEnd AND send_attempts <= $kCallEndQuickRetries THEN ? ELSE ? END)
         AND (sent_at IS NULL OR sent_at <= ?)
         $attemptsClause
         ${excludesIds ? _excludingClause : ''}
@@ -861,6 +898,7 @@ class EventStoreSqlite
     _executeStoreInbound(entry);
   }
 
+  /// One statement, so a copy that comes by another way while the first is decoded finds one of the three.
   void _executeStoreInbound(InboundEntry entry) {
     _exec(
       '''
@@ -878,7 +916,10 @@ class EventStoreSqlite
         attempts,
         next_attempt_at,
         last_error
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      )
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
+      WHERE NOT EXISTS (SELECT 1 FROM $_processedTable WHERE event_uuid = ?1)
+        AND NOT EXISTS (SELECT 1 FROM $_inboundParkedTable WHERE event_id = ?1)
       ON CONFLICT(event_id) DO NOTHING
       ''',
       <Object?>[
@@ -907,7 +948,9 @@ class EventStoreSqlite
   @override
   Future<void> storeInboundRecordingProcessed(InboundEntry entry) async {
     _log(LogLevel.debug, 'storeInbound+recordProcessed eventId=${entry.eventId} eventName=${entry.eventName}');
+    final int clears = _clears;
     final int recordedAt = await _timestamp();
+    if (clears != _clears) return;
     _exec('BEGIN IMMEDIATE;');
     try {
       _executeStoreInbound(entry);
@@ -971,8 +1014,9 @@ class EventStoreSqlite
       SET status = ?
       WHERE event_id = ?
         AND status = ?
+        AND NOT EXISTS (SELECT 1 FROM $_inboundParkedTable WHERE event_id = ?)
       ''',
-      <Object?>[_inboundProcessing, eventId, _inboundPending],
+      <Object?>[_inboundProcessing, eventId, _inboundPending, eventId],
     );
     final sqlite.ResultSet changeRows = _select('SELECT changes() AS count');
     final int updated = (changeRows.first['count'] as int?) ?? 0;
@@ -1054,10 +1098,12 @@ class EventStoreSqlite
     // (the sweep runs at tick start, serialized against the processing loop
     // by the pipe's `_processing` guard, so no still-undispatched row can be
     // in either state).
+    // AM-5301 — and a copy another process staged of what is parked here.
     _exec(
       '''
       DELETE FROM $_inboundTable
       WHERE status IN (?, ?)
+        OR event_id IN (SELECT event_id FROM $_inboundParkedTable)
       ''',
       <Object?>[_inboundProcessed, _inboundAcked],
     );
@@ -1086,6 +1132,17 @@ class EventStoreSqlite
     );
     // AM-3856 — a parked envelope is committed the same way: its redelivery
     // carried the same id, and the host confirms by it.
+    _dropParked(eventId);
+  }
+
+  /// AM-5301 — a parked entry goes, and before it a copy of the same event that another process has staged: without the entry nothing
+  /// would keep that one from being decoded.
+  void _dropParked(String eventId) {
+    _mayWalHoldContent = true;
+    _exec(
+      'DELETE FROM $_inboundTable WHERE event_id = ?1 AND event_id IN (SELECT event_id FROM $_inboundParkedTable WHERE event_id = ?1)',
+      <Object?>[eventId],
+    );
     _exec('DELETE FROM $_inboundParkedTable WHERE event_id = ?', <Object?>[eventId]);
   }
 
@@ -1105,13 +1162,14 @@ class EventStoreSqlite
       began = true;
       final sqlite.ResultSet rows = _select('SELECT status FROM $_inboundTable WHERE event_id = ?', <Object?>[eventId]);
       final InboundQueueSettlementResult result;
-      if (rows.isEmpty) {
+      if (_select('SELECT 1 FROM $_inboundParkedTable WHERE event_id = ?', <Object?>[eventId]).isNotEmpty) {
+        // AM-3856 — a parked envelope settles here.
+        _exec('INSERT OR IGNORE INTO $_processedTable (event_uuid, recorded_at) VALUES (?, ?)', <Object?>[eventId, recordedAt]);
+        _dropParked(eventId);
+        result = InboundQueueSettlementResult.alreadySettled;
+      } else if (rows.isEmpty) {
         final bool recorded = _select('SELECT 1 FROM $_processedTable WHERE event_uuid = ?', <Object?>[eventId]).isNotEmpty;
         result = recorded ? InboundQueueSettlementResult.alreadySettled : InboundQueueSettlementResult.notReady;
-        // AM-3856 — parking recorded the id, so a parked envelope settles here.
-        if (recorded) {
-          _exec('DELETE FROM $_inboundParkedTable WHERE event_id = ?', <Object?>[eventId]);
-        }
       } else if (<String>{_inboundProcessing, _inboundProcessed, _inboundAcked}.contains(rows.first['status'])) {
         _exec('INSERT OR IGNORE INTO $_processedTable (event_uuid, recorded_at) VALUES (?, ?)', <Object?>[eventId, recordedAt]);
         _exec('DELETE FROM $_inboundTable WHERE event_id = ?', <Object?>[eventId]);
@@ -1139,8 +1197,57 @@ class EventStoreSqlite
   @override
   Future<InboundQueueSettlementResult> settleInboundQueueDurably(String eventId) => settleInboundQueueAtomically(eventId);
 
+  /// An earlier version counted every row of a batch and every parked envelope at each start, whether it had been opened or not.
+  /// What it counted says nothing about a single one, nor does a row's having been under way: all wait again with a count of zero,
+  /// once per file. Rows it had already stopped trying are taken back in [requeueInFlight]. Returns how many rows were under way.
+  int _dropInheritedCounts() {
+    Object? readDone() => _select('PRAGMA application_id;').first.columnAt(0);
+    if (readDone() == EventStoreSqliteSchema.countsAreOwn) return 0;
+    _exec('BEGIN IMMEDIATE;');
+    try {
+      // Another connection may have been quicker.
+      final Object? done = readDone();
+      if (done == EventStoreSqliteSchema.countsAreOwn) {
+        _exec('COMMIT;');
+        return 0;
+      }
+      int underWay = 0;
+      if (done != EventStoreSqliteSchema.rowCountsAreOwn) {
+        _exec('UPDATE $_inboundTable SET requeue_count = 0 WHERE status = ?', <Object?>[_inboundPending]);
+        _exec('UPDATE $_inboundTable SET status = ?, requeue_count = 0 WHERE status IN (?, ?, ?)', <Object?>[
+          _inboundPending,
+          _inboundProcessing,
+          _inboundProcessed,
+          _inboundAcked,
+        ]);
+        underWay = (_select('SELECT changes() AS count').first['count'] as int?) ?? 0;
+      }
+      _exec('UPDATE $_inboundParkedTable SET redeliveries = 0 WHERE redeliveries <> 0');
+      _exec('PRAGMA application_id = ${EventStoreSqliteSchema.countsAreOwn};');
+      _exec('COMMIT;');
+      return underWay;
+    } catch (_) {
+      _exec('ROLLBACK;');
+      rethrow;
+    }
+  }
+
   @override
   Future<int> requeueInFlight() async {
+    final int inherited = _dropInheritedCounts();
+
+    // Rows an earlier version stopped trying are tried again, once: from now
+    // on the cap below writes another reason.
+    _exec(
+      '''
+      UPDATE $_inboundTable
+      SET status = ?, requeue_count = 0, last_error = NULL
+      WHERE status = ? AND last_error = ?
+      ''',
+      <Object?>[_inboundPending, _inboundFailed, 'commit-ledger: exceeded requeue cap ($_maxInboundRequeues)'],
+    );
+    final int takenBack = (_select('SELECT changes() AS count').first['count'] as int?) ?? 0;
+
     // PRD-235C W4 — poison cap: a durable event whose app commit never succeeds
     // (commit_ledger keeps it PROCESSING) would otherwise be re-delivered every
     // session forever. Quarantine rows already requeued [_maxInboundRequeues]
@@ -1153,7 +1260,7 @@ class EventStoreSqlite
       ''',
       <Object?>[
         _inboundFailed,
-        'commit-ledger: exceeded requeue cap ($_maxInboundRequeues)',
+        'commit-ledger: requeue cap ($_maxInboundRequeues) reached',
         _inboundProcessing,
         _inboundProcessed,
         _inboundAcked,
@@ -1179,10 +1286,13 @@ class EventStoreSqlite
     if (requeued > 0) {
       _log(LogLevel.info, 'requeueInFlight requeued $requeued in-flight inbound row(s) from a previous session');
     }
+    if (takenBack > 0) {
+      _log(LogLevel.info, 'requeueInFlight took back $takenBack inbound row(s) an earlier version had stopped trying');
+    }
     if (quarantined > 0) {
       _log(LogLevel.warn, 'requeueInFlight quarantined $quarantined inbound row(s) exceeding the requeue cap ($_maxInboundRequeues)');
     }
-    return requeued;
+    return inherited + takenBack + requeued;
   }
 
   @override
@@ -1294,18 +1404,22 @@ class EventStoreSqlite
   @override
   Future<void> recordProcessed(String eventUuid) async {
     _log(LogLevel.debug, 'recordProcessed eventUuid=$eventUuid');
+    final int clears = _clears;
+    final int recordedAt = await _timestamp();
+    if (clears != _clears) return;
     _exec(
       '''
       INSERT OR IGNORE INTO $_processedTable (event_uuid, recorded_at)
       VALUES (?, ?)
       ''',
-      <Object?>[eventUuid, await _timestamp()],
+      <Object?>[eventUuid, recordedAt],
     );
   }
 
   @override
   Future<int> parkDecodedInbound(List<ParkedInboundEntry> entries) async {
     if (entries.isEmpty) return 0;
+    final int clears = _clears;
     final int parkedAt = await _timestamp();
     // Encode before the transaction: a payload that cannot be encoded is
     // refused here and its inbound row is left exactly as it was.
@@ -1317,59 +1431,131 @@ class EventStoreSqlite
         _log(LogLevel.error, 'parkDecodedInbound: payload not encodable, not parked: eventId=${entry.eventId}');
       }
     }
-    if (encoded.isEmpty) return 0;
+    // Cleared meanwhile: nothing comes back.
+    if (encoded.isEmpty || clears != _clears) return 0;
+    _mayWalHoldContent = true;
+    int parked = 0;
     _exec('BEGIN IMMEDIATE;');
     try {
-      for (final (ParkedInboundEntry entry, String payloadJson) in encoded) {
-        // The inbound row is the one that knows the wire `into` chat id; read
-        // it before the row goes, so a later hole still routes to its chat.
-        final sqlite.ResultSet inbound = _select('SELECT cleartext_chat_id FROM $_inboundTable WHERE event_id = ?', <Object?>[
-          entry.eventId,
-        ]);
-        final String? cleartextChatId = inbound.isEmpty ? entry.cleartextChatId : inbound.first['cleartext_chat_id'] as String?;
-        _exec(
-          '''
-          INSERT OR IGNORE INTO $_inboundParkedTable (
-            event_id, park_seq, event_name, sender_addr, timestamp, payload_json, awaits_durable_commit, redeliveries, parked_at,
-            cleartext_chat_id
-          )
-          VALUES (?, (SELECT COALESCE(MAX(park_seq), 0) + 1 FROM $_inboundParkedTable), ?, ?, ?, ?, ?, 0, ?, ?)
-          ''',
-          <Object?>[
-            entry.eventId,
-            entry.eventName,
-            entry.senderAddr,
-            entry.timestamp,
-            payloadJson,
-            entry.awaitsDurableCommit ? 1 : 0,
-            parkedAt,
-            cleartextChatId,
-          ],
-        );
-        // The inbound row holds ciphertext the ratchet has moved past: left
-        // there, requeueInFlight would re-decode it into a duplicate.
-        _exec('DELETE FROM $_inboundTable WHERE event_id = ?', <Object?>[entry.eventId]);
-        // The parked copy is the durable one now, so a server redelivery of the
-        // same event is dropped at ingest instead of re-decoded.
-        _exec('INSERT OR IGNORE INTO $_processedTable (event_uuid, recorded_at) VALUES (?, ?)', <Object?>[entry.eventId, parkedAt]);
+      // What is new goes before the next one of the list that is parked already, so the host's order holds; else to the end.
+      final List<(ParkedInboundEntry, String)> added = <(ParkedInboundEntry, String)>[];
+      void insertAdded({int? before}) {
+        if (added.isEmpty) return;
+        if (before != null) {
+          _exec('UPDATE $_inboundParkedTable SET park_seq = park_seq + ? WHERE park_seq >= ?', <Object?>[added.length, before]);
+        }
+        int seq = before ?? _select('SELECT COALESCE(MAX(park_seq), 0) + 1 FROM $_inboundParkedTable').first.columnAt(0) as int;
+        for (final (ParkedInboundEntry entry, String payloadJson) in added) {
+          parked += _insertParked(entry, payloadJson, parkedAt: parkedAt, parkSeq: seq++);
+        }
+        added.clear();
       }
+
+      for (final (ParkedInboundEntry, String) one in encoded) {
+        final ParkedInboundEntry entry = one.$1;
+        final sqlite.ResultSet present = _select('SELECT park_seq FROM $_inboundParkedTable WHERE event_id = ?', <Object?>[entry.eventId]);
+        if (present.isNotEmpty) {
+          insertAdded(before: present.first['park_seq'] as int);
+          _exec('UPDATE $_inboundParkedTable SET redeliveries = 0 WHERE event_id = ?', <Object?>[entry.eventId]);
+          parked++;
+        } else if (entry.origin != ParkedInboundOrigin.parked) {
+          added.add(one);
+        }
+      }
+      insertAdded();
       _exec('COMMIT;');
     } catch (e) {
       _exec('ROLLBACK;');
       _log(LogLevel.error, 'parkDecodedInbound failed (nothing parked): ${e.runtimeType}');
       rethrow;
     }
-    return encoded.length;
+    return parked;
+  }
+
+  /// Writes one parked entry in place of its inbound row. Returns 0 for one that needs that row and does not find it.
+  int _insertParked(ParkedInboundEntry entry, String payloadJson, {required int parkedAt, required int parkSeq}) {
+    // The inbound row is the one that knows the wire `into` chat id; read
+    // it before the row goes, so a later hole still routes to its chat.
+    final sqlite.ResultSet inbound = _select('SELECT cleartext_chat_id FROM $_inboundTable WHERE event_id = ?', <Object?>[entry.eventId]);
+    if (entry.origin == ParkedInboundOrigin.row && inbound.isEmpty) return 0;
+    final String? cleartextChatId = inbound.isEmpty ? entry.cleartextChatId : inbound.first['cleartext_chat_id'] as String?;
+    _exec(
+      '''
+      INSERT INTO $_inboundParkedTable (
+        event_id, park_seq, event_name, sender_addr, timestamp, payload_json, awaits_durable_commit, redeliveries, parked_at,
+        cleartext_chat_id
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      ON CONFLICT(event_id) DO NOTHING
+      ''',
+      <Object?>[
+        entry.eventId,
+        parkSeq,
+        entry.eventName,
+        entry.senderAddr,
+        entry.timestamp,
+        payloadJson,
+        entry.awaitsDurableCommit ? 1 : 0,
+        parkedAt,
+        cleartextChatId,
+      ],
+    );
+    // The inbound row holds ciphertext the ratchet has moved past: left
+    // there, requeueInFlight would re-decode it into a duplicate.
+    _exec('DELETE FROM $_inboundTable WHERE event_id = ?', <Object?>[entry.eventId]);
+    // The parked copy is the durable one now, so a server redelivery of the
+    // same event is dropped at ingest instead of re-decoded.
+    _exec('INSERT OR IGNORE INTO $_processedTable (event_uuid, recorded_at) VALUES (?, ?)', <Object?>[entry.eventId, parkedAt]);
+    return 1;
   }
 
   @override
   Future<List<ParkedInboundEntry>> getParkedInbound({int limit = 100, int afterParkSeq = 0}) async {
     if (limit <= 0) return <ParkedInboundEntry>[];
-    final sqlite.ResultSet rows = _select('SELECT * FROM $_inboundParkedTable WHERE park_seq > ? ORDER BY park_seq ASC LIMIT ?', <Object?>[
-      afterParkSeq,
-      limit,
-    ]);
-    return rows.map(_parkedEntryOf).toList(growable: false);
+    try {
+      final sqlite.ResultSet rows = _select('SELECT * FROM $_inboundParkedTable WHERE park_seq > ? ORDER BY park_seq ASC LIMIT ?', <Object?>[
+        afterParkSeq,
+        limit,
+      ]);
+      return rows.map(_parkedEntryOf).toList(growable: false);
+    } catch (_) {
+      return _readParkedOneByOne(limit: limit, afterParkSeq: afterParkSeq);
+    }
+  }
+
+  /// AM-5301 — so that one which cannot be read does not take the others along. Throws when nothing can be read at all.
+  List<ParkedInboundEntry> _readParkedOneByOne({required int limit, required int afterParkSeq}) {
+    final sqlite.ResultSet rows = _select(
+      'SELECT event_id, event_name, sender_addr, park_seq, cleartext_chat_id, CAST(timestamp AS INTEGER) AS timestamp, '
+      'CAST(awaits_durable_commit AS INTEGER) AS awaits, CAST(redeliveries AS INTEGER) AS redeliveries, '
+      'CAST(hole_shown AS INTEGER) AS hole_shown FROM $_inboundParkedTable WHERE park_seq > ? ORDER BY park_seq ASC LIMIT ?',
+      <Object?>[afterParkSeq, limit],
+    );
+    return <ParkedInboundEntry>[
+      for (final sqlite.Row row in rows)
+        _readParked(row['event_id'] as String) ??
+            ParkedInboundEntry(
+              eventId: row['event_id'] as String,
+              eventName: row['event_name'] as String,
+              senderAddr: row['sender_addr'] as String?,
+              timestamp: row['timestamp'] as int,
+              payload: const <String, dynamic>{},
+              awaitsDurableCommit: row['awaits'] != 0,
+              redeliveries: row['redeliveries'] as int,
+              isHoleShown: row['hole_shown'] != 0,
+              cleartextChatId: row['cleartext_chat_id'] as String?,
+              parkSeq: row['park_seq'] as int,
+              isReadable: false,
+            ),
+    ];
+  }
+
+  ParkedInboundEntry? _readParked(String eventId) {
+    try {
+      return _parkedEntryOf(_select('SELECT * FROM $_inboundParkedTable WHERE event_id = ?', <Object?>[eventId]).single);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -1395,20 +1581,34 @@ class EventStoreSqlite
       payload: payload is Map<String, dynamic> ? payload : <String, dynamic>{},
       awaitsDurableCommit: (row['awaits_durable_commit'] as int) != 0,
       redeliveries: row['redeliveries'] as int,
+      isHoleShown: (row['hole_shown'] as int) != 0,
+      parkedAt: row['parked_at'] as int,
       cleartextChatId: row['cleartext_chat_id'] as String?,
       parkSeq: row['park_seq'] as int,
     );
   }
 
   @override
+  Future<void> markParkedAnswered(String eventId) async {
+    _mayWalHoldContent = true;
+    _exec('UPDATE $_inboundParkedTable SET redeliveries = 0 WHERE event_id = ?', <Object?>[eventId]);
+  }
+
+  @override
+  Future<bool> markParkedHoleShown(String eventId) async {
+    _mayWalHoldContent = true;
+    _exec('UPDATE $_inboundParkedTable SET hole_shown = 1 WHERE event_id = ? AND hole_shown = 0', <Object?>[eventId]);
+    return _select('SELECT changes() AS count').first['count'] == 1;
+  }
+
+  @override
   Future<void> markParkedRedelivered(String eventId) async {
+    _mayWalHoldContent = true;
     _exec('UPDATE $_inboundParkedTable SET redeliveries = redeliveries + 1 WHERE event_id = ?', <Object?>[eventId]);
   }
 
   @override
-  Future<void> deleteParked(String eventId) async {
-    _exec('DELETE FROM $_inboundParkedTable WHERE event_id = ?', <Object?>[eventId]);
-  }
+  Future<void> deleteParked(String eventId) async => _dropParked(eventId);
 
   @override
   Future<int> evictProcessedBefore(int cutoffTimestamp) async {

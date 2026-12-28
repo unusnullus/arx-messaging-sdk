@@ -19,11 +19,14 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import time
-import urllib.request
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 JOB_NAME = 'feature-tests'
+API = 'https://api.github.com'
 
 # A run created longer ago than this is never waited for. GitHub can leave a
 # run `queued` forever (two from 2026-08 still were when this shipped), and a
@@ -58,10 +61,20 @@ def blocking_runs(runs, jobs_of, me, now=None):
     return sorted(blockers)
 
 
-def _get(url, token):
-    req = urllib.request.Request(url, headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.load(resp)
+class NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _get(repo, path, token):
+    req = Request(f'{API}/repos/{repo}/actions/{path}', headers={'Accept': 'application/vnd.github+json'})
+    req.add_unredirected_header('Authorization', f'Bearer {token}')
+    try:
+        with build_opener(NoRedirects).open(req, timeout=30) as resp:
+            return json.load(resp)
+    except HTTPError as error:
+        error.close()
+        raise
 
 
 def main():
@@ -73,26 +86,32 @@ def main():
     if args.self_test:
         return _self_test()
 
-    api = os.environ.get('GITHUB_API_URL', 'https://api.github.com')
     repo = os.environ['GITHUB_REPOSITORY']
+    if os.environ.get('GITHUB_API_URL', API).rstrip('/') != API:
+        sys.exit('This queue requires the GitHub.com API.')
+    if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+', repo) or repo.endswith(('/.', '/..')):
+        sys.exit('Expected GITHUB_REPOSITORY in owner/repository form.')
     me = int(os.environ['GITHUB_RUN_ID'])
     token = os.environ['GITHUB_TOKEN']
-    workflow_id = _get(f'{api}/repos/{repo}/actions/runs/{me}', token)['workflow_id']
+    try:
+        workflow_id = int(_get(repo, f'runs/{me}', token)['workflow_id'])
+    except (OSError, ValueError, KeyError, TypeError):
+        sys.exit('Cannot identify the current GitHub Actions workflow.')
 
     deadline = time.time() + args.timeout
     while True:
         try:
             runs = []
             for status in NOT_FINISHED:
-                page = _get(f'{api}/repos/{repo}/actions/workflows/{workflow_id}/runs?status={status}&per_page=100', token)
+                page = _get(repo, f'workflows/{workflow_id}/runs?status={status}&per_page=100', token)
                 runs.extend(page.get('workflow_runs', []))
             blockers = blocking_runs(
                 runs,
-                lambda run_id: _get(f'{api}/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100', token).get('jobs', []),
+                lambda run_id: _get(repo, f'runs/{run_id}/jobs?per_page=100', token).get('jobs', []),
                 me,
             )
         except Exception as e:  # noqa: BLE001 -- a flaky API read waits and retries, never skips the lock
-            print(f'GitHub API read failed, retrying: {e}', flush=True)
+            print(f'GitHub API read failed ({type(e).__name__}), retrying.', flush=True)
             blockers = None
         if blockers == []:
             print('No earlier feature-tests job is running: starting.', flush=True)

@@ -5,11 +5,14 @@ import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
 
-import 'utils/test_account_pool.dart' show productionRegistrationRefusal;
 import 'utils/dev_defaults.dart';
+import 'utils/registration_cli.dart';
 import 'utils/registration_helper.dart';
+import 'utils/test_account_pool.dart' show productionRegistrationRefusal;
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> args) => runRegistrationCli(() => _register(args));
+
+Future<void> _register(List<String> args) async {
   final _Config config = _Config.fromArgs(args);
   if (config.showHelp) {
     _printUsage();
@@ -34,58 +37,45 @@ Future<void> main(List<String> args) async {
   }
 
   const RegistrationHelper helper = RegistrationHelper();
-  final RegisteredIdentity identity;
-  try {
-    identity = await helper.registerIdentity(
-      RegistrationRequest(
-        baseUrl: config.baseUrl,
-        mode: config.mode,
-        apiUserAgentPrefix: config.apiUserAgentPrefix,
-        appVersion: config.appVersion,
-        buildNumber: config.buildNumber,
-        mtlsSecret: config.mtlsSecret,
-        generateWallet: config.generateWallet,
-        publicAddress: config.publicAddress,
-        privateKey: config.privateKey,
-        firebaseToken: config.firebaseToken,
-        installationToken: config.installationToken,
-      ),
-      logger: config.verbose ? (String message, [Map<String, dynamic>? details]) => _log(config, message, details) : null,
-    );
-  } on TokenRegistrationException catch (error) {
-    stderr.writeln('[register_token_dart] $error');
-    if (error.responseBody != null && error.responseBody!.isNotEmpty) {
-      stderr.writeln(error.responseBody);
-    }
-    exitCode = 1;
-    return;
-  }
+  final RegisteredIdentity identity = await helper.registerIdentity(
+    RegistrationRequest(
+      baseUrl: config.baseUrl,
+      mode: config.mode,
+      apiUserAgentPrefix: config.apiUserAgentPrefix,
+      appVersion: config.appVersion,
+      buildNumber: config.buildNumber,
+      mtlsSecret: config.mtlsSecret,
+      generateWallet: config.generateWallet,
+      publicAddress: config.publicAddress,
+      privateKey: config.privateKey,
+      firebaseToken: config.firebaseToken,
+      installationToken: config.installationToken,
+    ),
+    logger: config.verbose ? _logProgress : null,
+  );
 
-  final Map<String, dynamic> output = <String, dynamic>{
-    'mode': identity.mode.name,
-    'baseUrl': identity.baseUrl,
-    'publicAddress': identity.publicAddress,
-    'privateKey': identity.privateKey,
+  final Map<String, Object?> output = <String, Object?>{
+    if (config.outputJson || !config.showSecrets) 'mode': identity.mode.name,
+    if (config.showSecrets) ...{
+      if (config.outputJson) 'baseUrl': identity.baseUrl,
+      'username': identity.username,
+      'accessToken': identity.accessToken,
+      'publicAddress': identity.publicAddress,
+      'privateKey': identity.privateKey,
+    },
     'walletGenerated': identity.walletGenerated,
-    'username': identity.username,
-    'accessToken': identity.accessToken,
-    'wipeCode': identity.wipeCode,
+    if (config.showSecrets) 'wipeCode': identity.wipeCode,
     'inactivityWipeDays': identity.inactivityWipeDays,
   };
-
   if (config.outputJson) {
     stdout.writeln(jsonEncode(output));
   } else {
-    stdout.writeln('username=${output['username']}');
-    stdout.writeln('accessToken=${output['accessToken']}');
-    stdout.writeln('publicAddress=${output['publicAddress']}');
-    stdout.writeln('privateKey=${output['privateKey']}');
-    stdout.writeln('walletGenerated=${output['walletGenerated']}');
-    stdout.writeln('wipeCode=${output['wipeCode']}');
-    stdout.writeln('inactivityWipeDays=${output['inactivityWipeDays']}');
+    for (final entry in output.entries) {
+      stdout.writeln('${entry.key}=${entry.value}');
+    }
   }
 
-  _log(config, 'completed successfully');
+  if (config.verbose) _logProgress('completed successfully');
 }
 
 class _Config {
@@ -97,6 +87,7 @@ class _Config {
   final bool generateWallet;
   final bool verbose;
   final bool outputJson;
+  final bool showSecrets;
   final bool showHelp;
   final String apiUserAgentPrefix;
   final String mtlsSecret;
@@ -116,6 +107,7 @@ class _Config {
     required this.generateWallet,
     required this.verbose,
     required this.outputJson,
+    required this.showSecrets,
     required this.showHelp,
     required this.apiUserAgentPrefix,
     required this.mtlsSecret,
@@ -136,6 +128,7 @@ class _Config {
       generateWallet: (parsed['generate-wallet'] ?? 'false').toLowerCase() == 'true',
       verbose: (parsed['verbose'] ?? 'false').toLowerCase() == 'true',
       outputJson: (parsed['json'] ?? 'false').toLowerCase() == 'true',
+      showSecrets: parsed['show-secrets'] == 'true',
       showHelp: parsed.containsKey('help') || parsed.containsKey('h'),
       apiUserAgentPrefix: parsed['api-user-agent-prefix'] ?? kDefaultApiUserAgentPrefix,
       mtlsSecret: parsed['mtls-secret'] ?? kDefaultMtlsSecret,
@@ -146,6 +139,9 @@ class _Config {
   }
 
   String? validate() {
+    if (generateWallet && !showSecrets && ((publicAddress ?? '').isEmpty || (privateKey ?? '').isEmpty)) {
+      return 'Generating a wallet requires --show-secrets so you can save the new key. Use a private terminal.';
+    }
     if (!generateWallet && (publicAddress ?? '').isEmpty) {
       return 'Missing required --public-address.';
     }
@@ -156,13 +152,9 @@ class _Config {
   }
 }
 
-void _log(_Config config, String message, [Map<String, dynamic>? details]) {
-  if (!config.verbose) return;
-  if (details == null) {
-    stdout.writeln('[register_token_dart][verbose] $message');
-    return;
-  }
-  stdout.writeln('[register_token_dart][verbose] $message: ${jsonEncode(details)}');
+// Progress labels are fixed by WalletRegistrationUtil. Details can include the endpoint.
+void _logProgress(String message, [Map<String, dynamic>? details]) {
+  stderr.writeln('[register_token_dart][verbose] $message');
 }
 
 Map<String, String> _parseArgs(List<String> args) {
@@ -192,7 +184,7 @@ void _printUsage() {
 register_token_dart: pure Dart register/restore utility.
 
 Usage:
-  dart run tools/register_token_dart.dart [options]
+  dart run --verbosity=error tools/register_token_dart.dart [options]
 
 Required:
   --public-address=<wallet_public_address>
@@ -204,30 +196,34 @@ Options:
                                              production needs COMM_PIPE_ALLOW_REGISTER=1)
   --installation-token=<64 hex>              (default: a new one, i.e. a new device;
                                              restore with the enrolled one re-keys it)
-  --base-url=$kDefaultBaseUrl (default: PRODUCTION backend)
+  --base-url=$kDefaultBaseUrl (default: local server)
   --firebase-token=<token>                   (default: empty string)
   --generate-wallet=true|false               (default: false)
-  --api-user-agent-prefix=<prefix>           (default from dev env API_USER_AGENT)
+  --api-user-agent-prefix=<prefix>           (default: $kDefaultApiUserAgentPrefix)
   --app-version=<semver>                     (default: 0.0.0)
   --build-number=<build>                     (default: 0)
-  --mtls-secret=<secret>                     (default from dev env MTSL_SECRET)
+  --mtls-secret=<secret>                     (default: empty string)
   --verbose=true|false                       (default: false)
   --json=true|false                          (default: false)
+                                             Use dart run --verbosity=error for clean JSON.
+  --show-secrets                            Include credentials and account details in stdout.
+                                            Required for new wallets. Use only in a private
+                                            terminal and keep the output out of logs.
   --help
 
 Examples:
-  dart run tools/register_token_dart.dart \\
+  dart run --verbosity=error tools/register_token_dart.dart \\
     --public-address=<address> \\
     --private-key=<private_key>
 
-  dart run tools/register_token_dart.dart \\
+  dart run --verbosity=error tools/register_token_dart.dart \\
     --mode=restore \\
     --public-address=<address> \\
     --private-key=<private_key> \\
     --json=true
 
-  dart run tools/register_token_dart.dart \\
-    --generate-wallet=true \\
+  dart run --verbosity=error tools/register_token_dart.dart \\
+    --generate-wallet=true --show-secrets \\
     --verbose=true \\
     --json=true
 ''');

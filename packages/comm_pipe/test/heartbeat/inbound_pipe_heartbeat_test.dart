@@ -412,6 +412,18 @@ void main() {
       await fetch.dispose();
     });
 
+    test('AM-5290: the heartbeat keeps the delays of an outage, a reconnect the host asks for begins anew', () async {
+      final _StaleConnectedTransport stale = _StaleConnectedTransport();
+      final InboundPipe pipe = buildPipe(interval: const Duration(milliseconds: 60), overrideTransport: stale);
+      await pipe.start(processInterval: const Duration(hours: 1));
+      await pipe.forceRealtimeReconnect(reason: 'network-path-change');
+      expect(stale.rebuildsKeepingBackoff, <bool>[false]);
+      await Future<void>.delayed(const Duration(milliseconds: 260));
+      pipe.stop();
+      expect(stale.rebuildsKeepingBackoff.skip(1), isNotEmpty);
+      expect(stale.rebuildsKeepingBackoff.skip(1), everyElement(isTrue));
+    });
+
     test('stop halts the probe — no heartbeat after stop', () async {
       final InboundPipe pipe = buildPipe(interval: const Duration(milliseconds: 60));
       await pipe.start(processInterval: const Duration(hours: 1));
@@ -495,6 +507,13 @@ class _RecordingInboundTransport extends InboundTransport {
 class _StaleConnectedTransport extends InboundTransport {
   final StreamController<RawInboundEvent> _c = StreamController<RawInboundEvent>.broadcast();
   int reconnectCount = 0;
+  final List<bool> rebuildsKeepingBackoff = <bool>[];
+
+  @override
+  Future<void> rebuild({bool keepBackoff = false}) {
+    rebuildsKeepingBackoff.add(keepBackoff);
+    return reconnect();
+  }
 
   @override
   Stream<RawInboundEvent> get events => _c.stream;

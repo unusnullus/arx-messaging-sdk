@@ -58,6 +58,42 @@ class CypherKeyDao {
     }
   }
 
+  /// AM-5305 — forces everything committed so far to the storage device.
+  ///
+  /// The connection runs WAL with `synchronous = NORMAL`: a commit is only handed to the system. A commit with FULL syncs the
+  /// WAL, and with it every commit before. This one rewrites the schema version as it is, which writes a page and changes nothing.
+  /// `fullfsync` matters on Apple systems only, where a plain sync ends in the drive's cache.
+  Future<void> writeThrough() async {
+    if (Zone.current[_transactionKey] != null) throw StateError('writeThrough must not run inside a Signal transaction');
+    final int watchId = SignalKeyActivityWatch.note('writeThrough', mutating: true);
+    try {
+      await _redactSql(() => _db.writeLock((SqliteWriteContext writer) => writer.computeWithDatabase(_writeThrough)));
+    } finally {
+      SignalKeyActivityWatch.done(watchId);
+    }
+  }
+
+  /// On the database's isolate in one piece, not statement by statement with a wait for each.
+  static Future<void> _writeThrough(CommonDatabase db) async {
+    final int synchronous = db.select('PRAGMA synchronous').single.columnAt(0) as int;
+    final int fullfsync = db.select('PRAGMA fullfsync').single.columnAt(0) as int;
+    try {
+      db
+        ..execute('PRAGMA synchronous = FULL')
+        ..execute('PRAGMA fullfsync = ON')
+        ..execute('BEGIN IMMEDIATE');
+      final int version = db.select('PRAGMA user_version').single.columnAt(0) as int;
+      db
+        ..execute('PRAGMA user_version = $version')
+        ..execute('COMMIT');
+    } finally {
+      if (!db.autocommit) db.execute('ROLLBACK');
+      db
+        ..execute('PRAGMA synchronous = $synchronous')
+        ..execute('PRAGMA fullfsync = $fullfsync');
+    }
+  }
+
   CypherKeyDao(this._db);
 
   /// Business outbox only: borrow THIS database's already opened transaction

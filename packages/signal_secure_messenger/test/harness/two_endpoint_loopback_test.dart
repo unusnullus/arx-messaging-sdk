@@ -54,7 +54,7 @@ class LoopbackInbound implements InboundTransport {
 
   /// PRD-253 — no separate client to discard in a loopback; reconnect is equivalent.
   @override
-  Future<void> rebuild() => reconnect();
+  Future<void> rebuild({bool keepBackoff = false}) => reconnect();
 
   @override
   Future<void> waitForConnection({Duration timeout = const Duration(seconds: 10)}) async {}
@@ -289,6 +289,31 @@ void main() {
       try {
         tmp.deleteSync(recursive: true);
       } catch (_) {}
+    });
+
+    test('a stop before a start got through the store: it stays stopped, and the next start receives and sends', () async {
+      for (final Endpoint end in <Endpoint>[alice, bob]) {
+        end.messenger.stop();
+        // A pass still under way would do what the start waits for here.
+        await pumpEventQueue();
+        final Future<void> starting = end.messenger.start();
+        end.messenger.stop();
+        await starting;
+        await pumpEventQueue();
+        expect((end.inbound.isConnected, end.messenger.connectionState), (false, CommPipeConnectionState.disconnected));
+        await end.messenger.start();
+        expect(end.messenger.connectionState, CommPipeConnectionState.connected);
+      }
+      for (final (Endpoint from, Endpoint to) in <(Endpoint, Endpoint)>[(alice, bob), (bob, alice)]) {
+        await from.messenger.send(
+          type: TestEventTypes.directMessage,
+          payload: <String, dynamic>{'text': 'hello', 'message_id': 'from-${from.addr}'},
+          recipients: <String>[to.addr],
+        );
+        await from.messenger.flush();
+        await _waitUntil(() => to.received.isNotEmpty);
+        expect(to.received.map((Envelope e) => e.payload['text']), <String>['hello']);
+      }
     });
 
     test('a 1:1 message travels A→B end-to-end (real crypto) and is delivered exactly once', () async {

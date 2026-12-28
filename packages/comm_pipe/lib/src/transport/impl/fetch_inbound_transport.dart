@@ -170,8 +170,8 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
         }
         // AM-3269 — this break used to fall through to the "fetch drained N"
         // line below, reporting a COMPLETE drain. The events past `emitted`
-        // were already consumed from the server by the GET and will not be
-        // re-offered; saying `done` here is what made the loss invisible.
+        // stay on the server until they are acknowledged, and come with a
+        // later fetch; saying `done` here is what made the gap invisible.
         if (_disposed || _controller.isClosed) {
           truncated = true;
           break;

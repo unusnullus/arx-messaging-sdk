@@ -155,8 +155,10 @@ class CommPipeConfig {
   /// before [onQuarantined]), with the same event: a host persists its
   /// placeholder here, so a crash or reload in between cannot retire the row
   /// with no placeholder. If it throws, the row is not retired but
-  /// rescheduled, and reported again. `null` (the default, native) changes
-  /// nothing.
+  /// rescheduled, and reported again. AM-5301 — a failure the host reported
+  /// itself (`confirmInboundFailed`) can only come again with
+  /// [wasContentCommitted]; without that, [onQuarantined] is told at once.
+  /// `null` (the default) changes nothing.
   final Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine;
 
   /// PRD-235B Phase C — commit-ledger gate. When it returns true for an event
@@ -175,6 +177,14 @@ class CommPipeConfig {
   /// "not handled".
   final Future<bool> Function(String eventId)? wasHandledElsewhere;
 
+  /// AM-5301 — whether the decoded payload of an inbound event may be kept in the event store until the host confirms its
+  /// commit. The pipe asks for durable content only ([awaitInboundCommit]), after the decode and before the one-time key it
+  /// used is settled, so the content survives an end of the process at any moment. It is kept as plaintext in the event
+  /// store's file: answer `false` for whatever must never be written down. Everything that encrypts or decrypts waits for the
+  /// answer, so give it at once, and never by way of the messenger.
+  /// `null` (the default) or an error keeps nothing.
+  final FutureOr<bool> Function(EventType type, Map<String, dynamic> payload, String? sender)? mayKeepDecoded;
+
   /// AM-4509 (PRD-329 D7) — the host's lease around a decode pass: the push handler and the app can both advance the Signal
   /// ratchet, so they must never decode at once. The pipe awaits it once per pass over the pending rows (only when there is
   /// work) and calls the returned callback when the pass ends. It returns `null` when the lease could not be had: the pass
@@ -192,6 +202,12 @@ class CommPipeConfig {
   /// received). A host that backs both hooks with one lock that is not reentrant within the process must let a holder in
   /// this process join it, or such a send waits for its own pass.
   final Future<void Function()?> Function()? acquireEncodeLease;
+
+  /// AM-5305 — called when encrypted events are stored, and before a batch leaves that has others: returns once the state the
+  /// codec advanced for them is on the storage device, so that the next start goes on where this one stopped. One call covers
+  /// every event encoded before it. When it fails or hangs, and while the host is being suspended, they leave anyway. Goes by the
+  /// event's own type, not by an encryption policy that differs from it.
+  final Future<void> Function()? settleEncoded;
 
   /// AM-2066 — set membership only, independent of any feature flag: is this a
   /// content type the app persists? Lets the pipe tell "not durable content"
@@ -232,8 +248,10 @@ class CommPipeConfig {
     this.isDurableContent,
     this.wasContentCommitted,
     this.wasHandledElsewhere,
+    this.mayKeepDecoded,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
+    this.settleEncoded,
   });
 
   /// PRD-CP-43 — assembled [HeartbeatConfig] for the inbound pipe.
@@ -259,7 +277,7 @@ enum CommPipeConnectionState { idle, connecting, connected, disconnected, failed
 /// );
 /// await pipe.start();
 /// ```
-class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
+class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, KeptInboundRetry {
   final CommPipeConfig config;
   final CodecRegistry _codecs;
   final StatusTracker _statusTracker;
@@ -347,6 +365,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       clock: clock,
       onLog: config.outboundOnLog,
       acquireEncodeLease: config.acquireEncodeLease,
+      settleEncoded: config.settleEncoded,
     );
 
     final InboundPipe inbound = InboundPipe(
@@ -372,6 +391,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
       isDurableContent: config.isDurableContent,
       wasContentCommitted: config.wasContentCommitted,
       wasHandledElsewhere: config.wasHandledElsewhere,
+      mayKeepDecoded: config.mayKeepDecoded,
       acquireDecodeLease: config.acquireDecodeLease,
     );
 
@@ -430,6 +450,9 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   /// content commit — see [InboundPipe.confirmFailed].
   Future<void> confirmInboundFailed(String eventId, String reason) => _inbound.confirmFailed(eventId, reason);
 
+  @override
+  Future<bool> retryKeptInbound(String eventId, String reason) => _inbound.retryKept(eventId, reason);
+
   /// Stop both pipes. Safe to call multiple times.
   /// Whether the inbound pass is halted for suspend (see [quiesceForSuspend]).
   bool get debugInboundHaltedForSuspend => _inbound.isHaltedForSuspend;
@@ -455,7 +478,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   }
 
   /// Prepares the pipe for OS suspension: stops accepting new work (when
-  /// [stopTransports]), awaits the in-flight inbound pass, then reclaims WAL.
+  /// [stopTransports]), awaits the in-flight inbound pass and a write to the key
+  /// store that runs behind outbound events, then reclaims WAL.
   ///
   /// [stopTransports] must be `false` while a call is live — inbound signaling
   /// has to survive the pause. The drain and the checkpoint still run.
@@ -488,7 +512,11 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
         _inbound.haltForSuspend();
       }
     }
-    final bool drained = await _inbound.drainForSuspend(timeout: drainTimeout);
+    final (bool drained, _) = await (
+      _inbound.drainForSuspend(timeout: drainTimeout),
+      // AM-5305 — the write behind outbound events goes to the key store, which the host closes off after this.
+      _outbound.quiesceForSuspend(timeout: drainTimeout),
+    ).wait;
     bool checkpointed = false;
     final EventStore? store = _store;
     if (store == null) {
@@ -517,6 +545,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   ///
   /// Safe to call when no store is attached. Errors are swallowed by the host.
   Future<void> resumeFromSuspend() async {
+    _outbound.resumeFromSuspend();
     final EventStore? store = _store;
     if (store != null) {
       await store.configureAutoReclaim(enabled: true);
@@ -545,6 +574,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   Future<void> clearStore() async {
     final EventStore? store = _store;
     if (store == null) return;
+    _inbound.discardRunning();
+    _outbound.discardRunning();
     await store.clear();
   }
 
@@ -609,7 +640,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   ///
   /// Returns the number of entries picked up by this pass (PRD-224 — a
   /// concurrent internal pass no longer makes this a silent no-op; the call
-  /// waits for it and then runs its own pass).
+  /// waits for it and then runs its own pass). That is also 0 when the store
+  /// cannot be written just then: the entries wait for the next pass.
   Future<int> processInbound() => _inbound.processQueue();
 
   /// PRD-125 §9.2.1 — Force a single best-effort catch-up fetch via
@@ -709,7 +741,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking {
   /// [metadataKey] equal to [metadataValue].
   ///
   /// Survives a restart: the queue is matched in the store, not against
-  /// in-memory tickets. Events already in flight are left untouched.
+  /// in-memory tickets. The request of an event already in flight goes on and
+  /// is not counted; when it does not succeed, the event is not sent again.
   ///
   /// Returns the number of cancelled events.
   Future<int> cancelPendingByMetadata(String metadataKey, String metadataValue) =>

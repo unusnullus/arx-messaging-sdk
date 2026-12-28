@@ -1238,17 +1238,17 @@
       "source_path": "packages/comm_pipe/doc/ARCHITECTURE.md",
       "path": "packages/comm_pipe/doc/ARCHITECTURE.md",
       "source_sha256": "1b5cb35ec16a11da4538185fe30d82443dd3a9ba89b66be23cbad61dc13c7001",
-      "candidate_sha256": "0b0a07b68aa4776361d23a519a386f535bfb1a8bba4519ece05e5fe0d5587e52",
+      "candidate_sha256": "8bb07ddfc8cfe736f4fdb19209107ab4f49549c27b37c3a2d404384676a09fac",
       "adaptation": null,
-      "sdk_change": "Describe transport and storage contracts without internal planning references."
+      "sdk_change": "Describe transport and storage contracts without internal planning references. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
     },
     {
       "source_path": "packages/comm_pipe/doc/GUIDE.md",
       "path": "packages/comm_pipe/doc/GUIDE.md",
       "source_sha256": "7c1d4f7f3524f26125ac888b08c583e649186da5187180516a31b2fca3342ef2",
-      "candidate_sha256": "9e376c1742b403c9e820067c33dc8d5a13bfc3e214f32edb922a5b039545b8a5",
+      "candidate_sha256": "53dd1adfcb0cd3a0db1c341fcba0a5b73e99c96b26b5767892b5ba461fd0b81f",
       "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments.",
-      "sdk_change": "Describe transport and storage contracts without internal planning references."
+      "sdk_change": "Describe transport and storage contracts without internal planning references. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
     },
     {
       "source_path": "packages/comm_pipe/doc/protocol.md",
@@ -1283,8 +1283,9 @@
       "source_path": "packages/comm_pipe/lib/src/codec/base64_wrapper_codec.dart",
       "path": "packages/comm_pipe/lib/src/codec/base64_wrapper_codec.dart",
       "source_sha256": "1e2f7095091bd80b1947629393f2bd8d9fb26e79d88610998461722ff7249187",
-      "candidate_sha256": "1e2f7095091bd80b1947629393f2bd8d9fb26e79d88610998461722ff7249187",
-      "adaptation": null
+      "candidate_sha256": "9277c7097ee4b382a31b8f7aa976239a2022c3cb0d98c1c50c210817f965371a",
+      "adaptation": null,
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/codec/codec_decrypt_failure.dart",
@@ -1312,8 +1313,9 @@
       "source_path": "packages/comm_pipe/lib/src/codec/event_codec.dart",
       "path": "packages/comm_pipe/lib/src/codec/event_codec.dart",
       "source_sha256": "968d4bb7e83e137bb4d6f83b5d08eea102fd8f4be39fc7c37da9bda43bf5f922",
-      "candidate_sha256": "968d4bb7e83e137bb4d6f83b5d08eea102fd8f4be39fc7c37da9bda43bf5f922",
-      "adaptation": null
+      "candidate_sha256": "13dbea09f985db1b7cca1e102a7ad620158f163c4c5436872c8913bf6205049b",
+      "adaptation": null,
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/codec/passthrough_codec.dart",
@@ -1326,18 +1328,18 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "38561986d9f3b883c5a5f1ee396c140f2fc4981740d200d0cd7957706c322a5d",
+      "candidate_sha256": "9fb246d41135ceee805b9528a3309800d95f4c0340b4de20fbd6f1d74cd0adf5",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5305: CommPipeConfig.settleEncoded, passed to the OutboundPipe; quiesceForSuspend waits for a write that runs, and clearStore discards what is in hand. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5405: an event cancelled during its request is not sent again when that request fails."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
       "source_sha256": "acd7770f7d3c5bab62947e3254d48ea3ab17198519e01ffc600f2e605a6f48db",
-      "candidate_sha256": "9b19c0b4bb22ee37b14a19c362a5181e958a765ce409fddd7868bbf5a4090f4c",
+      "candidate_sha256": "0622135b5c8aae5b570336feaf4f0080afd272f17df6847ac5aeca4a0b284f35",
       "adaptation": null,
-      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere and acquireDecodeLease into the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient."
+      "sdk_change": "AM-4509: passes CommPipeConfig.wasHandledElsewhere and acquireDecodeLease into the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5305: Pass CommPipeConfig.settleEncoded to the OutboundPipe. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/heartbeat/heartbeat_controller.dart",
@@ -1359,17 +1361,18 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/dispatcher.dart",
       "path": "packages/comm_pipe/lib/src/inbound/dispatcher.dart",
       "source_sha256": "21f02ecbca262d6a195d614845556a8f1e9d40479381c6fd2829b39dbc8eb8ac",
-      "candidate_sha256": "21f02ecbca262d6a195d614845556a8f1e9d40479381c6fd2829b39dbc8eb8ac",
-      "adaptation": null
+      "candidate_sha256": "75d558e7121c09d654983cb4687811493e31ca8b66537caa779c838e45959d0a",
+      "adaptation": null,
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "8c93def7be69c7736d27c7c6defb8122a7ef29145bf23aaf3fe766abd769fc22",
+      "candidate_sha256": "41c26f550dbb60819f55c48527b3ba6ef54a1b7d45993cbc3d04c6ca213d8a08",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook. AM-5355: An arrival starts a pass at once, 250 ms after the pass before it at the earliest. What was handed over with nothing to confirm it stays in hand for a second at least, and only other passes than those of an arrival take it out."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1382,8 +1385,9 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/parked_inbound.dart",
       "path": "packages/comm_pipe/lib/src/inbound/parked_inbound.dart",
       "source_sha256": "dd4e1e7af1bc015193a9b6ae754a7b37eaf7e04946781bbb9ee1fbd8142f8198",
-      "candidate_sha256": "dd4e1e7af1bc015193a9b6ae754a7b37eaf7e04946781bbb9ee1fbd8142f8198",
-      "adaptation": null
+      "candidate_sha256": "f171f6fa3be80569fd22c0901581d32bfcb8dea86725c5926a5c3bc05a24054d",
+      "adaptation": null,
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/quarantined_inbound_event.dart",
@@ -1403,17 +1407,17 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "path": "packages/comm_pipe/lib/src/outbound/batcher.dart",
       "source_sha256": "39fc1725dd517fb58cc05c1d682d770f71d08765c25d68dd97f2c56fc677cf39",
-      "candidate_sha256": "b7301c864f713f754e433aec7ba823812e16114e36a811d1eacafd6ad5dde100",
+      "candidate_sha256": "f0b6b23a9bbd5d3b4efc5eb68b994be8e73a6e2048668dbbd6a56709f804aa22",
       "adaptation": null,
-      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes. AM-5007 (PRD-336): the same cap, 49152, for the four encrypted 1:1 call nodes that carry an SDP or a candidate list (calls.e2e.offer, accept, renegotiate, candidates). AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5492 (PRD-319D): the same cap as sync.secure_items, 65536, for sync.ai_history."
+      "sdk_change": "Add per-node payload caps for the group-call ring and signal nodes. AM-5007 (PRD-336): the same cap, 49152, for the four encrypted 1:1 call nodes that carry an SDP or a candidate list (calls.e2e.offer, accept, renegotiate, candidates). AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5492 (PRD-319D): the same cap as sync.secure_items, 65536, for sync.ai_history."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "55c6a9ff48fa1e9d39ad9ac8c8157b62ea1dc8ebe0eb617acccef127afd8ba29",
+      "candidate_sha256": "8c6fc881b987e6ba5217e413b8b4b89c4b9859353067999298727d82e253d272",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5438: an event that a newer one replaced during its request is not sent again when that request fails."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -1433,8 +1437,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/send_options.dart",
       "path": "packages/comm_pipe/lib/src/outbound/send_options.dart",
       "source_sha256": "2fa022ee6c57bf4a75aaca09a864f0da195f1f14dca1d7c13d2fc67f629277d6",
-      "candidate_sha256": "2fa022ee6c57bf4a75aaca09a864f0da195f1f14dca1d7c13d2fc67f629277d6",
-      "adaptation": null
+      "candidate_sha256": "b86a42ef07b7f8302df2f423840eb3b16f13a4e2e584b5cff86dc9030f4ae176",
+      "adaptation": null,
+      "sdk_change": "AM-5438: say what happens to a replaced event whose request is on its way."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/status/status_tracker.dart",
@@ -1447,24 +1452,25 @@
       "source_path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "path": "packages/comm_pipe/lib/src/store/event_store.dart",
       "source_sha256": "9c7dda2cc7640e14c9d122a7473d883e19c6c782b2b93576d3d7e1f64fbf5a37",
-      "candidate_sha256": "7b5427f314540f36644b23598ff96d1e838a8ba420a89cded5ab8a7f64a910f4",
+      "candidate_sha256": "6650a39854388c17abdb70eb84b666efdbd6b9940a5edf8409621b2a15a85e70",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the doc comment of dequeueReady names the encrypted 1:1 call types served in tier 1. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5007 (PRD-336): the doc comment of dequeueReady names the encrypted 1:1 call types served in tier 1. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "dda8e8948215bbcb21673799ccd00482611dc1a2eeec554e3b85d7382a3842fd",
+      "candidate_sha256": "27c60d433098c988e91bf54985078197de170704b2fd7e2ec338ca02e8a27ece",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5288: Try again, once, what an earlier version stopped trying. Inherited requeue counts start at zero, once per file; rows taken back are in the number requeueInFlight returns. AM-5301: Inherited redelivery counts of parked envelopes start at zero, once per file. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
       "source_sha256": "d948a32b8605aeea99811bf4f33c01b0c05df969ace6f4f086bb548178423605",
-      "candidate_sha256": "d948a32b8605aeea99811bf4f33c01b0c05df969ace6f4f086bb548178423605",
-      "adaptation": null
+      "candidate_sha256": "23ab6d0d5e96d8eaae4fedf3c93570fbf250777a660b7aaf8a7b69739fcc183a",
+      "adaptation": null,
+      "sdk_change": "AM-5288: a new file is marked as having no inherited requeue counts. AM-5301: Overwrite deleted rows (secure_delete); the mark for own counts now covers parked envelopes, and a new file has it."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/sqlcipher_key.dart",
@@ -1513,9 +1519,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/fetch_inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/fetch_inbound_transport.dart",
       "source_sha256": "199df1c78cff9d7165c2221aee032e1f489a0946df1bec9aa28e41396a7a98f8",
-      "candidate_sha256": "78235745b3e33d62a189ca486991cc3b8888724d37e92cb32f84a68ac543878d",
+      "candidate_sha256": "f18e4b7f6b9c97eb7c17438ea44b5ff34e9875dcfec2c9802dea629035063a70",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/http/default_http.dart",
@@ -1549,17 +1555,17 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_reconnect_controller.dart",
       "source_sha256": "27d8a30ab0a2d18301cf4f8d483cdad7f6709a8e345fb93f3ec26171939d4935",
-      "candidate_sha256": "120d879f18c5c2798adf4e4c26576a55eb9742942975cd236e268ee168165435",
+      "candidate_sha256": "6aa146562b75be453889e4533b66d229f1d28378ade4fc5fea183057d9a54a08",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Go on reconnecting after a failed hard reset, with every delay in the policy. AM-5290: Begin the slow poll after a time waited, also across the heartbeat's rebuilds. AM-5290: Keep the delays until a subscription is confirmed, which also lifts a halt. AM-5290: a new connection attempt lifts the halt. AM-5290: a wait cut short counts only for as long as it lasted. AM-5290: Leave the connection the library makes by itself its own time."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/inbound_transport.dart",
       "source_sha256": "47b56949615e17f4885f6c71dc8ac8123cb76d6715cd283e860fb74f6b2fe24a",
-      "candidate_sha256": "b188a624aa869d8a2c781ae5bdd896c5c5239706e43395cee5ffdf6882b3dfb2",
+      "candidate_sha256": "7e1ec1dcc740113dad600f97271be26579e0ee94c6f8ae97c715869a48534612",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Report a hard reset whose connect failed or hung. AM-5290: Give a refresh a deadline and ignore connects that were replaced. AM-5290: Halt only on a refused authorization. AM-5290: Limit every connection from the moment it begins. AM-5290: Share a rebuild that waits for the old client. AM-5290: a new connection attempt lifts the halt, and a refusal counts only on the socket there is. AM-5290: after a connect that hangs the next attempt is a hard reset. AM-5290: a rebuild cancels only the frame listener it found. AM-5290: Leave the connection the library makes by itself its own time. AM-5290: Let a wait for the connection take the place of a planned attempt. AM-5290: Count a socket as there only after its greeting. AM-5290: End the reconnect of the library with a stop."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/outbound_transport.dart",
@@ -1594,8 +1600,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_client_adapter.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_client_adapter.dart",
       "source_sha256": "92663d56e5f891769bd6c5d267f11a5d4eb5d5590eb72c0ca7009af8255d1490",
-      "candidate_sha256": "92663d56e5f891769bd6c5d267f11a5d4eb5d5590eb72c0ca7009af8255d1490",
-      "adaptation": null
+      "candidate_sha256": "cb938d920ebcf5d78fd6ba0b02908f26f92dcb97c68a9b1a12d11da82aeb008f",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Tell a refused authorization from a failed one."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_frame_policy.dart",
@@ -1608,29 +1615,33 @@
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket.dart",
       "source_sha256": "d1c6598c55c7235ad420240de34db467e84a72c18c379a313874c9b7a83b884c",
-      "candidate_sha256": "d1c6598c55c7235ad420240de34db467e84a72c18c379a313874c9b7a83b884c",
-      "adaptation": null
+      "candidate_sha256": "3b477614e09e80f1f42ec718194dd18e53e24a6db2a91e7c8de0a67d4b693c05",
+      "adaptation": null,
+      "sdk_change": "AM-5290: End an unanswered upgrade on every native system."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_io.dart",
       "source_sha256": "bf619ace4b1729f3189e03edb10f45ed67b1eea534d81642937c3a3e19cfac19",
-      "candidate_sha256": "bf619ace4b1729f3189e03edb10f45ed67b1eea534d81642937c3a3e19cfac19",
-      "adaptation": null
+      "candidate_sha256": "bd5215a312f5e1b0ba91a23b424f30f7ff4475c40a774167ecc4bccf701fc028",
+      "adaptation": null,
+      "sdk_change": "AM-5290: End an unanswered upgrade when its connection is closed. AM-5290: End an unanswered upgrade on every native system. AM-5412: Close the socket of an attempt that is given up, also during TLS or before it is connected."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_web.dart",
       "path": "packages/comm_pipe/lib/src/transport/impl/pusher_socket_web.dart",
       "source_sha256": "694d9d5ce6695ff57829339c9ebef0212b24455a4ff9ed64cc0d7a63628fd1df",
-      "candidate_sha256": "694d9d5ce6695ff57829339c9ebef0212b24455a4ff9ed64cc0d7a63628fd1df",
-      "adaptation": null
+      "candidate_sha256": "019f238bbbe0a5d881d00d72dba48770ff074e421a3b6b04815dbbd2aac4d0ca",
+      "adaptation": null,
+      "sdk_change": "AM-5290: End an unanswered upgrade on every native system."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/inbound_transport.dart",
       "path": "packages/comm_pipe/lib/src/transport/inbound_transport.dart",
       "source_sha256": "d0cfcae9c4e0af3cd40b36004ea5606094d892a32ced3f4086b94228c9a036c3",
-      "candidate_sha256": "d0cfcae9c4e0af3cd40b36004ea5606094d892a32ced3f4086b94228c9a036c3",
-      "adaptation": null
+      "candidate_sha256": "a8ffb60951c8e3b07413e498a22794d4bcc3eae88cea7458801d5ca5720db556",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Let a rebuild keep the delays of an outage."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/outbound_transport.dart",
@@ -1651,8 +1662,9 @@
       "source_path": "packages/comm_pipe/lib/src/types/envelope.dart",
       "path": "packages/comm_pipe/lib/src/types/envelope.dart",
       "source_sha256": "886f028688df730cafe21b4a1d3484fde417f189b1db67a78a1015bc04f707a5",
-      "candidate_sha256": "886f028688df730cafe21b4a1d3484fde417f189b1db67a78a1015bc04f707a5",
-      "adaptation": null
+      "candidate_sha256": "9f58cb331398438978ceebc6026e05e3c46e37a9dc63fdaada8d667013e8985b",
+      "adaptation": null,
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/types/event_ack.dart",
@@ -1802,16 +1814,17 @@
       "source_path": "packages/comm_pipe/test/dedup_tracker_test.dart",
       "path": "packages/comm_pipe/test/dedup_tracker_test.dart",
       "source_sha256": "b0e171989ce9a22f6e1eb9f2d63bc82be667280967b72a8444d31493e477111f",
-      "candidate_sha256": "fb7d3dcda569bd30dbff2ff7f00a8cb83072f3146b1806a450d1d72752a1708e",
+      "candidate_sha256": "184bb5036197fe33764a5d1bf2479718af7d5287b76382102dc1c0df5a48e946",
       "adaptation": null,
-      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5423: the timer tests run on a clock of their own and check the exact count."
     },
     {
       "source_path": "packages/comm_pipe/test/di_test.dart",
       "path": "packages/comm_pipe/test/di_test.dart",
       "source_sha256": "8ea872ee22fc75b4a43b3ecc6f3998693fec4840f7db13c10650f1fbbac06c44",
-      "candidate_sha256": "8ea872ee22fc75b4a43b3ecc6f3998693fec4840f7db13c10650f1fbbac06c44",
-      "adaptation": null
+      "candidate_sha256": "ca3ed952f07bbed2472c2d780576ac1932a381edb9340b68a19391b9b3f8bb5e",
+      "adaptation": null,
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/comm_pipe/test/dispatcher_extended_test.dart",
@@ -1882,16 +1895,17 @@
       "source_path": "packages/comm_pipe/test/heartbeat/inbound_pipe_heartbeat_test.dart",
       "path": "packages/comm_pipe/test/heartbeat/inbound_pipe_heartbeat_test.dart",
       "source_sha256": "6af565c8ed1a8d617ae03d308c9aabf97dbe5dc70053fe661973f694df615283",
-      "candidate_sha256": "6af565c8ed1a8d617ae03d308c9aabf97dbe5dc70053fe661973f694df615283",
-      "adaptation": null
+      "candidate_sha256": "d563e54ad714962917ce1398c468d253bfc60fceebc3d623125726345823260b",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Verify who keeps the delays."
     },
     {
       "source_path": "packages/comm_pipe/test/helpers.dart",
       "path": "packages/comm_pipe/test/helpers.dart",
       "source_sha256": "2e7b4bb25289bb1393b63e12c68c90a8b92e48f8c9bdb4c1d8f5ec8c4fee7b00",
-      "candidate_sha256": "5731df417e9296b60d37a6555ffbe995ad1b3098210f8067ed3dad778e0cefe7",
+      "candidate_sha256": "2cd0c283af70245054fe021e458fe2fa66aaf3d853060e6a38d238b590534857",
       "adaptation": null,
-      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter. AM-5438: a test can act while an entry is being stored."
     },
     {
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
@@ -1912,8 +1926,9 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "source_sha256": "df9d81bd0826e5f9535537faf79c18a18fa08229f96d7b522393559aaabd2816",
-      "candidate_sha256": "df9d81bd0826e5f9535537faf79c18a18fa08229f96d7b522393559aaabd2816",
-      "adaptation": null
+      "candidate_sha256": "ad6ffec02fe4fb8f0867e16ef7f44322e7297a272c07b10f73bcba83cef579ba",
+      "adaptation": null,
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_shutdown_test.dart",
@@ -1933,10 +1948,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "57016fd8cf593d746e099b4aaffb9a07330536cfea32423dbd7733a4db5a1b37",
+      "candidate_sha256": "3eba9a3f6ae49325a576d48867626d08faba1b3c1eae0b8482c44f0ccb9f510c",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -1964,9 +1979,9 @@
       "source_path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "source_sha256": "fed6d09328660777966f2d9e89e14f714f5eeaf1b56d589f4399b73a1e85196a",
-      "candidate_sha256": "f4aba9cf53273749873313df668063a175d103d8e746ca2d5baddbc78b5975d9",
+      "candidate_sha256": "04f8e67d99449eb44b331bba24631c0e882db78e3bf1e13edd7ae97c3e80e2cf",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5438: a replacement while the older event is on its way."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_stall_test.dart",
@@ -1986,9 +2001,9 @@
       "source_path": "packages/comm_pipe/test/pusher_protocol_inbound_transport_test.dart",
       "path": "packages/comm_pipe/test/pusher_protocol_inbound_transport_test.dart",
       "source_sha256": "62880443c2dfc73ff374ea49217455fe35611929cad0ebc9a89170bbeaf73227",
-      "candidate_sha256": "6e44fa315a44a0d1b06c9e2268d93408dda62985fa94ee1a642b42003175bf0f",
+      "candidate_sha256": "568151000f47368c6c91ab00235354cb15f2ab0a7a5904b72db1483e83627a6a",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Name the new default in a comment."
     },
     {
       "source_path": "packages/comm_pipe/test/receive_context_binding_test.dart",
@@ -2029,9 +2044,9 @@
       "source_path": "packages/comm_pipe/test/store/event_store_contract.dart",
       "path": "packages/comm_pipe/test/store/event_store_contract.dart",
       "source_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
-      "candidate_sha256": "a842d8e38ac02e125662f303a80edf82416f4f4e4c8d107c856ec8fb209ff603",
+      "candidate_sha256": "2b660fbed7fa6c7be349cc77d3854d95e4971fb0d286d69677cbbda04dcb0a47",
       "adaptation": null,
-      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
     },
     {
       "source_path": "packages/comm_pipe/test/store/event_store_sqlite_contract_test.dart",
@@ -2051,9 +2066,9 @@
       "source_path": "packages/comm_pipe/test/store/event_store_sqlite_test.dart",
       "path": "packages/comm_pipe/test/store/event_store_sqlite_test.dart",
       "source_sha256": "4654a80197d3b23105572c7b4de6314f6d4d0ae95eb371c09e5d928796669192",
-      "candidate_sha256": "2a6a70363fd5d8722c3af4922dfb2fcadfa6deed0baf59c3defbe0092ed92fae",
+      "candidate_sha256": "f6234880f8ce3af0b09eb2b5a20d1a45cd2b6f55c09fd377fbbcccc6487df35a",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the encrypted 1:1 call types are served in tier 1 of the outbound dequeue; the tier 3 exclusion list holds ten types."
+      "sdk_change": "AM-5007 (PRD-336): the encrypted 1:1 call types are served in tier 1 of the outbound dequeue; the tier 3 exclusion list holds ten types. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
     },
     {
       "source_path": "packages/comm_pipe/test/store/requeue_poison_cap_test.dart",
@@ -2066,8 +2081,9 @@
       "source_path": "packages/comm_pipe/test/stress/inbound_loss_stress_test.dart",
       "path": "packages/comm_pipe/test/stress/inbound_loss_stress_test.dart",
       "source_sha256": "4e6e33b3411b60fabbc75e2e34881bcc6ead706fd88aa9e721c85a306ccbc5eb",
-      "candidate_sha256": "4e6e33b3411b60fabbc75e2e34881bcc6ead706fd88aa9e721c85a306ccbc5eb",
-      "adaptation": null
+      "candidate_sha256": "1914c3abf28feb79d0b282fd182038c8e1662c14815a13f3c25348fc0b2ee874",
+      "adaptation": null,
+      "sdk_change": "AM-5355: Take out what was handed over at the next pass in the tests that count on it."
     },
     {
       "source_path": "packages/comm_pipe/test/tools/live_integration_config_test.dart",
@@ -2124,37 +2140,41 @@
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_client_adapter_auth_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_client_adapter_auth_test.dart",
       "source_sha256": "f586eda8117497e817657b5fb94960698aebd3cdbbd323e675b59989ff1401c9",
-      "candidate_sha256": "f586eda8117497e817657b5fb94960698aebd3cdbbd323e675b59989ff1401c9",
-      "adaptation": null
+      "candidate_sha256": "7c6e448d57c137a28ad7d4228deace0d7682da0bd8ec34cc94e8756693d16684",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Verify which failed authorizations halt."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/pusher_runtime_test.dart",
       "source_sha256": "8493112b5cdb211748df513532da641744e8117d53d19078015f85342b5712a9",
-      "candidate_sha256": "071691d9b369f927c50ab1c89623bdd0e4855e6c5f79b645814d62da79cdccdd",
+      "candidate_sha256": "8c8399b8f93464fe3b8ceff3c68d9c95e46d145fddca74deaafad8219f7cab4d",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5290: Verify that a hung hard reset is followed by another. AM-5290: Leave the connection the library makes by itself its own time. AM-5290: Let a wait for the connection take the place of a planned attempt. AM-5290: Count a socket as there only after its greeting. AM-5290: End the reconnect of the library with a stop."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
       "source_sha256": "2fbca70e5f38f775a995d734cfc9f87d1e1ec1e5e0f44a36faad7d4243f19ca4",
-      "candidate_sha256": "2fbca70e5f38f775a995d734cfc9f87d1e1ec1e5e0f44a36faad7d4243f19ca4",
-      "adaptation": null
+      "candidate_sha256": "da851c191511b5ebb1756bccccce50aca73e28d070cfbba6510432e04003be92",
+      "adaptation": null,
+      "sdk_change": "AM-5290: End the reconnect of the library with a stop. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/windows_pusher_connection_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/windows_pusher_connection_test.dart",
       "source_sha256": "ef94db34291d1f3c2b019df1b1f8f8ba2241d633c93abe825ab6419a25d1ad16",
-      "candidate_sha256": "ef94db34291d1f3c2b019df1b1f8f8ba2241d633c93abe825ab6419a25d1ad16",
-      "adaptation": null
+      "candidate_sha256": "e67cd7d9c6dd84625eeb211fd6dfce2023cf44f5152e3132e5ea971bb145f0d4",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Verify that unanswered upgrades do not pile up."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "path": "packages/comm_pipe/test/transport/inbound_reconnect_controller_test.dart",
       "source_sha256": "da09700db7ec3200b2932a26a06b19c75c35858318d0d20347d8761938a1c3d0",
-      "candidate_sha256": "da09700db7ec3200b2932a26a06b19c75c35858318d0d20347d8761938a1c3d0",
-      "adaptation": null
+      "candidate_sha256": "7dc897e0ff817a8265733a9264a2cd8da139a4ef4cbf294f93d9e9dbef68951f",
+      "adaptation": null,
+      "sdk_change": "AM-5290: Verify reconnecting while the server is away. AM-5290: Leave the connection the library makes by itself its own time."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/request_header_log_test.dart",
@@ -2182,8 +2202,9 @@
       "source_path": "packages/comm_pipe/tools/ci/wait_for_earlier_feature_tests.py",
       "path": "packages/comm_pipe/tools/ci/wait_for_earlier_feature_tests.py",
       "source_sha256": "5bf9ac2d2547f06ec849a191d79efa02f74c5112a27591a0307313a8b909d222",
-      "candidate_sha256": "5bf9ac2d2547f06ec849a191d79efa02f74c5112a27591a0307313a8b909d222",
-      "adaptation": null
+      "candidate_sha256": "9519a2049380d6cd4851d7c4e17d5caff51e79ef93ea92fc3924c1a647d05e6a",
+      "adaptation": null,
+      "sdk_change": "AM-5226: restrict authenticated queue reads to the GitHub.com API and reject redirects before following them."
     },
     {
       "source_path": "packages/comm_pipe/tools/comm_rx.dart",
@@ -2241,9 +2262,9 @@
       "source_path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "path": "packages/comm_pipe/tools/provision_test_accounts.dart",
       "source_sha256": "221f20e64b30ddbf3e2d67defb4f1991464127c7f23fa1861285dc12ace810c7",
-      "candidate_sha256": "48e289f1e6e33e7c58ee7104dcdced70c2620ecf07dbbb2f548b583b8da3ac66",
+      "candidate_sha256": "a21bebcfcf56d0f41f2d4230e3f03dfad2440f485e6c176bd785bb352c54a786",
       "adaptation": null,
-      "sdk_change": "Update guidance for SDK contributors and consumers."
+      "sdk_change": "Update provisioning guidance and omit server responses from CLI diagnostics. Require the existing production registration opt-in before opening or creating a pool."
     },
     {
       "source_path": "packages/comm_pipe/tools/raw_rx.dart",
@@ -2263,8 +2284,9 @@
       "source_path": "packages/comm_pipe/tools/register_token_dart.dart",
       "path": "packages/comm_pipe/tools/register_token_dart.dart",
       "source_sha256": "ac297e580645922f6d1cbd75ec0980afb33de22aa38622ac2538d5276e8e6e3e",
-      "candidate_sha256": "ac297e580645922f6d1cbd75ec0980afb33de22aa38622ac2538d5276e8e6e3e",
-      "adaptation": null
+      "candidate_sha256": "9c0c6b50a19ee3a587414c94ea92b2e42126bfe076a0149e90e79345a6f6d301",
+      "adaptation": null,
+      "sdk_change": "Require explicit credential output and keep verbose and error diagnostics free of raw data."
     },
     {
       "source_path": "packages/comm_pipe/tools/sample_messages.json",
@@ -2285,9 +2307,9 @@
       "source_path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "path": "packages/comm_pipe/tools/test/integration/IntegrationTestReadme.md",
       "source_sha256": "36e3c7bfeec7b4e9616525f92915272ceb8c80205a4d90f1b6f2f863d0094b33",
-      "candidate_sha256": "639d28dfbcecf71bdbc8d6a6055c3d2c5f9f727ad4af58194d97b34bafcb4c1f",
+      "candidate_sha256": "899f8d2b662c470ee109d861b2bb2a04d63bf1ec5cab4ff6d2b8de4e545ea3a6",
       "adaptation": "Documentation uses standalone SDK guidance and dedicated integration environments.",
-      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions. Document the live test configuration, invocation and current test parameters."
+      "sdk_change": "AM-1703: retain enrolled device tokens and apply the explicit live-server routing flag to subscriptions, destinations and acknowledgement senders; require confirmed tool subscriptions. Document the live test configuration, invocation and current test parameters. Document the production opt-in for creating or resuming a test account pool."
     },
     {
       "source_path": "packages/comm_pipe/tools/test/integration/comm_rx_tx_connection_1_integration_test.dart",
@@ -2533,9 +2555,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "50bdd108523928fe517fba058a8480ea0800a0c820014dd4177d1c50a2fd54a8",
+      "candidate_sha256": "183c995e5fba59fcab19d6118939126124055cb931f410f25d6ac324e18aa47c",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_message_type.dart",
@@ -2572,8 +2594,9 @@
       "source_path": "packages/signal_crypto/lib/src/facade/crypto_key_manager.dart",
       "path": "packages/signal_crypto/lib/src/facade/crypto_key_manager.dart",
       "source_sha256": "c79a81173fd4b0aab399fb0d8404b42cb6847c4f31f21922b3f334adb5bf6c58",
-      "candidate_sha256": "c79a81173fd4b0aab399fb0d8404b42cb6847c4f31f21922b3f334adb5bf6c58",
-      "adaptation": null
+      "candidate_sha256": "7946d046c8b12233fa63c4cadf6a8a66a7170568516f83f7444f0a5822d2dc16",
+      "adaptation": null,
+      "sdk_change": "AM-5443: say what a sign-in replaces and what a repeated rotation returns."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade/decrypt_failure_kind.dart",
@@ -2668,9 +2691,9 @@
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "path": "packages/signal_crypto/lib/src/facade_impl/signal_crypto_key_manager.dart",
       "source_sha256": "ef164d756e91985d2c18c4a83f5f898a9a540905db3c94686180e5f593f883e8",
-      "candidate_sha256": "b950f07f524b0a5b60a2e68eb11cdd011b9d6fccbd2c9d92150fa346797cf090",
+      "candidate_sha256": "d13a1c0796acc9d684a482c2c89de57862a054c03998c6d6066086808ea60e0a",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5443: a Kyber key of a failed rotation does not count, a repeated rotation returns the same keys, whose age counts from when the server took them, and a sign-in replaces the older signed and last-resort keys."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/facade_impl/signal_file_crypto_service.dart",
@@ -2819,8 +2842,9 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/cypher_key_dao.dart",
       "path": "packages/signal_crypto/lib/src/persistence/cypher_key_dao.dart",
       "source_sha256": "14d59b06b2854764b216871377948112859cebddd290a2f4c762c69237dfc8f3",
-      "candidate_sha256": "14d59b06b2854764b216871377948112859cebddd290a2f4c762c69237dfc8f3",
-      "adaptation": null
+      "candidate_sha256": "0f10e067422cddf19315dcab49ab1ee27d42f9d5e841ef73ad1a362d4ef5c1be",
+      "adaptation": null,
+      "sdk_change": "AM-5305: Add writeThrough, a commit that syncs everything committed before it."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/cypher_key_entity.dart",
@@ -2856,17 +2880,17 @@
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "path": "packages/signal_crypto/lib/src/persistence/signal_key_database.dart",
       "source_sha256": "d1a4a91c8fdd0c6ce28eca8924b618788d9379a8e114feeeee79cdee1340a95c",
-      "candidate_sha256": "07388bec98309e000887365fee691b4feaf3a8de3c9ce6f238a7f6470fecf68f",
+      "candidate_sha256": "5f95a82aaa3b6e133b150183ef454a550998a743ecba94e373b6dcc03c6bf1a0",
       "adaptation": null,
-      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5081: raw-key SQLCipher store under its own file name, typed open errors, createIfMissing. AM-5081: no native file code in browser builds."
+      "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5081: raw-key SQLCipher store under its own file name, typed open errors, createIfMissing. AM-5081: no native file code in browser builds. AM-5305: a pause waits for the writer of each store for half a second at most and goes on with the others."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
       "path": "packages/signal_crypto/lib/src/persistence/signal_key_open_factory.dart",
       "source_sha256": "ea87a2e8234c6c0985ef71ac017dc55090c687fafe0113d7a05587a6d5fbade6",
-      "candidate_sha256": "7e97198d4a345084171f2225082404d1941a8c814699a8bca4f4e98b8b79ccca",
+      "candidate_sha256": "6b3584ceffa772a74c4e37b50dcfaa4b825346bc5efadd8f959404f6326973f0",
       "adaptation": null,
-      "sdk_change": "AM-5081: apply the raw-key cipher on every connection; never create a store that must exist."
+      "sdk_change": "AM-5081: apply the raw-key cipher on every connection; never create a store that must exist. AM-5305: Set checkpoint_fullfsync, so that a checkpoint is as durable as writeThrough."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/persistence/sqlcipher_key.dart",
@@ -2933,9 +2957,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/decryption_service.dart",
       "source_sha256": "b3d0e8b1c6b4e2ab78202fdec90dfa16edc815e7b5240a906521411d314f38d4",
-      "candidate_sha256": "da47320d31cdc9062d0efd8dfbe3f9128c536dba59889b7aab653b3d894bd8a2",
+      "candidate_sha256": "907922fc74a87afa185d3a43c273f713de647f16b4a81b5786c4790f59e4312c",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/encryption_service.dart",
@@ -3030,9 +3054,9 @@
       "source_path": "packages/signal_crypto/lib/src/store/signal_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store/signal_protocol_store.dart",
       "source_sha256": "170bdf2dba4c60e7554143c668d1d2f3dad6273992254818424336251c86016c",
-      "candidate_sha256": "9ee1532090f66024e7fa839f977214a10c0ac5d0f53139e15dc2458c8a739456",
+      "candidate_sha256": "325c5c364356adc56e20b72308d555dfb96424b220e377b884964e411528ff8c",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: Add WriteThroughProtocolStore and writeThroughOf."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store/signal_sender_key_store.dart",
@@ -3092,9 +3116,9 @@
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_protocol_store.dart",
       "path": "packages/signal_crypto/lib/src/store_impl/sqlite_protocol_store.dart",
       "source_sha256": "c1324921a2c3be3b249f201b0549c52b1ddec0c0706ba645a27a2850dea13153",
-      "candidate_sha256": "d3dd57c7bacacd46d6650766a2732ab2c9bfc16f208b299344acbfe9be80e8fc",
+      "candidate_sha256": "be6989d0deb03ee7fe12a66ef5785d199247543b4421e72af7f5077b59b1828e",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5305: Offer writeThrough."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/store_impl/sqlite_sender_key_store.dart",
@@ -3178,9 +3202,9 @@
       "source_path": "packages/signal_crypto/pubspec.yaml",
       "path": "packages/signal_crypto/pubspec.yaml",
       "source_sha256": "56a9604ce40b985e1071698c1f58714078f631eae1d7e72994d20813317e8a7b",
-      "candidate_sha256": "6e33ad11a0997aa83d7f580ffe92c2ed875907b7b81ec896615b607bcfcc7341",
+      "candidate_sha256": "53681f00270ca12f09c21b272d95abb25acd80d021a2b4f44d5acce07977cc3a",
       "adaptation": null,
-      "sdk_change": "AM-1809: own Signal value types. AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5081: depend on ffi for the exclusive rename and directory fsync."
+      "sdk_change": "AM-1809: own Signal value types and use the Rust bridge for Signal. AM-5081: depend on ffi for exclusive rename and directory fsync."
     },
     {
       "source_path": "packages/signal_crypto/test/boundary/export_boundary_test.dart",
@@ -3357,9 +3381,9 @@
       "source_path": "packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart",
       "path": "packages/signal_crypto/test/facade/crypto_key_manager_kyber_test.dart",
       "source_sha256": "c57537a4546038c61e488180ba39b7e5756d5c2a64947136e739ffd688722a5f",
-      "candidate_sha256": "f5883ef8684627376e67d10b9dfc2719767bb0c870b9947e9632346354e2ddd3",
+      "candidate_sha256": "ba287913f350368249af6deceb74ba189f26bed8071fc5bf91e867d4b1d70847",
       "adaptation": null,
-      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed"
+      "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed. AM-5443: rotations that fail, and a sign-in over older keys."
     },
     {
       "source_path": "packages/signal_crypto/test/facade/crypto_key_manager_test.dart",
@@ -3521,15 +3545,17 @@
       "source_path": "packages/signal_crypto/test/persistence/signal_key_database_suspend_test.dart",
       "path": "packages/signal_crypto/test/persistence/signal_key_database_suspend_test.dart",
       "source_sha256": "d5bba6d8c09958c7685321549879b54a19ef3dc0313ccfe15dfe233915b6d7b6",
-      "candidate_sha256": "d5bba6d8c09958c7685321549879b54a19ef3dc0313ccfe15dfe233915b6d7b6",
-      "adaptation": null
+      "candidate_sha256": "e6ecc130abb6fea879dc2b2a3542485eaa0a083350befbc3ff123e4f8ec22c60",
+      "adaptation": null,
+      "sdk_change": "AM-5305: a store whose writer is busy."
     },
     {
       "source_path": "packages/signal_crypto/test/persistence/signal_key_open_factory_test.dart",
       "path": "packages/signal_crypto/test/persistence/signal_key_open_factory_test.dart",
       "source_sha256": "c2f59ad4a2ba3fc50d0ecc19c004865dfb20c35b2219f9f6f385375e73c71022",
-      "candidate_sha256": "c2f59ad4a2ba3fc50d0ecc19c004865dfb20c35b2219f9f6f385375e73c71022",
-      "adaptation": null
+      "candidate_sha256": "09782f3f974304a96848764b123923511d96e116bf37617279528daf4b136ff6",
+      "adaptation": null,
+      "sdk_change": "AM-5305: Expect checkpoint_fullfsync."
     },
     {
       "source_path": "packages/signal_crypto/test/persistence/sqlcipher_key_test.dart",
@@ -3863,9 +3889,9 @@
       "source_path": "packages/signal_secure_messenger/lib/signal_secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/signal_secure_messenger.dart",
       "source_sha256": "eb5a8d0c6a62f7771a3df62c7e2a7cc23da6d50d32ece16cc5bb3ae2d1393fa0",
-      "candidate_sha256": "3483d15da9ec48a70a6c956dd1a40daf8240b5311bda8f4f1bc15ca8798c02d2",
+      "candidate_sha256": "feb2daa17c8364040db535c5257e7e00bbf7061f5a41623cd6af9dae8bac998c",
       "adaptation": null,
-      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: export the SQLCipher key store types and the store migrator."
+      "sdk_change": "AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: export the SQLCipher key store types and the store migrator. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/signal_secure_messenger_codec.dart",
@@ -3931,17 +3957,17 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "source_sha256": "098c4c014dc09ab1d688a733a38170df85fe4e7e55d10e724555f0dce2b6e6b6",
-      "candidate_sha256": "acde8737144f371b673fa5fa0e7272aed17b4003daff5bc19093708e4993b3e9",
+      "candidate_sha256": "d5c1b01ec17ea19883380bafd2057ca2de9d37d72b35e014e6a21bf73f6c8124",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
       "source_sha256": "74b4fa6b80952f2f038a30ac1115d066f1a34e33b43b4384fdeea2376622eb8a",
-      "candidate_sha256": "0016976c6386adcdab777d02b6c04b8e6bfe50dd015bdb67bbcc7a0c6801ad1f",
+      "candidate_sha256": "8cbedd00931d4b90ef7ae7460f26706b72375dc5c66fd82624caf68d8f09043f",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: key the protocol store separately from the event store. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: key the protocol store separately from the event store. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5305: Pass the key store's writeThrough into CommPipeConfig.settleEncoded. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/file_key_blob.dart",
@@ -4011,26 +4037,26 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger.dart",
       "source_sha256": "ae0f723b61c3e6d5d5f3d0d2e0cb550ea385d9a6e0520a33f9622bcfd90311bd",
-      "candidate_sha256": "609457418ed82ce0e36753877d5544a88dd5f798c3b0dac520d1fb07625a7a98",
+      "candidate_sha256": "2fc1a393bf45d3f1056a62a7f4d86b069f89b91018bcbc6e449384da57076175",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: Document that encryptPayload does not write through."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_factory.dart",
       "source_sha256": "f9e48d5a8e877665cc4726f2503b8ae09d8ad70546520eaeaa1b14e23a294dda",
-      "candidate_sha256": "bda2e8f477c3b2c712bbdb8298cb4a571b32e1a8e5ec58bc8aac43d43fa54715",
+      "candidate_sha256": "cc7509c7393c40d700dcfef98739ca03d45dd6139db02f15d378e821f3312eb6",
       "adaptation": null,
-      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-4509: forwards SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease into CommPipeConfig. AM-1809: remove Sender Keys (groups are sent pairwise). AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: Pass the key store's writeThrough into CommPipeConfig.settleEncoded. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. The log of the outbound pipe is passed on too."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "source_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "candidate_sha256": "28275c46b17c96380a33e70e1734bbcce956230f8dbd00103670faad1bc2ea3c",
+      "candidate_sha256": "44f23a18b17efa37c2cc60ce3cf8504e7b7d010b15739f7d686b0651c9697568",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0)."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: No checkpoint of the key store at a pause while a write is under way in it. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/file_encryption_result.dart",
@@ -4051,9 +4077,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_config.dart",
       "source_sha256": "3d7e78143307a5b11e0cc0605a4f3463b6f405a1237500d56b3f3c126013c439",
-      "candidate_sha256": "bcc258b472d890e52357bed6955c3f65166dc365bbbacc87d38ec6757784e787",
+      "candidate_sha256": "01700341a259fcc0f94b672e26c63873deb40d00ac4c48310db5bf2f29d58a0b",
       "adaptation": null,
-      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: add protocolStoreEncryptionKey and createProtocolStoreIfMissing. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself."
+      "sdk_change": "AM-4509: SecureMessengerConfig.wasHandledElsewhere and acquireDecodeLease, forwarded into CommPipeConfig. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5081: add protocolStoreEncryptionKey and createProtocolStoreIfMissing. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/types/secure_messenger_suspend_outcome.dart",
@@ -4162,8 +4188,9 @@
       "source_path": "packages/signal_secure_messenger/test/di/comm_pipe_config_passthrough_test.dart",
       "path": "packages/signal_secure_messenger/test/di/comm_pipe_config_passthrough_test.dart",
       "source_sha256": "0f60ee1c7c679fa15e88557a05cce045c3a35d49b285a1ccad00623de7a8d902",
-      "candidate_sha256": "c45f29e5c7894f17d5e73e52ddad21eeb54e89e2ad6acb47dfa9e71f04c4cff9",
-      "adaptation": "Retain both SDK-owned wiring checks. Run original host wiring check when ARX_HOST_ROOT is explicitly supplied; host suite adaptation belongs to AM-4191."
+      "candidate_sha256": "3962325e236260e71031bcaa782aa9b895a9a713d58c62950de6fdbe6a79c4c7",
+      "adaptation": "Retain both SDK-owned wiring checks. Run original host wiring check when ARX_HOST_ROOT is explicitly supplied; host suite adaptation belongs to AM-4191.",
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/di/secure_messenger_di_test.dart",
@@ -4193,9 +4220,9 @@
       "source_path": "packages/signal_secure_messenger/test/fakes/transport_fakes.dart",
       "path": "packages/signal_secure_messenger/test/fakes/transport_fakes.dart",
       "source_sha256": "3b5213de62dfbbd4bcdfc78e561f4d60952084bed19b06c6d4ef2409887eb93b",
-      "candidate_sha256": "c27e1bd65f499000e5a07043b2938e27f83efa02c2f0bd3d81551010837d752b",
+      "candidate_sha256": "5934c916bf92e206a84fa9921e1e440f7f4b45b488bc3255b8b5e72ab7eaa84e",
       "adaptation": null,
-      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/file_key_blob_test.dart",
@@ -4215,9 +4242,9 @@
       "source_path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "path": "packages/signal_secure_messenger/test/harness/two_endpoint_loopback_test.dart",
       "source_sha256": "287870c32f5340db494e3d13f23cca6c750a1ab3c42164b0b8e4ca3a3bbad437",
-      "candidate_sha256": "f29d54f7fe2c580aeaf684c7c2b2cc0c1723175d2b066f736d3e1929440986ee",
+      "candidate_sha256": "f0791101a3a420869d80fe1195e672d97a29e1e7e205509669c7a720f6834780",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: peers publish Kyber prekeys; new sessions without one are refused."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5076: peers publish Kyber prekeys; new sessions without one are refused. AM-5290: Follow the rebuild parameter. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/logging/component_log_config_test.dart",
@@ -4266,9 +4293,9 @@
       "source_path": "packages/signal_secure_messenger/test/secure_messenger_impl_test.dart",
       "path": "packages/signal_secure_messenger/test/secure_messenger_impl_test.dart",
       "source_sha256": "f79f39c8a5d09f1a48adadd3be323a9a14789eec7de2dda0d538098860296163",
-      "candidate_sha256": "b1dabca170d581d509029326d9ee8296932acac87f5e24bd8607b1dbecdd413a",
+      "candidate_sha256": "538f7e57cbfaa3f7106e4fa84c4ed09db573b0d9170be7061d66b73a1e5a00cb",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5372: End a start that a stop or a newer start overtook."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/types/file_encryption_result_test.dart",
@@ -4426,17 +4453,17 @@
       "source_path": "packages/comm_pipe/test/store/event_store_contract.dart",
       "path": "packages/arx_messaging_test_support/lib/src/event_store_contract.dart",
       "source_sha256": "5112e857a3d592330555f28858b0c4ec329ee3c90b9323ed506d2b9bf7026362",
-      "candidate_sha256": "a842d8e38ac02e125662f303a80edf82416f4f4e4c8d107c856ec8fb209ff603",
+      "candidate_sha256": "2b660fbed7fa6c7be349cc77d3854d95e4971fb0d286d69677cbbda04dcb0a47",
       "adaptation": "Unchanged shared store contract exposed through a development-only package",
-      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query."
+      "sdk_change": "AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
     },
     {
       "source_path": ".github/actions/setup-chrome-for-testing/action.yml",
       "path": ".github/actions/setup-chrome-for-testing/action.yml",
       "source_sha256": "26a4908c94a14095749db07c6697752636c45375a653fc3da34194dfadefce15",
-      "candidate_sha256": "47e3185f016ac01ab788a2178ee18f661f3ae98108a68c70b531dcd57c41ae80",
+      "candidate_sha256": "1b9cef2f4dd964241791d52624ddd0e3ff8a55cd8cc963c80b7086e03a0e32af",
       "adaptation": null,
-      "sdk_change": "AOPS-161: comment names no runner fleet; behaviour unchanged."
+      "sdk_change": "AM-5222: validate the runner temp path and scope the pinned browser to the Chrome test command."
     }
   ],
   "excluded": [

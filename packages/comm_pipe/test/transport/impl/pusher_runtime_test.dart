@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:comm_pipe/comm_pipe.dart';
 import 'package:dart_pusher_channels/dart_pusher_channels.dart' show PusherChannelsClientLifeCycleState;
+import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
 import '../../fixtures/test_event_types.dart';
@@ -251,17 +252,63 @@ void main() {
       expect(logs.any((String l) => l.contains('subscription not acknowledged')), isFalse);
     });
 
-    test('T4-d: an auth failure clears the confirmed flag and halts the ladder', () async {
-      transport = build();
+    for (final int status in <int>[401, 403]) {
+      test('T4-d: a refused authorization ($status) clears the confirmed flag and halts the ladder', () async {
+        transport = build();
+        await transport.connect();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+
+        fake.refuseAuth(PusherChannelAuthRejected(status));
+        await pump();
+
+        expect(logs.any((String l) => l.contains('auth failed')), isTrue);
+        expect(logs.any((String l) => l.contains('reconnect halted: auth failure')), isTrue);
+        expect(logs.any((String l) => l.contains('reconnect scheduled')), isFalse);
+      });
+    }
+
+    for (final Object failure in <Object>[
+      const PusherChannelAuthRejected(503),
+      const PusherChannelAuthRejected(429),
+      const PusherChannelAuthRejected(200),
+      StateError('no network'),
+      TimeoutException('no answer'),
+    ]) {
+      test('AM-5290: an authorization that failed otherwise ($failure) is tried again', () async {
+        transport = build();
+        await transport.connect();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+
+        fake.refuseAuth(failure);
+        await pump();
+
+        expect(logs.any((String l) => l.contains('reconnect halted')), isFalse);
+        expect(logs.where((String l) => l.contains('reconnect scheduled')), hasLength(1));
+      });
+    }
+
+    test('AM-5290: while authorizations fail the delays grow, and a confirmed subscription begins anew', () async {
+      transport = build(
+        reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(milliseconds: 1), maxDelay: Duration(milliseconds: 1)),
+      );
       await transport.connect();
+      String last() => logs.lastWhere((String l) => l.contains('reconnect scheduled'));
+      for (int i = 1; i < 6; i++) {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(503));
+        await Future<void>.delayed(const Duration(milliseconds: 6));
+        expect(last(), contains('attempt=$i '));
+      }
       fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
       await pump();
-
-      fake.failAuth('401 Unauthorized');
+      fake.emitSubscriptionSucceeded('private-test');
       await pump();
-
-      expect(logs.any((String l) => l.contains('auth failed')), isTrue);
-      expect(logs.any((String l) => l.contains('reconnect halted: auth failure')), isTrue);
+      fake.errorHandler!(StateError('cut'), () {});
+      await pump();
+      expect(last(), contains('attempt=1 '));
     });
 
     // ── §8.6: teardown is not order-sensitive ──────────────────────────
@@ -332,6 +379,466 @@ void main() {
       expect(connectsAfterTimeout, 1);
     });
 
+    test('AM-5290: a hard reset whose connect hangs is followed by another, until a stop', () async {
+      transport = build(
+        connectTimeout: const Duration(milliseconds: 20),
+        reconnectPolicy: const PusherInboundReconnectPolicy(
+          initialDelay: Duration(milliseconds: 1),
+          maxDelay: Duration(milliseconds: 1),
+          idleDelay: Duration(milliseconds: 1),
+          hardResetAfterRepeatedErrors: 1,
+        ),
+      );
+      await transport.connect();
+      fake.hangConnect = true;
+      fake.errorHandler!(StateError('boom'), () {});
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(logs.where((String l) => l.contains('performing hard reset')).length, greaterThan(2));
+      await transport.disconnect();
+      final int connects = fake.connectCalls;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(fake.connectCalls, connects);
+    });
+
+    group('AM-5290: with hard resets from the third error on', () {
+      const PusherInboundReconnectPolicy quick = PusherInboundReconnectPolicy(
+        initialDelay: Duration(milliseconds: 1),
+        maxDelay: Duration(milliseconds: 1),
+        idleDelay: Duration(milliseconds: 1),
+      );
+      int hardResets() => logs.where((String l) => l.contains('performing hard reset')).length;
+      int scheduled() => logs.where((String l) => l.contains('reconnect scheduled')).length;
+
+      /// Three errors in a row, each with a refresh that brings nothing, until the hard reset has begun.
+      Future<void> untilHardReset() async {
+        for (int i = 0; i < 3; i++) {
+          fake.errorHandler!(StateError('boom'), () {});
+          await Future<void>.delayed(const Duration(milliseconds: 8));
+        }
+        expect(hardResets(), 1);
+      }
+
+      test('a hard reset that hangs does not end it', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 40), reconnectPolicy: quick);
+        await transport.connect();
+        fake.hangConnect = true;
+        await untilHardReset();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(hardResets(), greaterThan(2));
+      });
+
+      test('a refresh whose connect hangs does not end it', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 20), reconnectPolicy: quick);
+        await transport.connect();
+        fake.hangConnect = true;
+        int refreshes = 0;
+        fake.errorHandler!(StateError('boom'), () => refreshes++);
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(refreshes, 1);
+        expect(hardResets(), greaterThan(1), reason: 'its handle belongs to the error before');
+      });
+
+      test('a refresh that brings the connection back is left alone afterwards', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 30), reconnectPolicy: quick);
+        await transport.connect();
+        fake.errorHandler!(StateError('boom'), () => fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        fake.emitSubscriptionSucceeded('private-test');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(scheduled(), 1);
+        expect(transport.isConnected, isTrue);
+      });
+
+      for (final (String name, Future<void> Function() replace) in <(String, Future<void> Function())>[
+        ('a rebuild', () => transport.rebuild()),
+        (
+          'a stop and a start',
+          () async {
+            await transport.disconnect();
+            await transport.connect();
+          },
+        ),
+      ]) {
+        test('a hard reset that $name replaced leaves the new connection alone', () async {
+          transport = build(connectTimeout: const Duration(milliseconds: 60), reconnectPolicy: quick);
+          await transport.connect();
+          fake.hangConnect = true;
+          await untilHardReset();
+          fake.hangConnect = false;
+          await replace();
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+          await pump();
+          fake.emitSubscriptionSucceeded('private-test');
+          await pump();
+          final (int, int, int) before = (fake.connectCalls, fake.disconnectCalls, scheduled());
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          expect((fake.connectCalls, fake.disconnectCalls, scheduled()), before);
+          expect(transport.isConnected, isTrue);
+        });
+      }
+
+      test('a first connect that a rebuild replaced leaves the new connection alone', () async {
+        transport = build(connectTimeout: const Duration(milliseconds: 60), reconnectPolicy: quick);
+        fake.hangConnect = true;
+        unawaited(transport.connect());
+        await pump();
+        fake.hangConnect = false;
+        await transport.rebuild();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.emitSubscriptionSucceeded('private-test');
+        await pump();
+        final (int, int) before = (fake.connectCalls, fake.disconnectCalls);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect((fake.connectCalls, fake.disconnectCalls, scheduled()), (before.$1, before.$2, 0));
+      });
+
+      test('the heartbeat rebuilds at the pace of the outage, the host and a start begin anew', () async {
+        transport = build(
+          reconnectPolicy: const PusherInboundReconnectPolicy(
+            initialDelay: Duration(milliseconds: 1),
+            maxDelay: Duration(milliseconds: 1),
+            jitterFraction: 0,
+            idleAfter: Duration(milliseconds: 3),
+            idleDelay: Duration(minutes: 1),
+          ),
+        );
+        await transport.connect();
+        String last() => logs.lastWhere((String l) => l.contains('reconnect scheduled'));
+        for (int i = 0; i < 4; i++) {
+          fake.errorHandler!(StateError('away'), () {});
+          await Future<void>.delayed(const Duration(milliseconds: 6));
+        }
+        expect(last(), contains('attempt=4 '));
+        for (int i = 5; i < 8; i++) {
+          await transport.rebuild(keepBackoff: true);
+          fake.errorHandler!(StateError('away'), () {});
+          await pump();
+          expect(last(), contains('attempt=$i '));
+          expect(int.parse(RegExp(r'delayMs=(\d+)').firstMatch(last())![1]!), greaterThanOrEqualTo(48000));
+        }
+        for (final Future<void> Function() begin in <Future<void> Function()>[
+          transport.rebuild,
+          () async {
+            await transport.disconnect();
+            await transport.connect();
+          },
+        ]) {
+          await transport.rebuild(keepBackoff: true);
+          await begin();
+          fake.errorHandler!(StateError('away'), () {});
+          await pump();
+          expect(last(), contains('attempt=1 '));
+        }
+      });
+    });
+
+    group('AM-5290: after a refused authorization', () {
+      int attempts() => logs.where((String l) => l.contains('reconnect scheduled')).length;
+
+      Future<void> reconnecting() async {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.reconnecting);
+        await pump();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+        await pump();
+      }
+
+      setUp(() async {
+        transport = build();
+        await transport.connect();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (0, 1));
+      });
+
+      test('a connection that then ends and cannot be made anew is tried again', () async {
+        await reconnecting();
+        fake.errorHandler!(StateError('no route yet'), () {});
+        await pump();
+        expect(attempts(), 1);
+      });
+
+      test('a new connection whose authorization fails otherwise is tried again', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(503));
+        await pump();
+        expect(attempts(), 1);
+      });
+
+      test('an error of the server leaves the socket up, so what is said about the subscription still counts', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.gotPusherError);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(503));
+        await pump();
+        expect(attempts(), 1);
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect(logs.where((String l) => l.contains('reconnect halted')), hasLength(2));
+      });
+
+      test('a new connection that is refused as well halts again', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        fake.errorHandler!(StateError('late'), () {});
+        await pump();
+        expect(attempts(), 0);
+        expect(logs.where((String l) => l.contains('reconnect halted')), hasLength(2));
+      });
+
+      test('the refusal of a connection that has failed does not cancel the next attempt', () async {
+        await reconnecting();
+        fake.errorHandler!(StateError('no route yet'), () {});
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (1, 1));
+      });
+
+      test('the refusal of an old connection says nothing about the one being made', () async {
+        await reconnecting();
+        fake.refuseAuth(const PusherChannelAuthRejected(403));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (0, 1));
+        fake.errorHandler!(StateError('no route yet'), () {});
+        await pump();
+        expect(attempts(), 1);
+      });
+      test('nor when the server reports an error to the new one before its greeting', () async {
+        await reconnecting();
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.gotPusherError);
+        await pump();
+        fake.refuseAuth(const PusherChannelAuthRejected(401));
+        await pump();
+        expect((attempts(), logs.where((String l) => l.contains('reconnect halted')).length), (0, 1));
+        fake.errorHandler!(StateError('no route yet'), () {});
+        await pump();
+        expect(attempts(), 1);
+      });
+    });
+
+    test('AM-5290: after a connect that hangs the next attempt does not wait for it to close', () async {
+      transport = build(
+        connectTimeout: const Duration(milliseconds: 30),
+        reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(milliseconds: 1), maxDelay: Duration(milliseconds: 1)),
+      );
+      await transport.connect();
+      int refreshes = 0;
+      fake.errorHandler!(StateError('cut'), () {
+        refreshes++;
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(refreshes, 1, reason: 'a refresh closes the hanging connection first, without a limit');
+      expect(logs.any((String l) => l.contains('performing hard reset')), isTrue);
+    });
+
+    test('AM-5290: nor after a stop and a start, with the handle of an error before them', () async {
+      transport = build(
+        connectTimeout: const Duration(milliseconds: 30),
+        reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(milliseconds: 1), maxDelay: Duration(milliseconds: 1)),
+      );
+      await transport.connect();
+      int refreshes = 0;
+      fake.errorHandler!(StateError('cut'), () => refreshes++);
+      await transport.disconnect();
+      fake.hangConnect = true;
+      await transport.connect();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(refreshes, 0);
+      expect(logs.any((String l) => l.contains('performing hard reset')), isTrue);
+    });
+
+    test('AM-5290: a rebuild, a stop and a start at once deliver each frame once', () async {
+      transport = build();
+      await transport.connect();
+      final List<RawInboundEvent> seen = <RawInboundEvent>[];
+      final StreamSubscription<RawInboundEvent> events = transport.events.listen(seen.add);
+      await Future.wait(<Future<void>>[transport.rebuild(), transport.disconnect(), transport.connect()]);
+      fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+      await pump();
+      fake.emitSubscriptionSucceeded('private-test');
+      await pump();
+      seen.clear();
+      fake.emitFrame(name: 'direct_message', data: '{"uuid":"one","from":"0xabc","message":"text"}');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(seen, hasLength(1));
+      await events.cancel();
+    });
+
+    group('AM-5290: every connection being made has a limit', () {
+      int attempts() => logs.where((String l) => l.contains('reconnect scheduled')).length;
+
+      /// Runs [make] in fake time on a connection that was healthy before.
+      void inFakeTime(void Function(FakeAsync time) make, {PusherInboundReconnectPolicy? reconnectPolicy}) {
+        fakeAsync((FakeAsync time) {
+          transport = build(
+            connectTimeout: const Duration(seconds: 20),
+            subscriptionAckTimeout: const Duration(seconds: 30),
+            reconnectPolicy:
+                reconnectPolicy ?? const PusherInboundReconnectPolicy(initialDelay: Duration(seconds: 30), maxDelay: Duration(seconds: 30)),
+          );
+          unawaited(transport.connect());
+          time.flushMicrotasks();
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+          time.flushMicrotasks();
+          fake.emitSubscriptionSucceeded('private-test');
+          time.flushMicrotasks();
+          logs.clear();
+          make(time);
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
+      }
+
+      /// The library's states while it connects: it closes the old socket and waits a second, and only then begins.
+      void connecting(FakeAsync time) {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.reconnecting);
+        time.elapse(const Duration(seconds: 6));
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+        time.flushMicrotasks();
+      }
+
+      for (final int seconds in <int>[8, 19]) {
+        test('one the library makes by itself and that needs $seconds s gets there', () {
+          inFakeTime((FakeAsync time) {
+            connecting(time);
+            time.elapse(Duration(seconds: seconds));
+            fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+            time.flushMicrotasks();
+            fake.emitSubscriptionSucceeded('private-test');
+            time.elapse(const Duration(minutes: 5));
+            expect(attempts(), 0);
+          });
+        });
+      }
+
+      test('one the library makes by itself and that hangs is given up after 20 s', () {
+        inFakeTime((FakeAsync time) {
+          connecting(time);
+          time.elapse(const Duration(milliseconds: 19900));
+          expect(attempts(), 0);
+          time.elapse(const Duration(milliseconds: 200));
+          expect(attempts(), 1);
+        });
+      });
+
+      for (final int seconds in <int>[8, 19]) {
+        test('a refresh whose connection needs $seconds s from its beginning gets there', () {
+          int refreshes = 0;
+          fakeAsync((FakeAsync time) {
+            transport = build(
+              connectTimeout: const Duration(seconds: 20),
+              subscriptionAckTimeout: const Duration(seconds: 30),
+              reconnectPolicy: const PusherInboundReconnectPolicy(jitterFraction: 0),
+            );
+            unawaited(transport.connect());
+            time.flushMicrotasks();
+            fake.errorHandler!(StateError('cut'), () => refreshes++);
+            time.elapse(const Duration(milliseconds: 600));
+            connecting(time);
+            time.elapse(Duration(seconds: seconds));
+            fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+            time.flushMicrotasks();
+            fake.emitSubscriptionSucceeded('private-test');
+            time.elapse(const Duration(minutes: 5));
+            unawaited(transport.disconnect());
+            time.elapse(const Duration(minutes: 1));
+          });
+          expect(refreshes, 1);
+          expect(attempts(), 1);
+        });
+      }
+
+      test('a wait for the connection that replaces a hanging one, and hangs itself, does not end it', () {
+        fakeAsync((FakeAsync time) {
+          transport = build(connectTimeout: const Duration(seconds: 20));
+          final Completer<void> first = fake.connectGate = Completer<void>();
+          unawaited(transport.connect());
+          time.elapse(const Duration(seconds: 5));
+          // The library completes the connect before when a new one begins.
+          fake.connectGate = Completer<void>();
+          unawaited(transport.waitForConnection(timeout: const Duration(seconds: 3)).then((_) {}, onError: (Object _) {}));
+          first.complete();
+          time.elapse(const Duration(milliseconds: 19900));
+          expect(attempts(), 0);
+          time.elapse(const Duration(milliseconds: 200));
+          expect(attempts(), 1);
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
+      });
+
+      test('one that takes the place of another before its limit gets its own time', () {
+        fakeAsync((FakeAsync time) {
+          transport = build(connectTimeout: const Duration(seconds: 20), reconnectPolicy: const PusherInboundReconnectPolicy());
+          final Completer<void> first = fake.connectGate = Completer<void>();
+          unawaited(transport.connect());
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+          // The server closes it before the greeting. The library waits a second and connects again.
+          time.elapse(const Duration(milliseconds: 19300));
+          first.complete();
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.reconnecting);
+          time.elapse(const Duration(seconds: 1));
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+          time.elapse(const Duration(milliseconds: 19900));
+          expect((attempts(), fake.connectCalls), (0, 1));
+          time.elapse(const Duration(milliseconds: 200));
+          expect(attempts(), 1, reason: 'it has a limit too');
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
+      });
+
+      test('an attempt planned for the one before leaves the new one alone, and the delays go on growing', () {
+        inFakeTime((FakeAsync time) {
+          int refreshes = 0;
+          fake.errorHandler!(StateError('cut'), () => refreshes++);
+          expect(attempts(), 1);
+          connecting(time);
+          time.elapse(const Duration(seconds: 19));
+          expect((refreshes, attempts()), (0, 1));
+          fake.errorHandler!(StateError('cut'), () => refreshes++);
+          expect(logs.lastWhere((String l) => l.contains('reconnect scheduled')), contains('attempt=2 '));
+        }, reconnectPolicy: const PusherInboundReconnectPolicy(initialDelay: Duration(seconds: 3)));
+      });
+
+      test('a wait for the connection takes the place of a planned attempt, and one follows if it fails', () {
+        inFakeTime((FakeAsync time) {
+          fake.refuseAuth(const PusherChannelAuthRejected(503));
+          time.elapse(const Duration(milliseconds: 100));
+          expect((attempts(), fake.connectCalls), (1, 1));
+          unawaited(transport.waitForConnection().then((_) {}, onError: (Object _) {}));
+          time.elapse(const Duration(milliseconds: 19900));
+          expect((attempts(), fake.connectCalls), (1, 2), reason: 'only the attempt of the wait');
+          time.elapse(const Duration(milliseconds: 200));
+          expect(logs.lastWhere((String l) => l.contains('reconnect scheduled')), contains('attempt=2 '));
+        }, reconnectPolicy: const PusherInboundReconnectPolicy());
+      });
+
+      test('a connect that runs out counts as one failure, not two', () {
+        fakeAsync((FakeAsync time) {
+          transport = build(connectTimeout: const Duration(seconds: 20));
+          fake.hangConnect = true;
+          unawaited(transport.connect());
+          fake.emitLifecycle(PusherChannelsClientLifeCycleState.pendingConnection);
+          time.elapse(const Duration(seconds: 25));
+          expect(logs.where((String l) => l.contains('timed out after')), hasLength(1));
+          expect(logs.where((String l) => l.contains('no connection and no error')), isEmpty);
+          unawaited(transport.disconnect());
+          time.elapse(const Duration(minutes: 1));
+        });
+      });
+    });
+
     group('a stop outlives what was in progress', () {
       test('lifecycle events after a stop change nothing, and a socket they report is closed', () async {
         transport = build();
@@ -355,6 +862,20 @@ void main() {
         expect(transport.isConnected, isFalse);
         expect(fake.subscribeCalls, 0);
         expect(fake.disconnectCalls, disconnects + 1, reason: 'the leftover socket');
+      });
+
+      test('a start while the old socket is slow to close keeps its client', () async {
+        transport = build();
+        await transport.connect();
+        fake.hangDisconnect = true;
+        final Future<void> stopping = transport.disconnect();
+        await pump();
+        await transport.connect();
+        await stopping;
+        expect(fake.connectsByClient[fake.recycleCalls], isNotNull, reason: 'the client there is was told to connect');
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        expect(transport.isConnected, isTrue);
       });
 
       test('the owner connecting again takes events as before', () async {
@@ -463,6 +984,88 @@ void main() {
         afterDisconnect,
         reason: 'production teardown ends at disconnect(); a ctor-armed timer outlived every session rebuild',
       );
+    });
+
+    group('AM-5290: a rebuild that waits for the old client to close', () {
+      /// The clients that were told to connect, by number: a rebuild discards one and makes the next.
+      int connectsOfTheLastClient() => fake.connectsByClient[fake.recycleCalls] ?? 0;
+
+      Future<void> healthy() async {
+        fake.emitLifecycle(PusherChannelsClientLifeCycleState.establishedConnection);
+        await pump();
+        fake.emitSubscriptionSucceeded('private-test');
+        await pump();
+      }
+
+      setUp(() async {
+        transport = build(disconnectTimeout: const Duration(milliseconds: 60));
+        await transport.connect();
+        await healthy();
+        fake.hangDisconnect = true;
+      });
+
+      for (final (String name, Future<void> Function() overtake) in <(String, Future<void> Function())>[
+        ('another rebuild', () => transport.rebuild()),
+        (
+          'a stop and a start',
+          () async {
+            await transport.disconnect();
+            await transport.connect();
+          },
+        ),
+      ]) {
+        test('$name overtakes it: the client that stays is connected', () async {
+          final Future<void> first = transport.rebuild();
+          await pump();
+          fake.hangDisconnect = false;
+          await overtake();
+          await healthy();
+          await first;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          expect(connectsOfTheLastClient(), greaterThan(0), reason: 'connected=${transport.isConnected}');
+          await healthy();
+          expect(transport.isConnected, isTrue);
+          expect(logs.where((String l) => l.contains('subscription succeeded')).length, greaterThan(1));
+        });
+      }
+
+      test('one whose connect already hangs does not hold up the next', () async {
+        fake
+          ..hangDisconnect = false
+          ..hangConnect = true;
+        unawaited(transport.rebuild());
+        await pump();
+        expect((fake.recycleCalls, connectsOfTheLastClient()), (1, 1));
+        fake.hangConnect = false;
+        unawaited(transport.rebuild());
+        await pump();
+        expect((fake.recycleCalls, connectsOfTheLastClient()), (2, 1));
+      });
+
+      test('a stop during it is the last word', () async {
+        final Future<void> first = transport.rebuild();
+        await pump();
+        final int connects = fake.connectCalls;
+        await transport.disconnect();
+        await first;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(fake.connectCalls, connects);
+        expect(transport.isConnected, isFalse);
+      });
+
+      test('of two rebuilds one that begins anew decides the delays', () async {
+        for (int i = 0; i < 3; i++) {
+          fake.errorHandler!(StateError('away'), () {});
+          await pump();
+        }
+        final Future<void> first = transport.rebuild(keepBackoff: true);
+        await pump();
+        fake.hangDisconnect = false;
+        await Future.wait(<Future<void>>[first, transport.rebuild()]);
+        fake.errorHandler!(StateError('away'), () {});
+        await pump();
+        expect(logs.lastWhere((String l) => l.contains('reconnect scheduled')), contains('attempt=1 '));
+      });
     });
 
     // ── The absolute floor: discard the client entirely ────────────────
@@ -698,6 +1301,9 @@ class _FakeClientAdapter implements PusherClientAdapter {
   final StreamController<String> _errors = StreamController<String>.broadcast();
 
   int connectCalls = 0;
+
+  /// How often each client was told to connect, by the number of clients before it.
+  final Map<int, int> connectsByClient = <int, int>{};
   int disconnectCalls = 0;
   int subscribeCalls = 0;
   int unsubscribeCalls = 0;
@@ -731,6 +1337,7 @@ class _FakeClientAdapter implements PusherClientAdapter {
   @override
   Future<void> connect() {
     connectCalls++;
+    connectsByClient.update(recycleCalls, (int n) => n + 1, ifAbsent: () => 1);
     if (hangConnect) return Completer<void>().future;
     final Completer<void>? gate = connectGate;
     if (gate != null) return gate.future;
@@ -782,7 +1389,11 @@ class _FakeClientAdapter implements PusherClientAdapter {
 
   void emitSubscriptionError(String data) => _errors.add(data);
 
-  void failAuth(Object error) => _authFailedSink?.call(error);
+  /// As the real adapter reports it: to the sink, and as an error of the subscription.
+  void refuseAuth(Object error) {
+    _authFailedSink?.call(error);
+    _errors.add('channel authorization refused (${error.runtimeType})');
+  }
 
   Future<void> dispose() async {
     if (!_lifecycleForCurrentClient.isClosed) await _lifecycleForCurrentClient.close();

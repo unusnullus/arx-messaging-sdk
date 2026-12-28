@@ -15,7 +15,7 @@ dependencies:
   # behaviour on corrupt input differs across 4.x, and the web arm's
   # fail-closed wrapper is proven against this one. Bump both together.
   archive: 4.0.7
-  # AM-1809 — 1:1 Signal protocol and key generation on Rust libsignal v0.74.1.
+  # AM-1809 — Pairwise sessions and key generation use the Rust libsignal bridge.
   arx_signal_rust:
     path: ../arx_signal_rust
   # AM-1809 — SHA-512 for NumericFingerprintGenerator: pure Dart, so the codec's

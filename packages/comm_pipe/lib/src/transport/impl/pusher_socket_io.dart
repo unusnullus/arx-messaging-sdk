@@ -15,13 +15,20 @@ const Duration _windowsCloseTimeout = Duration(seconds: 2);
 
 const String _webSocketGuid = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
-/// Native arm. Windows gets [WindowsPusherConnection]; every other native
-/// target gets the library's connection, unchanged.
+/// Native arm. Not the library's connection: closing that one leaves an upgrade
+/// the server never answers open for good.
 PusherChannelsConnection openPusherConnection(Uri uri) {
-  if (!Platform.isWindows) {
-    return PusherChannelsWebSocketConnection(uri: uri);
-  }
-  return WindowsPusherConnection(uri: uri);
+  if (Platform.isWindows) return WindowsPusherConnection(uri: uri);
+  return NativePusherConnection(uri: uri);
+}
+
+/// Every system but Windows: `dart:io` makes the upgrade, as it did for the
+/// library's connection, so the server is asked for the same (compression too).
+class NativePusherConnection extends _IoPusherConnection {
+  NativePusherConnection({required super.uri});
+
+  @override
+  Future<_Opened> _upgrade() async => (webSocket: await WebSocket.connect('$uri', customClient: _client), raw: null);
 }
 
 /// `dart:io` socket for the Windows realtime connection.
@@ -37,13 +44,55 @@ PusherChannelsConnection openPusherConnection(Uri uri) {
 /// reset that timer, so a live subscription was torn down on the same clock
 /// as the heartbeat. The server already sends protocol pings; this socket
 /// answers them. `pusher:ping` is the library's keepalive.
-class WindowsPusherConnection implements PusherChannelsConnection {
-  WindowsPusherConnection({required this.uri});
+class WindowsPusherConnection extends _IoPusherConnection {
+  WindowsPusherConnection({required super.uri});
+
+  @override
+  Future<_Opened> _upgrade() => _upgradeWithRawSocket(uri, _client);
+}
+
+/// [raw] where the TCP socket has to be destroyed by hand.
+typedef _Opened = ({WebSocket webSocket, Socket? raw});
+
+abstract class _IoPusherConnection implements PusherChannelsConnection {
+  _IoPusherConnection({required this.uri});
 
   final Uri uri;
 
   bool _closed = false;
   bool _opening = false;
+
+  Future<_Opened> _upgrade();
+
+  /// Makes the upgrade, of this connection alone: ending it ends the request.
+  final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+
+  /// The TCP sockets of the attempt under way, more than one after a redirect. [_client] doesn't end one that waits for the server's
+  /// TLS answer, nor one that was only just asked for.
+  final Set<RawSocket> _connecting = Set<RawSocket>.identity();
+
+  /// The upgrade is through: what the zone sees from now on isn't this attempt's.
+  bool _handedOver = false;
+
+  /// [HttpClient] hands no socket out before TLS is through. A zone sees it pass by as soon as it is connected, and leaves the
+  /// certificate check alone. This rests on how `dart:io` is built inside; given_up_attempt_test.dart fails if that changes.
+  late final ZoneSpecification _seesSocket = ZoneSpecification(
+    runUnary: <R, T>(Zone _, ZoneDelegate parent, Zone zone, R Function(T) callback, T argument) {
+      if (!_handedOver && argument is RawSocket && argument is! RawSecureSocket) {
+        _connecting.add(argument);
+        if (_closed || !_opening) _giveUp();
+      }
+      return parent.runUnary(zone, callback, argument);
+    },
+  );
+
+  void _giveUp() {
+    for (final RawSocket socket in _connecting) {
+      unawaited(socket.close());
+    }
+    _connecting.clear();
+  }
+
   WebSocket? _socket;
   Socket? _raw;
   StreamSubscription<dynamic>? _subscription;
@@ -69,7 +118,9 @@ class WindowsPusherConnection implements PusherChannelsConnection {
     required PusherChannelsConnectionOnEventCallback onEventCallback,
   }) async {
     try {
-      final ({WebSocket webSocket, Socket raw}) opened = await _upgrade(uri);
+      final _Opened opened = await runZoned(_upgrade, zoneSpecification: _seesSocket);
+      _handedOver = true;
+      _connecting.clear();
       if (_closed) {
         _abandon(opened.webSocket, opened.raw);
         return;
@@ -102,6 +153,7 @@ class WindowsPusherConnection implements PusherChannelsConnection {
       );
     } catch (error, trace) {
       _opening = false;
+      _giveUp();
       _pending.clear();
       if (_closed) return;
       onErrorCallback(error, trace);
@@ -129,12 +181,16 @@ class WindowsPusherConnection implements PusherChannelsConnection {
     if (_closed) return;
     _closed = true;
     _pending.clear();
+    if (_opening) {
+      _client.close(force: true);
+      _giveUp();
+    }
     await _subscription?.cancel();
     final WebSocket? socket = _socket;
     final Socket? raw = _raw;
     _socket = null;
     _raw = null;
-    if (socket == null || raw == null) return;
+    if (socket == null) return;
     _abandon(socket, raw);
   }
 
@@ -143,12 +199,12 @@ class WindowsPusherConnection implements PusherChannelsConnection {
   /// next connect stays on the same fd. If the close future fails or is still
   /// pending when [_windowsCloseTimeout] elapses, the TCP socket is destroyed
   /// so the fd cannot stay Established.
-  void _abandon(WebSocket socket, Socket raw) {
+  void _abandon(WebSocket socket, Socket? raw) {
     var released = false;
     void abort() {
       if (released) return;
       released = true;
-      raw.destroy();
+      raw?.destroy();
     }
 
     final Future<dynamic> closing = socket.close().then<dynamic>((dynamic value) {
@@ -170,12 +226,11 @@ class WindowsPusherConnection implements PusherChannelsConnection {
 /// Client handshake, kept here so the TCP socket stays reachable.
 /// `WebSocket.connect` does not return the socket, and without it a timed-out
 /// close cannot abort the fd.
-Future<({WebSocket webSocket, Socket raw})> _upgrade(Uri uri) async {
+Future<_Opened> _upgradeWithRawSocket(Uri uri, HttpClient client) async {
   if (!uri.isScheme('ws') && !uri.isScheme('wss')) {
     throw WebSocketException("Unsupported URL scheme '${uri.scheme}'");
   }
   final Uri httpUri = uri.replace(scheme: uri.isScheme('wss') ? 'https' : 'http');
-  final HttpClient client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   try {
     final String key = base64Encode(List<int>.generate(16, (_) => Random.secure().nextInt(256)));
     final HttpClientRequest request = await client.openUrl('GET', httpUri);

@@ -610,7 +610,9 @@ The shared contract tests check these behaviours across storage backends.
   `sent_at`. Before, cooldown read `sent_at` alone, which the pipe writes only
   on success, so a failed send was retried on the very next 500 ms tick and
   burned its whole attempt budget in seconds. Call signaling and
-  `message_reaction` skip the cooldown, as they always did.
+  `message_reaction` skip the cooldown, as they always did. A hang-up or a
+  decline waits 5 seconds after each of its first two failed attempts, then
+  the cooldown; those two retries come on top of `maxAttempts`.
 - **Order is wire-type tier, then age.** `Priority` is stored and
   round-tripped but is not an ordering input; `Batcher`'s doc now says so.
 - **Only two outbound states persist.** `sent`-like statuses store SUBMITTED;
@@ -758,7 +760,7 @@ The `Batcher` dequeues events in tiered priority order:
 |------|------------|----------|
 | 1 (highest) | `incoming_call`, `accepted_call`, `renegotiate_call`, `call_candidate_add` | None |
 | 2 | `message_reaction` | None |
-| 3 (default) | All other types | Respects `retryCooldown` (default 60s) |
+| 3 (default) | All other types | Respects `retryCooldown` (default 60s); `end_call`, `reject_call`, `call_e2e_end` and `call_e2e_reject` wait 5s after the first two failed attempts and get two attempts more |
 
 ---
 

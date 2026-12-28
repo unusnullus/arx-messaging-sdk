@@ -45,7 +45,8 @@ class Dispatcher {
   int dispatch(Envelope envelope) {
     int delivered = 0;
     for (final sub in _subscriptions) {
-      if (sub.filter.matches(envelope)) {
+      // A stream that nobody has begun to listen to drops what is added.
+      if (sub.filter.matches(envelope) && sub.controller.hasListener) {
         sub.controller.add(envelope);
         delivered++;
       }

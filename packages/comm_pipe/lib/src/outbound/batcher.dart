@@ -84,7 +84,8 @@ class BatchConfig {
   /// Maximum number of send attempts per outbound entry. When an entry's
   /// `send_attempts` counter reaches this value the entry is considered
   /// permanently failed: it is removed from the store and its ticket
-  /// transitions to [EventStatus.failed] without further retries.
+  /// transitions to [EventStatus.failed] without further retries. A hang-up
+  /// or a decline has [kCallEndQuickRetries] more (AM-5418).
   ///
   /// Must be `>= 1`. The factory throws [ArgumentError] for `0` because
   /// "zero attempts" means "send is impossible" — that should be loud,
@@ -120,8 +121,9 @@ class BatchConfig {
 /// [Priority] (AM-2559 — this doc used to describe a priority ordering that no
 /// store implemented): call signaling first and never cooled down, then
 /// `message_reaction`, also never cooled down, then everything else, which
-/// waits [BatchConfig.retryCooldown] after a failed attempt. One cooldown,
-/// not one per priority. See [EventStore.dequeueReady].
+/// waits [BatchConfig.retryCooldown] after a failed attempt (a hang-up or a
+/// decline only 5 seconds before its [kCallEndQuickRetries], AM-5418). One cooldown, not one
+/// per priority. See [EventStore.dequeueReady].
 class Batcher {
   final EventStore _store;
   final BatchConfig config;
