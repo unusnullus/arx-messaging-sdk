@@ -83,6 +83,7 @@ class SecureMessengerFactory {
     final LogFn? fileCryptoLog = log.fileCrypto?.resolve();
     final LogFn? messengerLog = log.messenger?.resolve();
     final LogFn? inboundLog = log.commPipeInbound?.resolve();
+    final LogFn? outboundLog = log.commPipeOutbound?.resolve();
     final LogFn? heartbeatLog = log.commPipeHeartbeat?.resolve();
 
     final SignalCryptoEventStreamImpl eventStream = SignalCryptoEventStreamImpl(onLog: sessionLog);
@@ -123,6 +124,7 @@ class SecureMessengerFactory {
         batchMaxSize: config.batchMaxSize,
         defaultCodec: codec,
         inboundOnLog: inboundLog,
+        outboundOnLog: outboundLog,
         heartbeatOnLog: heartbeatLog,
         heartbeatEnabled: config.heartbeatEnabled,
         heartbeatInterval: config.heartbeatInterval,

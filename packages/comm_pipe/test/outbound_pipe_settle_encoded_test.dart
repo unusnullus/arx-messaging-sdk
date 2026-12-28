@@ -16,7 +16,7 @@ void main() {
   late OutboundPipe pipe;
   late _Codec codec;
 
-  OutboundPipe build({bool canSettle = true, Clock? clock}) => OutboundPipe(
+  OutboundPipe build({bool canSettle = true, Clock? clock, Future<void Function()?> Function()? lease}) => OutboundPipe(
     store: store,
     transport: transport,
     codecs: CodecRegistry()..register(TestEventTypes.directMessage, codec),
@@ -25,6 +25,7 @@ void main() {
     registry: kTestEventTypeRegistry,
     batchInterval: const Duration(hours: 1),
     shutdownGrace: const Duration(milliseconds: 50),
+    acquireEncodeLease: lease,
     settleEncoded: canSettle ? () => settle() : null,
   );
 
@@ -117,6 +118,15 @@ void main() {
       clock.elapse(const Duration(seconds: 6));
       expect(<String>[for (final OutboundEnvelope e in transport.sentBatches.single) e.eventId], stored);
     });
+  });
+
+  test('what is stored is settled also when the next recipient cannot be stored', () async {
+    int asked = 0;
+    store.onSeqno = () {
+      if (++asked == 2) throw StateError('disk full');
+    };
+    await expectLater(text(<String>['a', 'b']), throwsStateError);
+    expect(timeline, <String>['encode a', 'store a', 'encode b', 'settle']);
   });
 
   test('not for a batch with nothing encrypted in it, nor without a batch', () async {
@@ -291,6 +301,20 @@ void main() {
       expect(store.outbound, isEmpty);
     });
 
+    test('nor is it encrypted when the wipe comes while it waits for the lease', () async {
+      final Completer<void Function()> lease = Completer<void Function()>();
+      int released = 0;
+      pipe.dispose();
+      pipe = build(lease: () => lease.future);
+      final Future<Map<String, SendTicket>> sending = text(<String>['a']);
+      await _turn();
+      pipe.discardRunning();
+      lease.complete(() => released++);
+      expect((await sending)['a']!.currentStatus, EventStatus.failed);
+      expect(timeline, isEmpty);
+      expect(released, 1);
+    });
+
     test('nor one that was wiped in the last moment before it is stored', () async {
       store.onSeqno = pipe.discardRunning;
       expect((await text(<String>['a']))['a']!.currentStatus, EventStatus.failed);
@@ -345,6 +369,25 @@ void main() {
       expect(timeline.last, 'send a');
     });
 
+    test('nor does a wiped one about the next one under its id', () async {
+      Future<SendTicket> same() async => (await pipe.enqueue(
+        type: TestEventTypes.directMessage,
+        payload: <String, dynamic>{'text': 'hi'},
+        recipients: <String>['a'],
+        eventId: 'e',
+      ))['a']!;
+      await same();
+      final Future<void> flush = pipe.flush();
+      await _turn();
+      pipe.discardRunning();
+      store.outbound.clear();
+      final SendTicket second = await same();
+      settling.complete();
+      await flush;
+      expect(second.currentStatus, EventStatus.queued);
+      expect(store.outbound, hasLength(1));
+    });
+
     test('a wipe ends a message to many where it is: neither encrypted nor stored for the rest', () async {
       codec.onEncode = (String recipient) {
         if (recipient == '3') pipe.discardRunning();
@@ -392,7 +435,6 @@ void main() {
       expect(isReady, isFalse);
       settling.complete();
       await pause;
-      expect(pipe.isKeyStoreQuiet, isTrue);
       await _turn();
       expect(transport.sentBatches, hasLength(1), reason: 'on its way, and unanswered');
       transport.gate!.complete();
@@ -403,30 +445,27 @@ void main() {
       await text(<String>['a']);
       await text(<String>['b']);
       await pipe.quiesceForSuspend(timeout: limit);
-      expect(pipe.isKeyStoreQuiet, isFalse);
       settling.complete();
       await _turn();
-      await pipe.quiesceForSuspend(timeout: limit);
-      expect(pipe.isKeyStoreQuiet, isTrue);
       expect(timeline.where((String e) => e == 'settle'), hasLength(1));
     });
 
-    test('hears of a write that takes too long just then', () {
+    test('waits for a write that takes too long just then, but not for one that is late already', () {
       fakeAsync((FakeAsync clock) {
         unawaited(fromElsewhere('a').then((_) => pipe.flush()));
         clock.elapse(const Duration(seconds: 4));
-        bool? isQuiet;
-        unawaited(pipe.quiesceForSuspend(timeout: const Duration(seconds: 2)).then((_) => isQuiet = pipe.isKeyStoreQuiet));
+        bool isReady = false;
+        unawaited(pipe.quiesceForSuspend(timeout: const Duration(seconds: 2)).then((_) => isReady = true));
         clock.elapse(const Duration(milliseconds: 1900));
         expect(timeline, <String>['settle', 'send a'], reason: 'the batch waited its five seconds');
-        expect(isQuiet, isNull, reason: 'the write itself is still in the store');
+        expect(isReady, isFalse, reason: 'the write itself is still in the store');
         clock.elapse(const Duration(milliseconds: 200));
-        expect(isQuiet, isFalse);
+        expect(isReady, isTrue);
 
-        unawaited(pipe.quiesceForSuspend(timeout: const Duration(seconds: 2)).then((_) => isQuiet = pipe.isKeyStoreQuiet));
-        isQuiet = null;
+        unawaited(pipe.quiesceForSuspend(timeout: const Duration(seconds: 2)).then((_) => isReady = true));
+        isReady = false;
         clock.flushMicrotasks();
-        expect(isQuiet, isFalse, reason: 'for one that is late already it does not wait');
+        expect(isReady, isTrue);
       });
     });
 
@@ -439,7 +478,6 @@ void main() {
       final Future<void> flush = pipe.flush();
       await _turn();
       await pipe.quiesceForSuspend(timeout: limit);
-      expect(pipe.isKeyStoreQuiet, isTrue);
       reading.complete();
       await flush;
       await ack('b');
@@ -485,14 +523,17 @@ void main() {
     });
 
     for (final bool isInCall in <bool>[false, true]) {
-      test('tells a pause whether the key store is quiet${isInCall ? ', in a call too' : ''}', () async {
+      test('waits at a pause for a write that runs${isInCall ? ', in a call too' : ''}', () async {
         final Future<void> flush = commPipe.flush();
         await _turn();
-        const Duration limit = Duration(milliseconds: 60);
-        expect((await commPipe.quiesceForSuspend(stopTransports: !isInCall, drainTimeout: limit)).isKeyStoreQuiet, isFalse);
+        bool isReady = false;
+        final Future<void> pause = commPipe.quiesceForSuspend(stopTransports: !isInCall, drainTimeout: const Duration(seconds: 5));
+        pause.then((_) => isReady = true).ignore();
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        expect(isReady, isFalse);
         settling.complete();
+        await pause;
         await flush;
-        expect((await commPipe.quiesceForSuspend(stopTransports: !isInCall, drainTimeout: limit)).isKeyStoreQuiet, isTrue);
         expect(timeline, <String>['settle', 'send a']);
       });
     }
@@ -507,26 +548,6 @@ void main() {
       expect(timeline, <String>['send a', 'settle', 'send b']);
     });
 
-    test('asks at the end, not when it began to wait', () async {
-      final _SlowInbound inbound = _SlowInbound();
-      final CommPipe slow = CommPipe(
-        registry: kTestEventTypeRegistry,
-        config: CommPipeConfig(batchIntervalMs: 3600000, settleEncoded: () => settle(), acquireDecodeLease: inbound.lease),
-        store: store..inbound.add(_waiting),
-        transports: TransportBundle(inbound: MockInboundTransport(), outbound: transport),
-      );
-      addTearDown(slow.dispose);
-      await slow.start();
-      await inbound.isAsked.future;
-      final Future<CommPipeSuspendOutcome> pause = slow.quiesceForSuspend(drainTimeout: const Duration(seconds: 2));
-      await _turn();
-      await slow.send(type: TestEventTypes.directMessage, payload: <String, dynamic>{'text': 'hi'}, recipients: <String>['b']);
-      inbound.answer.complete();
-      final CommPipeSuspendOutcome outcome = await pause;
-      expect((outcome.drained, outcome.isKeyStoreQuiet), (true, false));
-      settling.complete();
-    });
-
     test('discards the batch in hand when the store is cleared', () async {
       final Future<void> flush = commPipe.flush();
       await _turn();
@@ -537,28 +558,27 @@ void main() {
       expect(timeline, <String>['settle']);
       expect(store.outbound, isEmpty);
     });
+
+    for (final bool isClosed in <bool>[false, true]) {
+      test('keeps it, unsent, when the store cannot be cleared${isClosed ? ', and lets it go with a store that is closed' : ''}', () async {
+        store.clearError = StateError('disk full');
+        final SendTicket ticket = (await commPipe.send(
+          type: TestEventTypes.directMessage,
+          payload: <String, dynamic>{'text': 'hi'},
+          recipients: <String>['b'],
+        ))['b']!;
+        final Future<void> flush = commPipe.flush();
+        await _turn();
+        await expectLater(commPipe.clearStore(), throwsStateError);
+        if (isClosed) store.lookupError = StateError('closed');
+        settling.complete();
+        await flush;
+        expect(transport.sentBatches, isEmpty);
+        expect(ticket.currentStatus, isClosed ? EventStatus.failed : EventStatus.queued);
+        expect(store.outbound, hasLength(2));
+      });
+    }
   });
-}
-
-const InboundEntry _waiting = InboundEntry(
-  eventId: 'in',
-  eventName: 'direct_message',
-  rawData: '{}',
-  senderAddr: 's',
-  timestamp: 1,
-  status: InboundEntryStatus.pending,
-);
-
-/// Holds an inbound pass at the host's lease.
-class _SlowInbound {
-  final Completer<void> isAsked = Completer<void>();
-  final Completer<void> answer = Completer<void>();
-
-  Future<void Function()?> lease() async {
-    if (!isAsked.isCompleted) isAsked.complete();
-    await answer.future;
-    return null;
-  }
 }
 
 class _LateClock implements Clock {
@@ -577,6 +597,8 @@ class _Store extends InMemoryEventStore {
   final List<String> _timeline;
   Completer<void>? readGate;
   void Function()? onSeqno;
+  Object? clearError;
+  Object? lookupError;
 
   @override
   Future<int> allocateSeqno(String recipientAddr) {
@@ -593,7 +615,10 @@ class _Store extends InMemoryEventStore {
   Future<void> put(OutboundEntry entry) => super.enqueue(entry);
 
   @override
-  Future<void> clear() async => outbound.clear();
+  Future<void> clear() async => clearError == null ? outbound.clear() : throw clearError!;
+
+  @override
+  Future<bool> hasOutboundEvent(String eventId) async => lookupError == null ? super.hasOutboundEvent(eventId) : throw lookupError!;
 
   @override
   Future<List<OutboundEntry>> dequeueReady({

@@ -42,12 +42,7 @@ class CommPipeSuspendOutcome {
   /// Wall time spent in [CommPipe.quiesceForSuspend].
   final int elapsedMs;
 
-  /// AM-5305 — `false` when a write of the state behind outbound events was
-  /// still under way in the key store at the end: whatever the host does there
-  /// next waits for it.
-  final bool isKeyStoreQuiet;
-
-  const CommPipeSuspendOutcome({required this.drained, required this.checkpointed, required this.elapsedMs, this.isKeyStoreQuiet = true});
+  const CommPipeSuspendOutcome({required this.drained, required this.checkpointed, required this.elapsedMs});
 }
 
 /// Retry policy for failed outbound events.
@@ -543,13 +538,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
       }
     }
     watch.stop();
-    return CommPipeSuspendOutcome(
-      drained: drained,
-      checkpointed: checkpointed,
-      elapsedMs: watch.elapsedMilliseconds,
-      // Asked now: somebody may have encrypted since, and in a call sending goes on.
-      isKeyStoreQuiet: _outbound.isKeyStoreQuiet,
-    );
+    return CommPipeSuspendOutcome(drained: drained, checkpointed: checkpointed, elapsedMs: watch.elapsedMilliseconds);
   }
 
   /// Re-enables store-owned WAL reclaim after a [quiesceForSuspend] cycle.
@@ -651,7 +640,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
   ///
   /// Returns the number of entries picked up by this pass (PRD-224 — a
   /// concurrent internal pass no longer makes this a silent no-op; the call
-  /// waits for it and then runs its own pass).
+  /// waits for it and then runs its own pass). That is also 0 when the store
+  /// cannot be written just then: the entries wait for the next pass.
   Future<int> processInbound() => _inbound.processQueue();
 
   /// PRD-125 §9.2.1 — Force a single best-effort catch-up fetch via
