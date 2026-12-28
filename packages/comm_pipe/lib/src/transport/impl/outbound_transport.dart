@@ -611,8 +611,9 @@ class HttpBatchOutboundTransport implements OutboundTransport {
       },
       // PRD-151E §6.7 — passwords and two-factor accounts between the
       // account's own devices (`secure_items_sync`). Missing here, every send
-      // would fail with "not in batch schema".
-      'sync': <String, dynamic>{'secure_items': <Map<String, dynamic>>[]},
+      // would fail with "not in batch schema". AM-5492 (PRD-319D) — the ARX AI
+      // conversation between the same devices (`ai_history_sync`).
+      'sync': <String, dynamic>{'secure_items': <Map<String, dynamic>>[], 'ai_history': <Map<String, dynamic>>[]},
     };
   }
 

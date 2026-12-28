@@ -25,6 +25,10 @@ const int kBatchApiMaxInnerPayloadChars = 16000;
 /// devices only. The app sizes its parts so one fits this cap through the
 /// whole codec stack.
 ///
+/// `sync.ai_history` (`ai_history_sync`, AM-5492, PRD-319D): one part of the
+/// ARX AI conversation, sent to the account's own devices only and sized the
+/// same way.
+///
 /// AM-4538 (PRD-330A §6.1) — group calls. The app admits a body of up to 32 KiB
 /// in a ring (`calls.group.ring`) and 16 KiB in a signal (`calls.group.signal`);
 /// base64 of that plus the envelope needs 44 716 and 22 872 characters. The caps
@@ -38,6 +42,7 @@ const int kBatchApiMaxInnerPayloadChars = 16000;
 /// nodes sit at the 16000 default. The other `calls.e2e` nodes carry a small body and keep the default.
 const Map<String, int> kBatchApiMaxInnerPayloadCharsByNode = <String, int>{
   'sync.secure_items': 65536,
+  'sync.ai_history': 65536,
   'calls.group.ring': 49152,
   'calls.group.signal': 24576,
   'calls.e2e.offer': 49152,

@@ -16,7 +16,10 @@ import 'fixtures/test_event_types.dart';
 
 const EventType _secureItemsSync = EventType('secure_items_sync', EventChannel.message, batchNode: 'sync.secure_items', b64encode: true);
 
-final EventTypeRegistry _registry = EventTypeRegistry(<EventType>[...TestEventTypes.values, _secureItemsSync]);
+/// AM-5492 (PRD-319D) — the ARX AI conversation between the account's own devices.
+const EventType _aiHistorySync = EventType('ai_history_sync', EventChannel.message, batchNode: 'sync.ai_history', b64encode: true);
+
+final EventTypeRegistry _registry = EventTypeRegistry(<EventType>[...TestEventTypes.values, _secureItemsSync, _aiHistorySync]);
 
 OutboundEnvelope _envelope({required String type, required String id, required int chars}) => OutboundEnvelope(
   eventId: id,
@@ -50,9 +53,10 @@ List<String> _rejectedIds(BatchResult result) => <String>[
 ];
 
 void main() {
-  test('only sync.secure_items, the group-call ring and signal and four encrypted 1:1 call nodes have a cap of their own', () {
+  test('only the two own-device sync nodes, the group-call ring and signal and four encrypted 1:1 call nodes have a cap of their own', () {
     expect(kBatchApiMaxInnerPayloadCharsByNode, <String, int>{
       'sync.secure_items': 65536,
+      'sync.ai_history': 65536,
       'calls.group.ring': 49152,
       'calls.group.signal': 24576,
       // AM-5007 (PRD-336 §9.3), see e2e_call_batch_nodes_test.dart.
@@ -140,12 +144,31 @@ void main() {
     expect((bodies.single['messages'] as Map<String, dynamic>)['send'], isEmpty);
   });
 
-  test('every batch body carries the sync.secure_items node, empty when unused', () async {
+  test('every batch body carries both sync nodes, empty when unused', () async {
     final (:HttpBatchOutboundTransport transport, :List<Map<String, dynamic>> bodies) = _transport();
 
     final BatchResult result = await transport.sendBatch(<OutboundEnvelope>[_envelope(type: 'direct_message', id: 'dm', chars: 10)]);
 
     expect(result.success, isTrue);
-    expect(bodies.single['sync'], <String, dynamic>{'secure_items': <dynamic>[]});
+    expect(bodies.single['sync'], <String, dynamic>{'secure_items': <dynamic>[], 'ai_history': <dynamic>[]});
+  });
+
+  test('an ai_history_sync event goes under sync.ai_history at 65 536 characters, and is refused above', () async {
+    final (:HttpBatchOutboundTransport transport, :List<Map<String, dynamic>> bodies) = _transport();
+
+    final BatchResult result = await transport.sendBatch(<OutboundEnvelope>[
+      _envelope(type: 'ai_history_sync', id: 'ai-fits', chars: 65536),
+      _envelope(type: 'ai_history_sync', id: 'ai-big', chars: 65537),
+      _envelope(type: 'direct_message', id: 'dm', chars: 10),
+    ]);
+
+    expect(_rejectedIds(result), <String>['ai-big']);
+    final Map<String, dynamic> sync = bodies.single['sync'] as Map<String, dynamic>;
+    expect(
+      <Object?>[for (final dynamic item in sync['ai_history'] as List<dynamic>) (item as Map<String, dynamic>)['uuid']],
+      <String>['ai-fits'],
+    );
+    expect(sync['secure_items'], isEmpty);
+    expect((bodies.single['messages'] as Map<String, dynamic>)['send'], hasLength(1), reason: 'the rest of the batch still goes');
   });
 }
