@@ -72,6 +72,27 @@ void main() {
     return codec.opened;
   }
 
+  InboundPipe pipeOn(EventStore store, _Codec codec, {Future<bool> Function(String)? wasHandledElsewhere}) {
+    final CodecRegistry codecs = CodecRegistry()..register(TestEventTypes.directMessage, codec);
+    return InboundPipe(
+      transport: MockInboundTransport(),
+      store: store,
+      codecs: codecs,
+      dispatcher: Dispatcher(),
+      ackOutbound: OutboundPipe(
+        store: store,
+        transport: MockOutboundTransport(),
+        codecs: codecs,
+        statusTracker: StatusTracker(),
+        clock: SystemClock(),
+        registry: kTestEventTypeRegistry,
+      ),
+      clock: SystemClock(),
+      registry: kTestEventTypeRegistry,
+      wasHandledElsewhere: wasHandledElsewhere,
+    );
+  }
+
   Future<void> storeWaiting(int count, {bool isEarlierVersion = false}) async {
     final EventStoreSqlite store = await open();
     final int now = DateTime.now().millisecondsSinceEpoch;
@@ -103,8 +124,8 @@ void main() {
 
     final List<String> opened = await run(end: false);
 
-    expect(opened.toSet().length, greaterThanOrEqualTo(128));
-    expect(byStatus()['FAILED'] ?? 0, lessThanOrEqualTo(2));
+    expect(opened, <String>[for (int i = 1; i < 130; i++) '$i'], reason: 'only the first was started too often');
+    expect(byStatus()['FAILED'], 1);
   });
 
   test('events an earlier version stopped trying are tried again, once', () async {
@@ -280,6 +301,96 @@ void main() {
     });
   }
 
+  test('started again during a pass: the pass takes nothing new, and what waits is opened once', () async {
+    await storeWaiting(3);
+    final EventStoreSqlite store = await open();
+    final _Codec codec = _Codec(hangs: false)..gate = Completer<void>();
+    final InboundPipe pipe = pipeOn(store, codec);
+    addTearDown(() {
+      pipe.dispose();
+      store.close();
+    });
+    await pipe.start(processInterval: const Duration(milliseconds: 50));
+    await codec.entered.future;
+
+    // The store cannot take anything back just then.
+    final sqlite.Database file = sqlite.sqlite3.open(path)
+      ..execute(
+        "CREATE TRIGGER refuse BEFORE UPDATE ON cp_inbound_events WHEN NEW.status = 'PENDING' BEGIN SELECT RAISE(ABORT, 'refused'); END",
+      );
+    pipe.stop();
+    await pipe.start(processInterval: const Duration(milliseconds: 50));
+    file
+      ..execute('DROP TRIGGER refuse')
+      ..dispose();
+    codec.gate!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+
+    expect(codec.opened.where((String text) => text != '0'), <String>['1', '2']);
+  });
+
+  test('started again during a pass: the event it is at is not taken back under it', () async {
+    await storeWaiting(1);
+    final EventStoreSqlite store = await open();
+    final _Codec codec = _Codec(hangs: false)..gate = Completer<void>();
+    final InboundPipe pipe = pipeOn(store, codec);
+    addTearDown(() {
+      pipe.dispose();
+      store.close();
+    });
+    await pipe.start(processInterval: const Duration(hours: 1));
+    await codec.entered.future;
+    pipe.stop();
+    await pipe.start(processInterval: const Duration(hours: 1));
+    expect(byStatus(), <String, int>{'PROCESSING': 1});
+    codec.gate!.complete();
+  });
+
+  test('the host is asked before an event counts as started', () async {
+    await storeWaiting(1);
+    for (int i = 0; i < 7; i++) {
+      final EventStoreSqlite store = await open();
+      final Completer<void> asked = Completer<void>();
+      final InboundPipe pipe = pipeOn(
+        store,
+        _Codec(hangs: false),
+        wasHandledElsewhere: (String _) {
+          asked.complete();
+          return Completer<bool>().future;
+        },
+      );
+      await pipe.start(processInterval: const Duration(hours: 1));
+      await asked.future;
+      store.close();
+      pipe.dispose();
+    }
+    expect(await run(end: false), <String>['0']);
+  });
+
+  test('after a shutdown that did not wait, nothing is opened', () async {
+    final _SlowSeqno store = _SlowSeqno();
+    await store.storeInbound(
+      const InboundEntry(
+        eventId: 'e0',
+        eventName: 'direct_message',
+        rawData: '{"text":"0"}',
+        senderAddr: 's1',
+        timestamp: 1,
+        seqno: 1,
+        status: InboundEntryStatus.pending,
+      ),
+    );
+    final _Codec codec = _Codec(hangs: false);
+    final InboundPipe pipe = pipeOn(store, codec);
+    addTearDown(pipe.dispose);
+    final Future<int> pass = pipe.processQueue();
+    await store.reading.future;
+    await pipe.shutdown(grace: const Duration(milliseconds: 20));
+    store.gate.complete();
+    await pass;
+    expect(codec.opened, isEmpty);
+  });
+
   test('an event that is started and never committed still reaches the cap', () async {
     await storeWaiting(1);
     for (int i = 0; i < 6; i++) {
@@ -380,11 +491,27 @@ class _SlowClaims extends InMemoryEventStore {
   }
 }
 
+/// A store that takes its time to read a sequence number.
+class _SlowSeqno extends InMemoryEventStore {
+  final Completer<void> reading = Completer<void>();
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<int> getLastInboundSeqno(String senderAddr) async {
+    reading.complete();
+    await gate.future;
+    return super.getLastInboundSeqno(senderAddr);
+  }
+}
+
 class _Codec implements EventCodec {
   _Codec({required this.hangs});
 
   final bool hangs;
   final Completer<void> entered = Completer<void>();
+
+  /// What each decode waits for.
+  Completer<void>? gate;
   final List<String> opened = <String>[];
 
   @override
@@ -402,6 +529,10 @@ class _Codec implements EventCodec {
     if (hangs) {
       if (!entered.isCompleted) entered.complete();
       await Completer<void>().future;
+    }
+    if (gate case final Completer<void> gate) {
+      if (!entered.isCompleted) entered.complete();
+      await gate.future;
     }
     return payload;
   }
