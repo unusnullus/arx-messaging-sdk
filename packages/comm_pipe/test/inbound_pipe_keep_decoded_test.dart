@@ -83,6 +83,7 @@ void main() {
       beforeQuarantine: beforeQuarantine,
       wasContentCommitted: wasContentCommitted,
       acquireDecodeLease: acquireDecodeLease,
+      onLog: (LogLevel _, String message) => log.add(message),
     );
     if (listens) run.listen(confirms: confirms);
     await run.pipe.start(processInterval: processInterval);
@@ -480,6 +481,24 @@ void main() {
       expect(count('cp_inbound_parked', 'redeliveries = 0'), 1);
       await run.close();
     });
+
+    for (final bool isKept in <bool>[true, false]) {
+      test('that a text is saved, is written once there is room, without a new start (kept: $isKept)', () async {
+        final _Run run = await open(codec(), mayKeep: isKept ? _always : null);
+        final String table = isKept ? 'cp_inbound_parked' : 'cp_inbound_events';
+        write("CREATE TRIGGER full BEFORE DELETE ON $table BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+        await receive(run, <String>['a']);
+        await work(run);
+        expect(run.ids, <String>['a']);
+        expect(count(table), 1);
+        free();
+        await _until(() => count(table) == 0);
+        expect(count('cp_processed_events', "event_uuid = 'a'"), 1);
+        await work(run);
+        expect(run.ids, <String>['a']);
+        await run.close();
+      });
+    }
 
     test('is not written while the pipe is halted, and is after the next start', () async {
       await fourTries();
@@ -972,6 +991,72 @@ void main() {
     await run.close();
   });
 
+  for (final bool isWritten in <bool>[false, true]) {
+    test('a wipe by another connection at the last try, while the host ${isWritten ? 'writes down the hole' : 'looks what it has saved'}: '
+        'the text is not handed over, nor confirmed to the server', () async {
+      await keepAndEnd(<String>['a']);
+      write('UPDATE cp_inbound_parked SET redeliveries = 5');
+      final Completer<void> isAsked = Completer<void>();
+      final Completer<void> goOn = Completer<void>();
+      Future<void> wait() {
+        isAsked.complete();
+        return goOn.future;
+      }
+
+      final _Run run = await open(
+        codec(),
+        wasContentCommitted: (String _) => isWritten ? Future<bool>.value(false) : wait().then((_) => false),
+        beforeQuarantine: (QuarantinedInboundEvent _) async => isWritten ? wait() : null,
+      );
+      await isAsked.future;
+      final EventStoreSqlite other = await EventStoreSqlite.open(dbPath: path, clock: SystemClock(), registry: kTestEventTypeRegistry);
+      await other.clear();
+      other.close();
+      goOn.complete();
+      await _settle();
+      await work(run);
+      expect(run.received, isEmpty);
+      expect(run.acked, isEmpty);
+      expect(run.holes, isEmpty);
+      await run.close();
+    });
+  }
+
+  group('whether another process has cleared the store cannot be read for a moment: the text comes a pass later,', () {
+    const Duration tick = Duration(milliseconds: 200);
+    void damage() => write("UPDATE cp_inbound_parked SET parked_at = 'x'");
+    void repair() => write('UPDATE cp_inbound_parked SET parked_at = 1');
+
+    test('once it was stored', () async {
+      final _Keyed keyed = codec(end: _End.afterStore, at: 'a');
+      final _Run run = await open(keyed, processInterval: tick);
+      await receive(run, <String>['a', 'b']);
+      await keyed.reached.future;
+      damage();
+      keyed.goOn.complete();
+      await _until(() => run.log.any((String line) => line.contains('cannot be looked up')));
+      expect(run.ids + run.acked, isEmpty);
+      repair();
+      await _until(() => run.ids.length == 2, within: const Duration(seconds: 3));
+      expect(run.ids, <String>['a', 'b']);
+      await _until(() => run.acked.length == 2);
+      await run.close();
+    });
+
+    test('at its last try, and its hole shows once', () async {
+      await keepAndEnd(<String>['a']);
+      write('UPDATE cp_inbound_parked SET redeliveries = 5');
+      final _Run run = await open(codec(), processInterval: tick, beforeQuarantine: (QuarantinedInboundEvent _) async => damage());
+      await _until(() => run.log.any((String line) => line.contains('left for later')));
+      expect(run.ids + run.acked, isEmpty);
+      repair();
+      await _until(() => run.ids.isNotEmpty, within: const Duration(seconds: 3));
+      expect(run.ids, <String>['a']);
+      expect(run.holes, hasLength(1));
+      await run.close();
+    });
+  });
+
   test('an id is not noted, nor confirmed to the server, for a store that is cleared meanwhile', () async {
     await keepAndEnd(<String>['a']);
     final Completer<void> goOn = Completer<void>();
@@ -996,6 +1081,30 @@ void main() {
     expect(run.acked, isEmpty);
     await run.close();
   });
+
+  test(
+    'the other process has the decode lease for a while: it is asked for once a tick, and what waits comes as soon as it is free',
+    () async {
+      int refused = 0;
+      bool isFree = false;
+      final _Run run = await open(
+        codec(),
+        processInterval: const Duration(milliseconds: 100),
+        acquireDecodeLease: () async {
+          if (isFree) return () {};
+          refused++;
+          return null;
+        },
+      );
+      await receive(run, <String>['a']);
+      await Future<void>.delayed(const Duration(milliseconds: 1000));
+      expect(refused, inInclusiveRange(3, 12));
+      isFree = true;
+      // Shorter than the forced pass takes to come.
+      await _until(() => run.ids.isNotEmpty, within: const Duration(milliseconds: 1000));
+      await run.close();
+    },
+  );
 
   test('one that cannot be read for a moment comes later in the same process', () async {
     await keepAndEnd(<String>['a', 'b']);
@@ -1045,11 +1154,12 @@ void main() {
   test('a table that cannot be read at all holds up what is new for a moment only', () async {
     await keepAndEnd(<String>['a']);
     final _Run run = await open(codec(), listens: false, processInterval: const Duration(milliseconds: 10));
-    await receive(run, <String>['n']);
-    write('ALTER TABLE cp_inbound_parked RENAME TO gone');
+    write('ALTER TABLE cp_inbound_parked RENAME COLUMN timestamp TO gone');
     run.listen(confirms: false);
+    run.transport.emit(raw('n'));
     await _until(() => run.ids.contains('n'));
-    write('ALTER TABLE gone RENAME TO cp_inbound_parked');
+    expect(run.ids, <String>['n']);
+    write('ALTER TABLE cp_inbound_parked RENAME COLUMN gone TO timestamp');
     await _until(() => run.ids.contains('a'));
     await run.close();
   });
@@ -1487,7 +1597,7 @@ void main() {
     await run.close();
   });
 
-  test('the version before reads a file with one that is tried again, and gives it back as it was', () async {
+  test('a file as the version before leaves it, without the new column and with one it parked itself: each comes', () async {
     await keepAndEnd(<String>['a', 'b']);
     final _Run run = await open(codec(), confirms: false);
     await work(run);
@@ -1740,7 +1850,8 @@ Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 20))
 /// Waits for what a tick of the pipe brings, however long this system takes over a tick. Where a forced pass would bring it as well,
 /// [within] is shorter than thirty ticks.
 Future<void> _until(bool Function() isThere, {Duration within = const Duration(seconds: 10)}) async {
-  for (final Stopwatch watch = Stopwatch()..start(); !isThere() && watch.elapsed < within;) {
+  for (final Stopwatch watch = Stopwatch()..start(); !isThere();) {
+    if (watch.elapsed >= within) fail('it did not come within $within');
     await _settle();
   }
 }
