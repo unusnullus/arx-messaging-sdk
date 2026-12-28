@@ -741,7 +741,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
   /// [metadataKey] equal to [metadataValue].
   ///
   /// Survives a restart: the queue is matched in the store, not against
-  /// in-memory tickets. Events already in flight are left untouched.
+  /// in-memory tickets. The request of an event already in flight goes on and
+  /// is not counted; when it does not succeed, the event is not sent again.
   ///
   /// Returns the number of cancelled events.
   Future<int> cancelPendingByMetadata(String metadataKey, String metadataValue) =>

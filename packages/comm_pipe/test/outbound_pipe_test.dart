@@ -436,6 +436,165 @@ void main() {
         await flushFuture;
         expect(transport.sentBatches, isNotEmpty);
       });
+
+      group('during its request', () {
+        late Map<String, SendTicket> tickets;
+        late Future<void> flushed;
+
+        BatchResult failure(List<OutboundEnvelope> _) =>
+            const BatchResult(serverTimestamp: 0, recipientResults: <RecipientResult>[], success: false, error: 'HTTP 503');
+
+        /// Queues msg-1 for r1 and msg-2 for r2 on [on], starts their request and cancels msg-1. The gate ends the request.
+        Future<void> cancelDuringRequest(OutboundPipe on) async {
+          transport.gate = Completer<void>();
+          tickets = <String, SendTicket>{
+            for (final (String recipient, String message) in <(String, String)>[('r1', 'msg-1'), ('r2', 'msg-2')])
+              ...await on.enqueue(
+                type: TestEventTypes.directMessage,
+                payload: <String, dynamic>{'text': 'hello'},
+                recipients: <String>[recipient],
+                metadata: <String, dynamic>{'messageId': message},
+              ),
+          };
+          flushed = on.flush();
+          await transport.sendStarted.future;
+          expect(await on.cancelPendingByMetadata('messageId', 'msg-1'), 0);
+        }
+
+        for (final (String what, EventDisposition? disposition) in <(String, EventDisposition?)>[
+          ('fails', null),
+          ('leaves it for the next one', EventDisposition.deferred),
+        ]) {
+          test('stays cancelled when the request $what', () async {
+            transport.resultBuilder = (List<OutboundEnvelope> events) => disposition == null
+                ? failure(events)
+                : BatchResult(
+                    serverTimestamp: 0,
+                    recipientResults: const <RecipientResult>[],
+                    eventResults: <EventResult>[
+                      for (final OutboundEnvelope e in events) EventResult(eventId: e.eventId, disposition: disposition),
+                    ],
+                    success: true,
+                  );
+            await cancelDuringRequest(pipe);
+            transport.gate!.complete();
+            await flushed;
+
+            expect(tickets['r1']!.currentStatus, EventStatus.cancelled);
+            expect(tickets['r2']!.currentStatus, EventStatus.queued);
+
+            transport.resultBuilder = null;
+            await pipe.flush();
+            expect(transport.sentBatches.last.map((OutboundEnvelope e) => e.recipientAddr), <String>['r2']);
+            expect(store.outbound.map((OutboundEntry e) => e.recipientAddr), <String>['r2']);
+          });
+        }
+
+        for (final bool isAlone in <bool>[true, false]) {
+          test('does not leave when its batch was still waiting, ${isAlone ? 'alone' : 'beside another event'}', () async {
+            final Completer<void> settled = Completer<void>();
+            final OutboundPipe waiting = OutboundPipe(
+              store: store,
+              transport: transport,
+              codecs: codecs,
+              statusTracker: tracker,
+              batchInterval: const Duration(milliseconds: 9999),
+              clock: clock,
+              registry: kTestEventTypeRegistry,
+              settleEncoded: () => settled.future,
+            );
+            addTearDown(waiting.dispose);
+            final Map<String, SendTicket> tickets = <String, SendTicket>{
+              for (final String recipient in <String>['r1', if (!isAlone) 'r2'])
+                ...await waiting.enqueue(
+                  type: TestEventTypes.directMessage,
+                  payload: <String, dynamic>{'text': 'hello'},
+                  recipients: <String>[recipient],
+                  metadata: <String, dynamic>{'messageId': recipient},
+                ),
+            };
+            final Future<void> flushed = waiting.flush();
+            await tickets['r1']!.waitFor(EventStatus.sending);
+            await waiting.cancelPendingByMetadata('messageId', 'r1');
+            settled.complete();
+            await flushed;
+
+            final List<String> others = <String>[if (!isAlone) 'r2'];
+            expect(tickets['r1']!.currentStatus, EventStatus.cancelled);
+            expect(transport.sentBatches, hasLength(others.length));
+            expect(transport.sentBatches.expand((List<OutboundEnvelope> b) => b).map((OutboundEnvelope e) => e.recipientAddr), others);
+            expect(store.outbound.map((OutboundEntry e) => e.recipientAddr), others);
+          });
+        }
+
+        test('is cancelled and not failed when that was its last attempt', () async {
+          final OutboundPipe once = OutboundPipe(
+            store: store,
+            transport: transport,
+            codecs: codecs,
+            statusTracker: tracker,
+            batchInterval: const Duration(milliseconds: 9999),
+            clock: clock,
+            registry: kTestEventTypeRegistry,
+            batchConfig: const BatchConfig(maxAttempts: 1),
+          );
+          addTearDown(once.dispose);
+          transport.resultBuilder = failure;
+          await cancelDuringRequest(once);
+          transport.gate!.complete();
+          await flushed;
+
+          expect(tickets['r1']!.currentStatus, EventStatus.cancelled);
+          expect(tickets['r2']!.currentStatus, EventStatus.failed);
+          expect(store.outbound, isEmpty);
+        });
+
+        test('is sent and delivered as ever when the request succeeds', () async {
+          await cancelDuringRequest(pipe);
+          transport.gate!.complete();
+          await flushed;
+          expect(tickets['r1']!.currentStatus, EventStatus.sent);
+
+          await pipe.onDelivered(tickets['r1']!.eventId);
+          expect(tickets['r1']!.currentStatus, EventStatus.delivered);
+          expect(store.outbound.map((OutboundEntry e) => e.recipientAddr), <String>['r2']);
+        });
+
+        test('is not sent by the next process when this one ends before the answer', () async {
+          await cancelDuringRequest(pipe);
+
+          final MockOutboundTransport next = MockOutboundTransport();
+          final OutboundPipe restarted = OutboundPipe(
+            store: store,
+            transport: next,
+            codecs: codecs,
+            statusTracker: StatusTracker(),
+            batchInterval: const Duration(milliseconds: 9999),
+            clock: clock,
+            registry: kTestEventTypeRegistry,
+          );
+          addTearDown(restarted.dispose);
+          await restarted.flush();
+
+          expect(next.sentBatches.single.map((OutboundEnvelope e) => e.recipientAddr), <String>['r2']);
+        });
+
+        test('is cancelled at once when the request is over and only the host is still busy with it', () async {
+          transport.resultBuilder = failure;
+          await pipe.enqueue(
+            type: TestEventTypes.directMessage,
+            payload: <String, dynamic>{'text': 'hello'},
+            recipients: <String>['r1'],
+            metadata: <String, dynamic>{'messageId': 'msg-1'},
+          );
+          int? cancelled;
+          pipe.onPostFlush = (_, _) async => cancelled = await pipe.cancelPendingByMetadata('messageId', 'msg-1');
+          await pipe.flush();
+
+          expect(cancelled, 1);
+          expect(store.outbound, isEmpty);
+        });
+      });
     });
 
     group('replace-by-key', () {

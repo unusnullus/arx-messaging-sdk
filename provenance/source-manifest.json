@@ -1328,10 +1328,10 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "d22e11ba8c4e6220605f4eddd743986cd84182c6c2c6b5013fd50e1888d776f4",
+      "candidate_sha256": "9fb246d41135ceee805b9528a3309800d95f4c0340b4de20fbd6f1d74cd0adf5",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5305: CommPipeConfig.settleEncoded, passed to the OutboundPipe; quiesceForSuspend waits for a write that runs, and clearStore discards what is in hand. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5305: CommPipeConfig.settleEncoded, passed to the OutboundPipe; quiesceForSuspend waits for a write that runs, and clearStore discards what is in hand. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5405: an event cancelled during its request is not sent again when that request fails."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
@@ -1415,9 +1415,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "b314dbe9b4b05f25081ec1fb9d0a89822902a567a1871c4e486aaea5ebc36be0",
+      "candidate_sha256": "95c4611c8194cc270d83ff1f04ca92b128c54dc5b8786d1d8350368b80e5e7a9",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -1978,9 +1978,9 @@
       "source_path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "source_sha256": "fed6d09328660777966f2d9e89e14f714f5eeaf1b56d589f4399b73a1e85196a",
-      "candidate_sha256": "74433264540f74ddefca07112e947500ace0c85ecebcd320f02df5dd708594a8",
+      "candidate_sha256": "5206c0571e46a53584f3b088d3ed0b3621695b3270a9c85783bd73d22c2fe094",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5373: a decision about one event holds when the request for the rest of its batch fails."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_stall_test.dart",

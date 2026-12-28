@@ -238,11 +238,15 @@ class OutboundPipe {
   /// without this a slow pass would be re-entered every 500 ms.
   bool _submittedSweepInFlight = false;
 
-  /// Wire event ids currently held in an in-memory flush batch (between
-  /// [Batcher.buildBatch] and the end of [_flush]). Replace-by-key must not
-  /// delete these: `dequeueReady` is a non-mutating SELECT, so removing the
-  /// SQLite row would not cancel an already-built send.
+  /// Wire event ids currently held in an in-memory flush batch: from
+  /// [Batcher.buildBatch] to the end of [_flush], or until they are queued
+  /// again. Replace-by-key must not delete these: `dequeueReady` is a
+  /// non-mutating SELECT, so removing the SQLite row would not cancel an
+  /// already-built send.
   final Set<String> _inFlightEventIds = <String>{};
+
+  /// AM-5405 — those of them that were cancelled since. Their request cannot be called back, but no other one follows it.
+  final Set<String> _cancelledInFlight = <String>{};
 
   /// Rows the transport holds ([EventResult.holdUntil]), by outbox id, each with the future that releases it.
   final Map<String, Future<void>> _held = <String, Future<void>>{};
@@ -868,20 +872,35 @@ class OutboundPipe {
   /// [metadataKey] equal to [metadataValue], and returns how many were
   /// cancelled.
   ///
-  /// Entries already built into an in-flight batch are left alone — deleting
-  /// their store row would not recall a send that is already on the wire.
+  /// Entries already built into an in-flight batch are not counted: their
+  /// request cannot be called back and may still succeed. When it does not,
+  /// or has not begun yet, they are cancelled then and not sent (AM-5405).
   Future<int> cancelPendingByMetadata(String metadataKey, String metadataValue) async {
     final List<String> pending = await _store.findPendingEventIdsByMetadata(metadataKey, metadataValue);
     final List<String> removable = pending.where((String id) => !_inFlightEventIds.contains(id)).toList(growable: false);
-    if (removable.isEmpty) return 0;
-
-    await _store.removeCompleted(removable);
-    removable.forEach(_held.remove);
-    for (final String id in removable) {
-      _statusTracker.cancel(id);
+    final List<String> underWay = pending.where(_inFlightEventIds.contains).toList(growable: false);
+    _cancelledInFlight.addAll(underWay);
+    if (removable.isNotEmpty) {
+      await _store.removeCompleted(removable);
+      removable.forEach(_held.remove);
+      for (final String id in removable) {
+        _statusTracker.cancel(id);
+      }
+      _log(LogLevel.info, 'outbound cancelled ${removable.length} queued entry(ies)');
     }
-    _log(LogLevel.info, 'outbound cancelled ${removable.length} queued entry(ies)');
+    // As submitted they are not sent again either when this process ends before the answer.
+    for (final String id in underWay) {
+      await _store.updateOutboundStatus(id, EventStatus.sent);
+    }
     return removable.length;
+  }
+
+  /// The request is over and [outboxId] has not left: it is queued again, or gone if it was cancelled meanwhile (AM-5405).
+  Future<void> _backToQueue(String outboxId) async {
+    _inFlightEventIds.remove(outboxId);
+    if (!_cancelledInFlight.remove(outboxId)) return _statusTracker.advance(outboxId, EventStatus.queued);
+    await _store.removeCompleted(<String>[outboxId]);
+    _statusTracker.advance(outboxId, EventStatus.cancelled);
   }
 
   /// Force an immediate flush (used during call accept and similar
@@ -908,7 +927,10 @@ class OutboundPipe {
   void resumeFromSuspend() => _isPaused = false;
 
   /// AM-5305 — for a host that clears the store: a batch in hand is not sent any more, and an event in hand not stored.
-  void discardRunning() => _generation++;
+  void discardRunning() {
+    _generation++;
+    _cancelledInFlight.clear();
+  }
 
   /// AM-5305 — an unknown type counts as encrypted, and so does an event with a sequence number, which only those get.
   bool _isEncrypted(OutboundEnvelope envelope) => envelope.seqno != null || (_registry.fromWireValue(envelope.type)?.encrypt ?? true);
@@ -1003,6 +1025,12 @@ class OutboundPipe {
       // AM-5305 — the batch was read before, so all of it was encoded before this. It does not ask what [_settleStored] has done
       // already: one more small write is cheaper than being wrong about it, and another process may have queued the rows.
       if (_settleEncoded != null && !_isPaused && batch.any(_isEncrypted)) await _settle();
+      // AM-5405 — what was cancelled during that wait has not left, and does not.
+      for (final OutboundEnvelope envelope in batch.toList()) {
+        if (mustStay() || !_cancelledInFlight.contains(envelope.outboxId)) continue;
+        batch.remove(envelope);
+        await _backToQueue(envelope.outboxId);
+      }
       if (mustStay()) {
         // Nothing went out, and nobody is left with `sending`. After a wipe the store tells what is still there: rows it could not
         // clear, or a new event under the same id.
@@ -1013,6 +1041,7 @@ class OutboundPipe {
         }
         return true;
       }
+      if (batch.isEmpty) return true;
 
       BatchResult result;
       try {
@@ -1068,9 +1097,9 @@ class OutboundPipe {
         }
         for (final OutboundEnvelope envelope in batch) {
           if (!deferredIds.contains(envelope.eventId)) continue;
-          _statusTracker.advance(envelope.outboxId, EventStatus.queued);
           final Future<void>? until = holds[envelope.eventId];
-          if (until != null) _hold(envelope.outboxId, until);
+          if (until != null && !_cancelledInFlight.contains(envelope.outboxId)) _hold(envelope.outboxId, until);
+          await _backToQueue(envelope.outboxId);
         }
       }
 
@@ -1109,7 +1138,7 @@ class OutboundPipe {
             continue;
           }
           final int newAttempts = await _store.incrementSendAttempts(envelope.outboxId);
-          if (newAttempts >= maxAttempts) {
+          if (newAttempts >= maxAttempts && !_cancelledInFlight.contains(envelope.outboxId)) {
             _log(LogLevel.warn, 'outbound permanently failed after $newAttempts attempt(s): eventId=${envelope.eventId}');
             await _store.removeCompleted(<String>[envelope.outboxId]);
             _statusTracker.advance(envelope.outboxId, EventStatus.failed);
@@ -1120,7 +1149,7 @@ class OutboundPipe {
             // exhausted). Emitting `EventStatus.failed` here would be terminal
             // (closes the stream and removes the ticket from the tracker),
             // orphaning subsequent retry attempts.
-            _statusTracker.advance(envelope.outboxId, EventStatus.queued);
+            await _backToQueue(envelope.outboxId);
           }
         }
       }
@@ -1135,6 +1164,7 @@ class OutboundPipe {
       return true;
     } finally {
       _inFlightEventIds.clear();
+      _cancelledInFlight.clear();
       _sending = false;
       _sendingStopwatch = null;
       _stallClock = null;
