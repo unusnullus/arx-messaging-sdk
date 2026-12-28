@@ -482,39 +482,27 @@ void main() {
       await run.close();
     });
 
-    for (final bool isKept in <bool>[true, false]) {
-      test('that a text is saved, is written once there is room, without a new start (kept: $isKept)', () async {
-        final _Run run = await open(codec(), mayKeep: isKept ? _always : null);
-        final String table = isKept ? 'cp_inbound_parked' : 'cp_inbound_events';
-        write("CREATE TRIGGER full BEFORE DELETE ON $table BEGIN SELECT RAISE(ABORT, 'disk full'); END");
-        await receive(run, <String>['a']);
+    for (final (String how, bool isBefore, void Function(InboundPipe) end) in <(String, bool, void Function(InboundPipe))>[
+      ('halted', false, (InboundPipe pipe) => pipe.haltForSuspend()),
+      ('stopped', false, (InboundPipe pipe) => pipe.stop()),
+      ('stopped before the answer', true, (InboundPipe pipe) => pipe.stop()),
+    ]) {
+      test('is not written while the pipe is $how, and is after the next start', () async {
+        await fourTries();
+        final _Run run = await open(codec(), confirms: false);
+        fill();
         await work(run);
-        expect(run.ids, <String>['a']);
-        expect(count(table), 1);
+        if (isBefore) end(run.pipe);
+        expect(await run.pipe.retryKept('a', 'disk full'), isTrue);
+        if (!isBefore) end(run.pipe);
         free();
-        await _until(() => count(table) == 0);
-        expect(count('cp_processed_events', "event_uuid = 'a'"), 1);
-        await work(run);
-        expect(run.ids, <String>['a']);
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(count('cp_inbound_parked', 'redeliveries = 5'), 1);
+        await run.pipe.start(processInterval: const Duration(hours: 1));
+        await _until(() => count('cp_inbound_parked', 'redeliveries = 0') == 1);
         await run.close();
       });
     }
-
-    test('is not written while the pipe is halted, and is after the next start', () async {
-      await fourTries();
-      final _Run run = await open(codec(), confirms: false);
-      fill();
-      await work(run);
-      expect(await run.pipe.retryKept('a', 'disk full'), isTrue);
-      run.pipe.haltForSuspend();
-      free();
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
-      expect(count('cp_inbound_parked', 'redeliveries = 5'), 1);
-      await run.pipe.start(processInterval: const Duration(hours: 1));
-      await _until(() => count('cp_inbound_parked', 'redeliveries = 0') == 1);
-      expect(count('cp_inbound_parked', 'redeliveries = 0'), 1);
-      await run.close();
-    });
 
     test('is forgotten when the store is cleared', () async {
       await fourTries();
@@ -1024,7 +1012,7 @@ void main() {
 
   group('whether another process has cleared the store cannot be read for a moment: the text comes a pass later,', () {
     const Duration tick = Duration(milliseconds: 200);
-    void damage() => write("UPDATE cp_inbound_parked SET parked_at = 'x'");
+    void damage(String id) => write("UPDATE cp_inbound_parked SET parked_at = 'x' WHERE event_id = '$id'");
     void repair() => write('UPDATE cp_inbound_parked SET parked_at = 1');
 
     test('once it was stored', () async {
@@ -1032,7 +1020,7 @@ void main() {
       final _Run run = await open(keyed, processInterval: tick);
       await receive(run, <String>['a', 'b']);
       await keyed.reached.future;
-      damage();
+      damage('a');
       keyed.goOn.complete();
       await _until(() => run.log.any((String line) => line.contains('cannot be looked up')));
       expect(run.ids + run.acked, isEmpty);
@@ -1043,15 +1031,26 @@ void main() {
       await run.close();
     });
 
-    test('at its last try, and its hole shows once', () async {
-      await keepAndEnd(<String>['a']);
-      write('UPDATE cp_inbound_parked SET redeliveries = 5');
-      final _Run run = await open(codec(), processInterval: tick, beforeQuarantine: (QuarantinedInboundEvent _) async => damage());
-      await _until(() => run.log.any((String line) => line.contains('left for later')));
+    test('at its last try, with nothing before it, its hole shown once, and as if no look had failed', () async {
+      await keepAndEnd(<String>['a', 'b']);
+      write("UPDATE cp_inbound_parked SET redeliveries = 5 WHERE event_id = 'a'");
+      damage('a');
+      final _Run run = await open(codec(), beforeQuarantine: (QuarantinedInboundEvent _) async => damage('a'));
+      int failed() => run.log.where((String line) => line.contains('left for later')).length;
+      // Three in a row would give it up. Two fail, the first at the start.
+      await _until(() => failed() == 1);
+      await work(run);
+      // Then the one after the hole.
+      repair();
+      await work(run);
+      // And two more.
+      await work(run);
+      await work(run);
+      expect(failed(), 5);
       expect(run.ids + run.acked, isEmpty);
       repair();
-      await _until(() => run.ids.isNotEmpty, within: const Duration(seconds: 3));
-      expect(run.ids, <String>['a']);
+      await work(run);
+      expect(run.ids, <String>['a', 'b']);
       expect(run.holes, hasLength(1));
       await run.close();
     });
@@ -1594,6 +1593,39 @@ void main() {
     await _until(() => run.ids.isNotEmpty, within: const Duration(milliseconds: 1500));
     expect(run.ids, <String>['b']);
     expect(held, 0);
+    await run.close();
+  });
+
+  test('what the other process has decoded meanwhile, and not handed over, comes before what is newer', () async {
+    bool isFree = false;
+    int asked = 0;
+    final _Run run = await open(
+      codec(),
+      processInterval: const Duration(milliseconds: 100),
+      acquireDecodeLease: () async {
+        asked++;
+        return isFree ? () {} : null;
+      },
+    );
+    await receive(run, <String>['a', 'b']);
+    await _until(() => asked > 1);
+    final EventStoreSqlite other = await EventStoreSqlite.open(dbPath: path, clock: SystemClock(), registry: kTestEventTypeRegistry);
+    await other.parkDecodedInbound(<ParkedInboundEntry>[
+      const ParkedInboundEntry(
+        eventId: 'a',
+        eventName: 'direct_message',
+        senderAddr: 'peer::dev',
+        timestamp: 1000,
+        payload: <String, dynamic>{'text': 'text of a'},
+        awaitsDurableCommit: true,
+        origin: ParkedInboundOrigin.row,
+      ),
+    ]);
+    other.close();
+    isFree = true;
+    await _until(() => run.ids.isNotEmpty);
+    expect(run.ids.first, 'a');
+    await _until(() => run.ids.length == 2);
     await run.close();
   });
 
