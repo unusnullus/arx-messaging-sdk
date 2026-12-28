@@ -155,6 +155,54 @@ void main() {
     expectPrivate(result.err);
   });
 
+  group('production pool provisioning', () {
+    Future<({int code, String out, String err})> runPool({String? allow, String host = kProductionApiHost}) {
+      final environment = {if (allow != null) 'COMM_PIPE_ALLOW_REGISTER': allow};
+      return HttpOverrides.runZoned(
+        () => _run((args) => provision.provisionTestAccounts(args, environment: environment), [
+          '--base-url',
+          'https://$kProductionApiHost/api',
+          '--confirm-host',
+          host,
+          '--out',
+          pool.path,
+          '--count',
+          '1',
+        ]),
+        createHttpClient: (_) => throw StateError('Production tests must never open an HTTP client'),
+      );
+    }
+
+    test('confirming the host alone cannot create a pool or resume an interrupted one', () async {
+      final fresh = await runPool();
+      expect(fresh.code, 2);
+      expect(fresh.err, contains('COMM_PIPE_ALLOW_REGISTER=1'));
+      expect(pool.existsSync(), isFalse);
+
+      final pending = jsonEncode([
+        {'private_key': key, 'installation_token': '34' * 32, 'registered': true, 'verified': false},
+      ]);
+      pool.writeAsStringSync(pending);
+      final resumed = await runPool(allow: '0');
+      expect(resumed.code, 2);
+      expect(resumed.err, contains('COMM_PIPE_ALLOW_REGISTER=1'));
+      expectPrivate(resumed.out + resumed.err);
+      expect(pool.readAsStringSync(), pending);
+    });
+
+    test('explicit opt-in still requires host confirmation and permits a completed pool', () async {
+      pool.writeAsStringSync(
+        jsonEncode([
+          {'private_key': key, 'installation_token': '34' * 32, 'registered': true, 'verified': true},
+        ]),
+      );
+      final wrongHost = await runPool(allow: '1', host: 'dev.example.org');
+      expect(wrongHost.code, 2);
+      expect(wrongHost.err, contains('--confirm-host'));
+      expect((await runPool(allow: '1')).code, 0);
+    });
+  });
+
   test('provisioning can resume after a failed restore with the same account and token', () async {
     failFrom = 3;
     final failed = await _run(provision.main, poolArgs);

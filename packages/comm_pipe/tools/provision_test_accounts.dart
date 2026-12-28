@@ -17,7 +17,7 @@
 // Use a dedicated test server and a private output path outside the repository.
 //
 // Every account this makes is a real account on the backend it names, so the
-// host must be confirmed by name.
+// host must be confirmed by name. Production also requires COMM_PIPE_ALLOW_REGISTER=1.
 
 import 'dart:convert';
 import 'dart:io';
@@ -32,9 +32,9 @@ import 'utils/test_account_pool.dart';
 /// The most identities one suite takes: the fanout suite's sender and five receivers.
 const int kDefaultPoolSize = 6;
 
-Future<void> main(List<String> args) => runRegistrationCli(() => _provision(args), recovery: 'Re-run with the same --out file to resume.');
+Future<void> main(List<String> args) => runRegistrationCli(() => provisionTestAccounts(args), recovery: 'Re-run with the same --out file to resume.');
 
-Future<void> _provision(List<String> args) async {
+Future<void> provisionTestAccounts(List<String> args, {Map<String, String>? environment}) async {
   final Map<String, String> options = _parse(args);
   final String baseUrl = options['base-url'] ?? kDefaultBaseUrl;
   final int count = int.tryParse(options['count'] ?? '') ?? kDefaultPoolSize;
@@ -48,6 +48,13 @@ Future<void> _provision(List<String> args) async {
   }
   if (out == null) {
     stderr.writeln('Missing --out <file>: every account is written there before it is registered.');
+    exitCode = 2;
+    return;
+  }
+
+  final refusal = productionRegistrationRefusal(baseUrl, environment: environment);
+  if (refusal != null) {
+    stderr.writeln(refusal);
     exitCode = 2;
     return;
   }
