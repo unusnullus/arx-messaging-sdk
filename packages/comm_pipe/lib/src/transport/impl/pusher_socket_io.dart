@@ -66,6 +66,26 @@ abstract class _IoPusherConnection implements PusherChannelsConnection {
 
   /// Makes the upgrade, of this connection alone. Until it is through there is no socket to close: ending this ends the request.
   final HttpClient _client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+
+  /// The TCP socket of the attempt under way. [_client] can't end it before it is connected, nor while TLS waits for the server's answer.
+  RawSocket? _connecting;
+
+  /// `dart:io` hands the socket out only after TLS. A zone sees it as soon as it is connected, and leaves the certificate check alone.
+  late final ZoneSpecification _seesSocket = ZoneSpecification(
+    runUnary: <R, T>(Zone _, ZoneDelegate parent, Zone zone, R Function(T) callback, T argument) {
+      if (argument is RawSocket && argument is! RawSecureSocket) {
+        _connecting = argument;
+        if (_closed || !_opening) _giveUp();
+      }
+      return parent.runUnary(zone, callback, argument);
+    },
+  );
+
+  void _giveUp() {
+    unawaited(_connecting?.close());
+    _connecting = null;
+  }
+
   WebSocket? _socket;
   Socket? _raw;
   StreamSubscription<dynamic>? _subscription;
@@ -91,7 +111,8 @@ abstract class _IoPusherConnection implements PusherChannelsConnection {
     required PusherChannelsConnectionOnEventCallback onEventCallback,
   }) async {
     try {
-      final _Opened opened = await _upgrade();
+      final _Opened opened = await runZoned(_upgrade, zoneSpecification: _seesSocket);
+      _connecting = null;
       if (_closed) {
         _abandon(opened.webSocket, opened.raw);
         return;
@@ -124,6 +145,7 @@ abstract class _IoPusherConnection implements PusherChannelsConnection {
       );
     } catch (error, trace) {
       _opening = false;
+      _giveUp();
       _pending.clear();
       if (_closed) return;
       onErrorCallback(error, trace);
@@ -151,7 +173,10 @@ abstract class _IoPusherConnection implements PusherChannelsConnection {
     if (_closed) return;
     _closed = true;
     _pending.clear();
-    if (_opening) _client.close(force: true);
+    if (_opening) {
+      _client.close(force: true);
+      _giveUp();
+    }
     await _subscription?.cancel();
     final WebSocket? socket = _socket;
     final Socket? raw = _raw;
