@@ -1369,10 +1369,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "5f2d09574e432acf1ea1d5d5589aa798cc37e3ac2b0c37d8cbfd2e28a9eb00b6",
+      "candidate_sha256": "511e994d683d92fce5b70fa65056749ec633f6e4c4c9216b6e90af0062b2cfb6",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -2154,9 +2154,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/stale_reconnect_test.dart",
       "source_sha256": "2fbca70e5f38f775a995d734cfc9f87d1e1ec1e5e0f44a36faad7d4243f19ca4",
-      "candidate_sha256": "e72b1677fac19c3316a3ce2a16e92c9dfc89d2f9d9c7e19cc1700d165d191fc5",
+      "candidate_sha256": "8958f954afa1b86a21491c987a4ecad75b11f88f350be6a39be5ebd95f4b35ec",
       "adaptation": null,
-      "sdk_change": "AM-5290: End the reconnect of the library with a stop."
+      "sdk_change": "AM-5290: End the reconnect of the library with a stop. AM-5372: Fail a wait on a stopped pipe instead of connecting."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/windows_pusher_connection_test.dart",

@@ -16,6 +16,7 @@ class _Server {
   final Map<WebSocket, int> subscriptions = <WebSocket, int>{};
   void Function()? onUpgrade;
   bool greets = true;
+  Duration upgradeTakes = Duration.zero;
 
   int get live => subscriptions.length;
   int get liveSubscriptions => subscriptions.values.fold(0, (int all, int one) => all + one);
@@ -30,6 +31,7 @@ class _Server {
     if (request.uri.path.startsWith('/app/') && WebSocketTransformer.isUpgradeRequest(request)) {
       connections++;
       onUpgrade?.call();
+      if (upgradeTakes > Duration.zero) await _wait(upgradeTakes.inMilliseconds);
       final WebSocket socket = await WebSocketTransformer.upgrade(request);
       if (!greets) return unawaited(socket.close());
       subscriptions[socket] = 0;
@@ -73,7 +75,7 @@ class _Server {
         jsonEncode(<String, dynamic>{
           'event': 'direct_message',
           'channel': 'private-t',
-          'data': jsonEncode(<String, dynamic>{'uuid': id, 'registration_id': 's1', 'timestamp': 123}),
+          'data': jsonEncode(<String, dynamic>{'uuid': id, 'registration_id': 's1', 'timestamp': 123, 'payload': b64('{"text":"hi"}')}),
         }),
       );
     }
@@ -112,6 +114,7 @@ void main() {
   late _Server server;
   late CommPipe pipe;
   late PusherProtocolInboundTransport transport;
+  late MockOutboundTransport outbound;
   late List<CommPipeConnectionState> states;
   late List<String> frames;
   late StreamSubscription<CommPipeConnectionState> watching;
@@ -135,10 +138,11 @@ void main() {
       config: PusherInboundTransportConfig(registry: kTestEventTypeRegistry),
     );
     transport.events.listen((RawInboundEvent event) => frames.add(event.id));
+    outbound = MockOutboundTransport();
     pipe = CommPipe(
       config: const CommPipeConfig(batchIntervalMs: 50, processInterval: Duration(milliseconds: 100)),
       store: InMemoryEventStore(),
-      transports: TransportBundle(inbound: transport, outbound: MockOutboundTransport()),
+      transports: TransportBundle(inbound: transport, outbound: outbound),
       registry: kTestEventTypeRegistry,
     );
     watching = pipe.onConnectionState().listen(states.add);
@@ -250,6 +254,53 @@ void main() {
     pipe.stop();
     await pipe.start();
     await expectOneLiveSocket('same-turn');
+  });
+
+  /// As a call does for a pipe that is down: a start, then the wait.
+  Future<void> startAndWait() async {
+    await pipe.start();
+    await pipe.waitForConnection();
+  }
+
+  /// As the host's start on return to the app: nothing to do for a pipe that reads connected.
+  Future<void> expectStartReceivesAndSends() async {
+    final List<String> received = <String>[];
+    final StreamSubscription<Envelope> listening = pipe.on(EventChannel.message).listen((Envelope e) => received.add(e.id));
+    addTearDown(listening.cancel);
+    if (pipe.connectionState != CommPipeConnectionState.connected) await pipe.start();
+    await expectOneLiveSocket('after-return');
+    await pipe.send(type: TestEventTypes.directMessage, payload: <String, dynamic>{'text': 'hi'}, recipients: <String>['r1']);
+    await _wait(500);
+    final Iterable<OutboundEnvelope> sent = outbound.sentBatches
+        .expand((List<OutboundEnvelope> batch) => batch)
+        .where((OutboundEnvelope e) => e.type == TestEventTypes.directMessage.wireValue);
+    expect((received.length, sent.length), (1, 1));
+  }
+
+  test('a stop while a start connects, before its wait: the next start receives and sends', () async {
+    pipe.stop();
+    server.upgradeTakes = const Duration(milliseconds: 300);
+    final Future<Object?> failure = startAndWait().then<Object?>((_) => null, onError: (Object error) => error);
+    await _until(() => server.connections == 2);
+    pipe.stop();
+    final Object? error = await failure;
+    await expectStartReceivesAndSends();
+    expect(error, isStateError);
+  });
+
+  test('a stop once the wait is over: the next start receives and sends', () async {
+    pipe.stop();
+    server.upgradeTakes = const Duration(milliseconds: 300);
+    await startAndWait();
+    pipe.stop();
+    await expectStartReceivesAndSends();
+  });
+
+  test('a wait on a stopped pipe fails at once and connects nothing', () async {
+    pipe.stop();
+    await expectLater(pipe.waitForConnection(), throwsStateError);
+    await _wait(pastStaleReconnect);
+    expect((server.connections, server.live, pipe.connectionState), (1, 0, CommPipeConnectionState.failed));
   });
 
   test('a stopped transport reads disconnected at once, and a start in the same turn ends connected', () async {

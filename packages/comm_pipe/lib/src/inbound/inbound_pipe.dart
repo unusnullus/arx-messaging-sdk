@@ -536,7 +536,10 @@ class InboundPipe {
     await _maybeDrainFetchTransport(reason: 'first-connect');
   }
 
-  Future<void> waitForConnection({Duration timeout = const Duration(seconds: 10)}) {
+  /// Fails at once while the pipe is stopped. A connection made then would have
+  /// no listeners, and the host's next start would find it and do nothing.
+  Future<void> waitForConnection({Duration timeout = const Duration(seconds: 10)}) async {
+    if (_stopping) throw StateError('The pipe is stopped');
     return _transport.waitForConnection(timeout: timeout);
   }
 
