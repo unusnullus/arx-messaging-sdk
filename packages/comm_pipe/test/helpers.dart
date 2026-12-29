@@ -21,9 +21,18 @@ class InMemoryEventStore implements EventStore {
 
   Future<int> _nowMs() async => (await _clock.now()).millisecondsSinceEpoch;
 
+  /// As it is at this moment, for a test that goes on from here later.
+  InMemoryEventStore copy() => InMemoryEventStore(clock: _clock)
+    ..outbound.addAll(outbound)
+    ..inbound.addAll(inbound)
+    .._processed.addAll(_processed)
+    .._seqnoCounters.addAll(_seqnoCounters)
+    .._inboundSeqnoCounters.addAll(_inboundSeqnoCounters);
+
   final List<OutboundEntry> outbound = [];
   final List<InboundEntry> inbound = [];
   final Map<String, int> _processed = <String, int>{};
+  Iterable<String> get processedIds => _processed.keys;
   final Map<String, int> _seqnoCounters = <String, int>{};
   final Map<String, int> _inboundSeqnoCounters = <String, int>{};
   int evictProcessedBeforeCallCount = 0;

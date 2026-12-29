@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:comm_pipe/src/store/impl/file_sync.dart' show syncFileForTest;
 import '../fixtures/test_event_types.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
@@ -26,6 +27,29 @@ void main() {
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
       }
+    });
+
+    test('writing through waits for no lock, and changes nothing in the store', () async {
+      final EventStoreSqlite current = store = await EventStoreSqlite.open(dbPath: dbPath, clock: clock, registry: kTestEventTypeRegistry);
+      await current.recordProcessed('one');
+      final sqlite.Database other = sqlite.sqlite3.open(dbPath)..execute('BEGIN IMMEDIATE');
+      addTearDown(other.dispose);
+      final List<String> statements = <String>[];
+      EventStoreSqlite.onOperationStarted = (String sql, bool write, _) => statements.add(sql);
+      addTearDown(() => EventStoreSqlite.onOperationStarted = null);
+      await current.writeThrough();
+      expect(statements, isEmpty);
+
+      final List<String> synced = <String>[];
+      syncFileForTest = (String path) async => synced.add(path);
+      addTearDown(() => syncFileForTest = null);
+      await current.writeThrough();
+      expect(synced, <String>['$dbPath-wal'], reason: 'where the commits are until the next checkpoint');
+    });
+
+    test('writing through says so when it cannot, and makes no file', () async {
+      await expectLater(syncFile('$dbPath-wal'), throwsA(isA<FileSystemException>()));
+      expect(File('$dbPath-wal').existsSync(), isFalse);
     });
 
     group('checked queue settlement (AM-3234)', () {
@@ -156,6 +180,7 @@ void main() {
         EventStoreSqliteSchema.ensureInitialized(db);
         expect(db.select('PRAGMA wal_autocheckpoint;').first.columnAt(0), 0);
         expect(db.select('PRAGMA busy_timeout;').first.columnAt(0), EventStoreSqliteSchema.busyTimeoutMs);
+        expect(db.select('PRAGMA checkpoint_fullfsync;').first.columnAt(0), 1);
       } finally {
         db.dispose();
       }

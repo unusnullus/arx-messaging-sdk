@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:comm_pipe/src/store/impl/file_sync.dart';
 import 'package:comm_pipe/src/store/impl/event_store_sqlite_schema.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
@@ -13,6 +14,9 @@ import 'helpers.dart';
 /// AM-5301 — content is in the store before the one-time key that decoded it is
 /// settled. So whenever the process ends, the next one has it, once and in order.
 void main() {
+  setUpAll(() => syncFileForTest = (_) async {});
+  tearDownAll(() => syncFileForTest = null);
+
   late Directory dir;
   late String path;
 
@@ -143,6 +147,8 @@ void main() {
     await receive(run, ids);
     await work(run);
     expect(run.received.map((Envelope e) => (e.id, e.isKept)), <(String, bool)>[for (final String id in ids) (id, true)]);
+    // One that was queued while another was being sent would wait for the next run.
+    await run.acks.flush();
     run.store.close();
     ended.add(run);
   }

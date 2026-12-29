@@ -67,6 +67,7 @@ export 'src/transport/impl/outbound_transport.dart';
 // Store (the abstraction; the SQLite implementation is native-only)
 export 'src/store/event_store.dart';
 export 'src/store/recipient_outbox_store.dart';
+export 'src/store/write_through_store.dart';
 
 // Time
 export 'src/time/clock.dart';

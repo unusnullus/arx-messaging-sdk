@@ -10,6 +10,7 @@ import '../codec/codec_registry.dart';
 import '../status/status_tracker.dart';
 import '../store/event_store.dart';
 import '../store/recipient_outbox_store.dart';
+import '../store/write_through_store.dart';
 import 'recipient_delivery.dart';
 import '../time/clock.dart';
 import '../transport/outbound_transport.dart';
@@ -336,6 +337,7 @@ class OutboundPipe {
     OutboundPipeLog? onLog,
     Future<void Function()?> Function()? acquireEncodeLease,
     Future<void> Function()? settleEncoded,
+    Duration writeThroughPatience = const Duration(seconds: 5),
   }) : _store = store,
        _transport = transport,
        _codecs = codecs,
@@ -352,7 +354,8 @@ class OutboundPipe {
        _batcher = Batcher(store: store, config: batchConfig),
        _onLog = onLog,
        _acquireEncodeLease = acquireEncodeLease,
-       _settleEncoded = settleEncoded;
+       _settleEncoded = settleEncoded,
+       _writeThroughPatience = writeThroughPatience;
 
   /// AM-497 (PRD-332 D9) — see [CommPipeConfig.acquireEncodeLease].
   final Future<void Function()?> Function()? _acquireEncodeLease;
@@ -1083,6 +1086,45 @@ class OutboundPipe {
     }
   }
 
+  /// AM-5689 — how long a request with acknowledgements waits for the store to be written through.
+  final Duration _writeThroughPatience;
+
+  /// AM-5689 — a write through that took longer. Until it is back no other is begun.
+  Future<void>? _lateWriteThrough;
+
+  /// AM-5689 — how often in a row it has failed.
+  int _failedWriteThroughs = 0;
+  static const int _mostFailedWriteThroughs = 3;
+
+  /// AM-5689 — whether the events that the acknowledgements in [batch] stand for are on the storage device: once one has left, the
+  /// server deletes its copy. After [_mostFailedWriteThroughs] in a row they leave all the same, else everything would come again and
+  /// again.
+  Future<bool> _mayAcknowledge(List<OutboundEnvelope> batch) async {
+    final EventStore store = _store;
+    if (store is! WriteThroughEventStore || !batch.any(_isAcknowledgement)) return true;
+    try {
+      if (_lateWriteThrough != null) throw TimeoutException('the last write through still runs');
+      final Future<void> writing = (store as WriteThroughEventStore).writeThrough();
+      await writing.timeout(
+        _writeThroughPatience,
+        onTimeout: () {
+          _lateWriteThrough = writing;
+          writing.whenComplete(() => _lateWriteThrough = null).ignore();
+          throw TimeoutException('writeThrough', _writeThroughPatience);
+        },
+      );
+      _failedWriteThroughs = 0;
+      return true;
+    } catch (error) {
+      if (++_failedWriteThroughs == _mostFailedWriteThroughs) {
+        _log(LogLevel.warn, 'outbound: acknowledgements go on, the store cannot be written through: ${error.runtimeType}');
+      }
+      return _failedWriteThroughs >= _mostFailedWriteThroughs;
+    }
+  }
+
+  bool _isAcknowledgement(OutboundEnvelope envelope) => envelope.type == EventType.commPipeAck.wireValue;
+
   /// Returns `true` when a non-empty batch was processed (successfully or
   /// not), `false` when there was nothing to send or a flush was already in
   /// flight.
@@ -1104,6 +1146,7 @@ class OutboundPipe {
     _sendingStopwatch = Stopwatch()..start();
     _stallClock = OutboundStallClock(tick: _batchInterval);
     final int generation = _generation;
+    bool isMoreWaiting = false;
     bool mustStay() => generation != _generation || _lifecycle == OutboundPipeLifecycle.shutdown;
 
     try {
@@ -1128,6 +1171,13 @@ class OutboundPipe {
       // AM-5305 — the batch was read before, so all of it was encoded before this. It does not ask what [_settleStored] has done
       // already: one more small write is cheaper than being wrong about it, and another process may have queued the rows.
       if (_settleEncoded != null && !_isPaused && batch.any(_isEncrypted)) await _settle();
+      if (!await _mayAcknowledge(batch) && !mustStay()) {
+        for (final OutboundEnvelope envelope in batch.where(_isAcknowledgement).toList()) {
+          batch.remove(envelope);
+          await _backToQueue(envelope.outboxId);
+        }
+        _maybeHasWork = true;
+      }
       // AM-5405 — what was cancelled during that wait has not left, and does not.
       for (final OutboundEnvelope envelope in batch.toList()) {
         if (mustStay() || !_cancelledInFlight.contains(envelope.outboxId)) continue;
@@ -1238,6 +1288,7 @@ class OutboundPipe {
             _statusTracker.advance(envelope.outboxId, EventStatus.deliveredNoAck);
           }
         }
+        isMoreWaiting = deferredIds.isEmpty && batch.length >= _batcher.config.maxBatchSize;
       } else {
         final int maxAttempts = _batcher.config.maxAttempts;
         for (final envelope in batch) {
@@ -1285,6 +1336,12 @@ class OutboundPipe {
       // released on the exception path too, or the bound is only a bound
       // for the happy path.
       if (!sendingDone.isCompleted) sendingDone.complete();
+      // AM-5689 — a full request has got through: what did not fit goes at once, not a request at every tick. A smaller one had all there
+      // was, and what came since waits for the tick, so that it goes together.
+      if (isMoreWaiting && (_batchTimer?.isActive ?? false)) {
+        _maybeHasWork = true;
+        unawaited(_onBatchTick());
+      }
     }
   }
 

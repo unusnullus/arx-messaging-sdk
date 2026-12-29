@@ -37,6 +37,8 @@ class EventStoreSqliteSchema {
     // exists host-side (secure_messenger_module.dart).
     db.execute('PRAGMA journal_mode = WAL;');
     db.execute('PRAGMA synchronous = NORMAL;');
+    // AM-5689 — iOS and macOS: a checkpoint's plain sync would end in the drive's cache. Without effect elsewhere.
+    db.execute('PRAGMA checkpoint_fullfsync = ON;');
     db.execute('PRAGMA busy_timeout = $busyTimeoutMs;');
     // AM-5301 — decoded content passes through here until the host has committed
     // it: what is deleted is overwritten, not only marked as free.

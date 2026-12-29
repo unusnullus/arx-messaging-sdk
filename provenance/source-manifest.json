@@ -1269,15 +1269,17 @@
       "source_path": "packages/comm_pipe/lib/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/comm_pipe.dart",
       "source_sha256": "5f1354f7bfeea1109dac5af67aed68426096a81ec4d1c65f90dfba0444de72ce",
-      "candidate_sha256": "5f1354f7bfeea1109dac5af67aed68426096a81ec4d1c65f90dfba0444de72ce",
-      "adaptation": null
+      "candidate_sha256": "b10d2876b9f199666b335b54f9ca1c1533d70802f1cac508ef30287cae882797",
+      "adaptation": null,
+      "sdk_change": "AM-5689: Export syncFile."
     },
     {
       "source_path": "packages/comm_pipe/lib/comm_pipe_core.dart",
       "path": "packages/comm_pipe/lib/comm_pipe_core.dart",
       "source_sha256": "3df92db2a117fec2ad7d275b7c1dcee5bda53d6bf8fdcf15c12b7f3f70b2756d",
-      "candidate_sha256": "3df92db2a117fec2ad7d275b7c1dcee5bda53d6bf8fdcf15c12b7f3f70b2756d",
-      "adaptation": null
+      "candidate_sha256": "57c7520fc2d9d20c78d51679324b60b306855d8b8da7799aa0bef483c6b75d3f",
+      "adaptation": null,
+      "sdk_change": "AM-5689: Export WriteThroughEventStore."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/codec/base64_wrapper_codec.dart",
@@ -1415,9 +1417,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "cba8609743f5d7124c896a193ad81332e680ecd039ce09a32443d0dc579b25d2",
+      "candidate_sha256": "282c30bf7d07a40f9a23a9b62bf15c16da186da2a0e1e036a08dd1d0884fa9b4",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5438: an event that a newer one replaced during its request is not sent again when that request fails. AM-5518: Events of a type marked momentary (EventType.momentary) stay in memory: sent at most once behind the stored ones, handed over in their place among the stored ones, never written."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5438: an event that a newer one replaced during its request is not sent again when that request fails. AM-5518: Events of a type marked momentary (EventType.momentary) stay in memory: sent at most once behind the stored ones, handed over in their place among the stored ones, never written. AM-5689: A request with acknowledgements leaves after the store was written through. After a full request that got through the next one starts at once."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -1460,17 +1462,17 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "7020b1997e280e04943cec2bdd0b327e2dfc7e9c8929bffebfca1958fb490574",
+      "candidate_sha256": "3b5c9eb61b7be2ab4989744d9c0b4755595aad8a76e120e5dadae3f5ca102cd0",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5288: Try again, once, what an earlier version stopped trying. Inherited requeue counts start at zero, once per file; rows taken back are in the number requeueInFlight returns. AM-5301: Inherited redelivery counts of parked envelopes start at zero, once per file. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5356: The store names the events it still has something of (HeldInboundStore), so that a host keeps what it took of them in mind."
+      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5288: Try again, once, what an earlier version stopped trying. Inherited requeue counts start at zero, once per file; rows taken back are in the number requeueInFlight returns. AM-5301: Inherited redelivery counts of parked envelopes start at zero, once per file. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5356: The store names the events it still has something of (HeldInboundStore), so that a host keeps what it took of them in mind. AM-5689: The write-ahead file can be synced to the storage device, after what the host puts before it, and is within a second after a confirmation."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
       "source_sha256": "d948a32b8605aeea99811bf4f33c01b0c05df969ace6f4f086bb548178423605",
-      "candidate_sha256": "23ab6d0d5e96d8eaae4fedf3c93570fbf250777a660b7aaf8a7b69739fcc183a",
+      "candidate_sha256": "8acedcc7b51ec5f4750bd3f2cc2e7f54e97c03ceec4140126412ed67c843acf0",
       "adaptation": null,
-      "sdk_change": "AM-5288: a new file is marked as having no inherited requeue counts. AM-5301: Overwrite deleted rows (secure_delete); the mark for own counts now covers parked envelopes, and a new file has it."
+      "sdk_change": "AM-5288: a new file is marked as having no inherited requeue counts. AM-5301: Overwrite deleted rows (secure_delete); the mark for own counts now covers parked envelopes, and a new file has it. AM-5689: A checkpoint uses the full sync on iOS and macOS."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/sqlcipher_key.dart",
@@ -1905,9 +1907,9 @@
       "source_path": "packages/comm_pipe/test/helpers.dart",
       "path": "packages/comm_pipe/test/helpers.dart",
       "source_sha256": "2e7b4bb25289bb1393b63e12c68c90a8b92e48f8c9bdb4c1d8f5ec8c4fee7b00",
-      "candidate_sha256": "2cd0c283af70245054fe021e458fe2fa66aaf3d853060e6a38d238b590534857",
+      "candidate_sha256": "8c62535fbaef4e23b5d56d03e645eefb81d8473c2e054d9fb6110fbec547e4b2",
       "adaptation": null,
-      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter. AM-5438: a test can act while an entry is being stored."
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter. AM-5438: a test can act while an entry is being stored. AM-5689: A copy of the in-memory store."
     },
     {
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
@@ -1960,8 +1962,9 @@
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
       "path": "packages/comm_pipe/test/native_only_boundary_test.dart",
       "source_sha256": "739d1399023278842c3e718e641df63076a0a364457ede46dcada3622af720bc",
-      "candidate_sha256": "739d1399023278842c3e718e641df63076a0a364457ede46dcada3622af720bc",
-      "adaptation": null
+      "candidate_sha256": "2b9ae6df1bb854e83e8103c4ddd426b8b1fd9bab4064d58f66c1b596b2a84253",
+      "adaptation": null,
+      "sdk_change": "AM-5689: The file sync is one of the native-only parts."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_pipe_event_id_correlation_test.dart",
@@ -2069,9 +2072,9 @@
       "source_path": "packages/comm_pipe/test/store/event_store_sqlite_test.dart",
       "path": "packages/comm_pipe/test/store/event_store_sqlite_test.dart",
       "source_sha256": "4654a80197d3b23105572c7b4de6314f6d4d0ae95eb371c09e5d928796669192",
-      "candidate_sha256": "f6234880f8ce3af0b09eb2b5a20d1a45cd2b6f55c09fd377fbbcccc6487df35a",
+      "candidate_sha256": "0b7cd10e46e250ed50c116c09f8673ae5469b289488798b60d514b2f30d5d582",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the encrypted 1:1 call types are served in tier 1 of the outbound dequeue; the tier 3 exclusion list holds ten types. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts."
+      "sdk_change": "AM-5007 (PRD-336): the encrypted 1:1 call types are served in tier 1 of the outbound dequeue; the tier 3 exclusion list holds ten types. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5689: Cover the sync and the setting for checkpoints."
     },
     {
       "source_path": "packages/comm_pipe/test/store/requeue_poison_cap_test.dart",

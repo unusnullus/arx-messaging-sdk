@@ -11,6 +11,7 @@ export 'comm_pipe_core.dart';
 // …and the native-only rest.
 // Store — SQLite (`sqlite3` → `dart:ffi`); the browser store is PRD-279D's.
 export 'src/store/impl/event_store_sqlite.dart';
+export 'src/store/impl/file_sync.dart' show syncFile;
 
 // Utils — wallet token registration (`dart:io` + `web3dart`); tools and tests.
 export 'src/utils/token_registration_util.dart';

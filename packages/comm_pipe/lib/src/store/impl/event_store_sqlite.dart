@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,8 +18,10 @@ import '../../types/event_type_registry.dart';
 import '../../types/inbound_entry_status.dart';
 import '../event_store.dart';
 import '../recipient_outbox_store.dart';
+import '../write_through_store.dart';
 import '../../outbound/recipient_delivery.dart';
 import 'event_store_sqlite_schema.dart';
+import 'file_sync.dart';
 import 'sqlcipher_key.dart';
 
 class EventStoreSqliteInfo {
@@ -94,7 +97,8 @@ class EventStoreSqlite
         AtomicInboundQueueSettlementStore,
         DurableInboundQueueSettlementStore,
         DecodedInboundParkingStore,
-        HeldInboundStore {
+        HeldInboundStore,
+        WriteThroughEventStore {
   EventStoreSqlite._({
     required sqlite.Database database,
     required String dbPath,
@@ -103,13 +107,15 @@ class EventStoreSqlite
     void Function(LogLevel level, String message)? onLog,
     Future<void> Function()? onWriteBegin,
     Future<void> Function()? onWriteEnd,
+    Future<void> Function()? beforeWriteThrough,
   }) : _db = database,
        _clock = clock,
        _registry = registry,
        this.dbPath = dbPath,
        _onLog = onLog,
        _onWriteBegin = onWriteBegin,
-       _onWriteEnd = onWriteEnd;
+       _onWriteEnd = onWriteEnd,
+       _beforeWriteThrough = beforeWriteThrough;
 
   final sqlite.Database _db;
 
@@ -239,6 +245,10 @@ class EventStoreSqlite
   /// writes (AM-2326). The host uses them to claim an iOS background-task
   /// assertion. comm_pipe never imports host code.
   ///
+  /// [beforeWriteThrough] — AM-5689: brings onto the storage device what has to be there before this store is, such as the file in which
+  /// the host keeps what it was given. [writeThrough] waits for it, and fails when it does. Also called a second after the host has
+  /// confirmed something, at most once a second. Never by a checkpoint, which waits for nobody.
+  ///
   /// [encryptionKey] — AM-1809: a SQLCipher passphrase. When set, `PRAGMA key`
   /// is the first statement on the connection and the open fails unless the
   /// loaded SQLite is SQLCipher and the key opens the file (see
@@ -251,6 +261,7 @@ class EventStoreSqlite
     bool checkpointOnOpen = false,
     Future<void> Function()? onWriteBegin,
     Future<void> Function()? onWriteEnd,
+    Future<void> Function()? beforeWriteThrough,
     String? encryptionKey,
   }) async {
     final File dbFile = File(dbPath);
@@ -282,6 +293,7 @@ class EventStoreSqlite
       onLog: onLog,
       onWriteBegin: onWriteBegin,
       onWriteEnd: onWriteEnd,
+      beforeWriteThrough: beforeWriteThrough,
     );
 
     try {
@@ -320,6 +332,44 @@ class EventStoreSqlite
     _truncateWal();
   }
 
+  /// The connection runs WAL with `synchronous = NORMAL`: a commit is only handed to the system. All since the last checkpoint are in the
+  /// write-ahead file, and a checkpoint syncs by itself. So that file is synced, beside the connection: nobody waits for a lock meanwhile.
+  /// A checkpoint of another process in between changes nothing: it has put all of it into the main file and synced that before the
+  /// write-ahead file is begun anew.
+  @override
+  Future<void> writeThrough() async {
+    await _beforeWriteThrough?.call();
+    await syncFile('$dbPath-wal');
+  }
+
+  /// AM-5689 — see [open].
+  final Future<void> Function()? _beforeWriteThrough;
+  Timer? _confirmedTimer;
+  bool _isWritingConfirmed = false;
+
+  /// AM-5689 — the host has confirmed something, and this store no longer keeps it: within a second both sides are written through, also
+  /// when no request asks for that. One at a time, and nobody waits for it. When it fails, the next request or confirmation tries again.
+  void _writeThroughSoon() {
+    if (_beforeWriteThrough == null) return;
+    _confirmedTimer ??= Timer(const Duration(seconds: 1), () async {
+      _confirmedTimer = null;
+      if (_isWritingConfirmed) return _writeThroughSoon();
+      _isWritingConfirmed = true;
+      try {
+        await writeThrough();
+      } catch (error) {
+        _log(LogLevel.debug, 'what was confirmed could not be written through: ${error.runtimeType}');
+      } finally {
+        _isWritingConfirmed = false;
+      }
+    });
+  }
+
+  void _cancelWriteThrough() {
+    _confirmedTimer?.cancel();
+    _confirmedTimer = null;
+  }
+
   /// AM-5301 — how often the store was cleared: what waited for something since before that is not written any more.
   int _clears = 0;
 
@@ -342,6 +392,8 @@ class EventStoreSqlite
 
   @override
   Future<void> configureAutoReclaim({required bool enabled}) async {
+    // The host is being paused, or something else cleans up from now on: the next request or confirmation makes up for it.
+    if (!enabled) _cancelWriteThrough();
     final int pages = enabled ? EventStoreSqliteSchema.foregroundAutoCheckpointPages : 0;
     _exec('PRAGMA wal_autocheckpoint = $pages;');
   }
@@ -354,6 +406,7 @@ class EventStoreSqlite
   @override
   void close() {
     _log(LogLevel.info, 'closing SQLite');
+    _cancelWriteThrough();
     _db.dispose();
   }
 
@@ -1125,6 +1178,8 @@ class EventStoreSqlite
   @override
   Future<void> markCommitted(String eventId) async {
     _log(LogLevel.debug, 'markCommitted (delete) eventId=$eventId');
+    // First: also when only a part of what follows gets through.
+    _writeThroughSoon();
     // PRD-235B Phase C — delete a row the app has durably committed, whether it
     // is still `processing` (commit-ledger path left it un-dispatched) or has
     // been `processed`/`acked` (legacy grace path). A `pending` (mid-retry) or
@@ -1202,7 +1257,11 @@ class EventStoreSqlite
   /// Native SQLite's commit is the persistence boundary. No browser barrier
   /// is implied by the separate atomic-only capability.
   @override
-  Future<InboundQueueSettlementResult> settleInboundQueueDurably(String eventId) => settleInboundQueueAtomically(eventId);
+  Future<InboundQueueSettlementResult> settleInboundQueueDurably(String eventId) async {
+    final InboundQueueSettlementResult result = await settleInboundQueueAtomically(eventId);
+    if (result != InboundQueueSettlementResult.notReady) _writeThroughSoon();
+    return result;
+  }
 
   /// An earlier version counted every row of a batch and every parked envelope at each start, whether it had been opened or not.
   /// What it counted says nothing about a single one, nor does a row's having been under way: all wait again with a count of zero,

@@ -24,6 +24,7 @@ void main() {
   const Map<String, String> nativeOnly = <String, String>{
     'lib/src/store/impl/event_store_sqlite.dart': 'the SQLite store (PRD-279D)',
     'lib/src/store/impl/event_store_sqlite_schema.dart': "the SQLite store's schema",
+    'lib/src/store/impl/file_sync.dart': "the sync of the SQLite store's file",
     'lib/src/store/impl/sqlcipher_key.dart': 'the SQLCipher key for the SQLite store (AM-1809)',
     'lib/src/transport/impl/http/default_http_io.dart': "the io arm of the transports' HTTP fallback",
     'lib/src/transport/impl/pusher_socket_io.dart': 'the io arm of the Windows realtime socket',
@@ -97,10 +98,11 @@ void main() {
     );
   });
 
-  test('the full barrel is the core plus exactly the two public native-only parts', () {
+  test('the full barrel is the core plus exactly the three public native-only parts', () {
     expect(_directives(File('lib/comm_pipe.dart').readAsStringSync()).map((_Directive d) => d.browser).toList(), <String>[
       'comm_pipe_core.dart',
       'src/store/impl/event_store_sqlite.dart',
+      'src/store/impl/file_sync.dart',
       'src/utils/token_registration_util.dart',
     ]);
   });
