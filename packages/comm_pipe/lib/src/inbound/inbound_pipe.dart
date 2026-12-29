@@ -198,6 +198,15 @@ class InboundPipe {
   /// AM-5699 — one more fetch is due after the one under way; see [_fetchAnew].
   bool _owesFetch = false;
 
+  /// AM-5699 — the waits before a fetch that failed is repeated, each up to half shorter or longer: when the server fails, it fails for all
+  /// at once, and they must not all be back in the same second.
+  static const List<Duration> _kRepeatWaits = <Duration>[Duration(seconds: 2), Duration(seconds: 10)];
+  static final math.Random _random = math.Random();
+  Timer? _repeatTimer;
+
+  /// Repeats since the last fetch that was asked for.
+  int _repeats = 0;
+
   /// AM-5699 — [start] found no connection: the first one that comes later is caught up on like a reconnect.
   bool _startedWithoutConnection = false;
 
@@ -703,6 +712,7 @@ class InboundPipe {
     _connectionEventsSub?.cancel();
     _connectionEventsSub = null;
     _cancelReconnectDrain();
+    _cancelRepeat();
     _wasRealtimeConnected = false;
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
@@ -800,6 +810,7 @@ class InboundPipe {
     await _connectionEventsSub?.cancel();
     _connectionEventsSub = null;
     _cancelReconnectDrain();
+    _cancelRepeat();
     _wasRealtimeConnected = false;
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
@@ -1071,6 +1082,8 @@ class InboundPipe {
       case InboundTransportConnectionState.connecting:
       case InboundTransportConnectionState.disconnected:
         if (_realtimeEstablished) _realtimeInterrupted = true;
+        // Its return asks.
+        _cancelRepeat();
       case InboundTransportConnectionState.connected:
         final bool reconnected = _realtimeInterrupted || _startedWithoutConnection;
         _realtimeEstablished = true;
@@ -1117,6 +1130,23 @@ class InboundPipe {
     _reconnectDrainTimer = null;
     _awaitsChannel = _awaitsConfirmation = false;
     _owesFetch = false;
+  }
+
+  /// AM-5699 — [result] was a failure: asks again by itself, unless another fetch comes before that or the pipe stops.
+  void _repeatLater(FetchDrainResult result) {
+    if (!result.canBeRepeated || _repeats == _kRepeatWaits.length || _stopping) return;
+    _repeatTimer = Timer(_kRepeatWaits[_repeats++] * (0.5 + _random.nextDouble()), () {
+      _repeatTimer = null;
+      // A connection that is gone asks when it is back.
+      if (_haltedForSuspend || _realtimeInterrupted || !_transport.isConnected) return;
+      unawaited(_maybeDrainFetchTransport(reason: 'again', isRepeat: true));
+    });
+  }
+
+  void _cancelRepeat() {
+    _repeatTimer?.cancel();
+    _repeatTimer = null;
+    _repeats = 0;
   }
 
   /// [_maybeDrainFetchTransport] for what may be newer than the answer to a fetch under way: it does not join that one but follows it, once
@@ -3178,7 +3208,7 @@ class InboundPipe {
   /// AM-3269 — [reason] now also reaches the host metric sink as a
   /// dimension. Keep it a LOW-CARDINALITY label: never interpolate a call
   /// uuid, event id, chat id or any other per-occurrence value into it.
-  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit}) {
+  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit, bool isRepeat = false}) {
     const FetchDrainResult notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
     final FetchInboundTransport? fetch = _fetchTransport;
     if (fetch == null) return Future<FetchDrainResult>.value(notAttempted);
@@ -3199,16 +3229,21 @@ class InboundPipe {
       _log(LogLevel.debug, 'fetch drain coalesced (in-flight): reason=$reason');
       return pending;
     }
+    if (!isRepeat) _cancelRepeat();
     final Future<FetchDrainResult> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
     _drainInFlight = started;
-    started.whenComplete(() {
-      if (identical(_drainInFlight, started)) _drainInFlight = null;
-      if (_owesFetch && _drainInFlight == null) {
-        _owesFetch = false;
-        unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
-      }
-      _passSoon();
-    });
+    unawaited(
+      started.then((FetchDrainResult result) {
+        if (identical(_drainInFlight, started)) _drainInFlight = null;
+        if (_owesFetch && _drainInFlight == null) {
+          _owesFetch = false;
+          unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+        } else {
+          _repeatLater(result);
+        }
+        _passSoon();
+      }),
+    );
     return started;
   }
 
