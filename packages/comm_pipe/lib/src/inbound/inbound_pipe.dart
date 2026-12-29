@@ -187,6 +187,20 @@ class InboundPipe {
   /// AM-2711 — upper bound on that wait; see [_armReconnectDrain].
   final Duration _reconnectDrainFallback;
 
+  /// AM-5699 — from a connection until its channel delivers, also when [_reconnectDrainFallback] is over: what the fetch then brings can be without
+  /// something that was sent after it and before the channel delivered. So the first frame asks once more.
+  bool _awaitsChannel = false;
+
+  /// AM-5699 — the same for the channel's confirmation: a frame of the connection before can still be on its way and look like the first one.
+  bool _awaitsConfirmation = false;
+  static const String _kConfirmation = 'pusher:subscription_succeeded';
+
+  /// AM-5699 — one more fetch is due after the one under way; see [_fetchAnew].
+  bool _owesFetch = false;
+
+  /// AM-5699 — [start] found no connection: the first one that comes later is caught up on like a reconnect.
+  bool _startedWithoutConnection = false;
+
   // PRD-CP-38 — re-entrancy guard for [_maybeDrainFetchTransport].
   // The fetch transport itself coalesces concurrent calls, but this
   // belt-and-braces field prevents an in-flight drain from being
@@ -476,7 +490,7 @@ class InboundPipe {
     _realtimeSub = _transport.events.listen((RawInboundEvent event) {
       _heartbeat?.recordActivity();
       // AM-2711 — the first frame after a reconnect: the channel delivers again.
-      _fireReconnectDrain();
+      _channelDelivers(isConfirmation: event.name == _kConfirmation);
       _onRawEvent(event);
     });
     // PRD-CP-38 — fetch-transport stream funnels through the same
@@ -504,6 +518,7 @@ class InboundPipe {
     _cancelReconnectDrain();
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
+    _startedWithoutConnection = false;
     _connectionEventsSub = _transport.connectionEvents.listen(_onTransportConnectionEvent);
     _dedup.startEvictionTimer();
 
@@ -581,6 +596,7 @@ class InboundPipe {
       );
     } catch (error) {
       _log(LogLevel.error, 'transport.connect() failed: ${error.runtimeType}');
+      if (!isOver()) _startedWithoutConnection = true;
       unawaited(
         early.whenComplete(() {
           _endFirstFetches(initialFetchSub);
@@ -619,9 +635,11 @@ class InboundPipe {
     // A connected socket precedes its private-channel subscription. Fetching
     // before that confirmation leaves a gap: messages sent after the GET but
     // before subscription stay on the server until the next reconnect.
+    bool isDelivering = true;
     try {
       await _transport.waitForConnection(timeout: _reconnectDrainFallback).timeout(_reconnectDrainFallback);
     } catch (error) {
+      isDelivering = false;
       // HTTP catch-up still works if realtime cannot subscribe. Bound even a
       // transport that ignores its timeout, without delaying start() itself.
       _log(LogLevel.warn, 'initial subscription not confirmed; attempting HTTP catch-up (${error.runtimeType})');
@@ -629,6 +647,7 @@ class InboundPipe {
     // A late confirmation from a retired session must not drain the server
     // into a new session (or into a cancelled fetch listener).
     if (_stopping || !identical(_fetchSub, ingest)) return 0;
+    if (!isDelivering) _awaitsChannel = _awaitsConfirmation = true;
     // What the first answer brought is still on the server until its acks are there: asking now would bring it all once more.
     await early.timeout(_reconnectDrainFallback, onTimeout: () {});
     // A fetch under way may have been answered before the subscription: never join it here.
@@ -687,6 +706,7 @@ class InboundPipe {
     _wasRealtimeConnected = false;
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
+    _startedWithoutConnection = false;
     _dedup.stopEvictionTimer();
     _processTimer?.cancel();
     _processTimer = null;
@@ -783,6 +803,7 @@ class InboundPipe {
     _wasRealtimeConnected = false;
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
+    _startedWithoutConnection = false;
     try {
       await _fetchTransport?.dispose();
     } catch (_) {}
@@ -1051,9 +1072,10 @@ class InboundPipe {
       case InboundTransportConnectionState.disconnected:
         if (_realtimeEstablished) _realtimeInterrupted = true;
       case InboundTransportConnectionState.connected:
-        final bool reconnected = _realtimeInterrupted;
+        final bool reconnected = _realtimeInterrupted || _startedWithoutConnection;
         _realtimeEstablished = true;
         _realtimeInterrupted = false;
+        _startedWithoutConnection = false;
         if (!reconnected) return;
         // If a tick saw the socket read `false`, its rising edge is this same
         // reconnect: consume it, or it would fire a second round trip once this
@@ -1070,24 +1092,41 @@ class InboundPipe {
   /// its response and `subscription_succeeded`: Pusher drops it for want of a
   /// subscriber, and nothing fetches it until some later drain. The first
   /// realtime frame after the reconnect (for Pusher, `subscription_succeeded`
-  /// itself) fires it; [_reconnectDrainFallback] bounds the wait for a channel
-  /// that never confirms.
+  /// itself) fires it. [_reconnectDrainFallback] bounds the wait for a channel
+  /// that never confirms; one that confirms later is drained once more then.
   void _armReconnectDrain() {
+    _awaitsChannel = _awaitsConfirmation = true;
     _reconnectDrainTimer?.cancel();
-    _reconnectDrainTimer = Timer(_reconnectDrainFallback, _fireReconnectDrain);
+    _reconnectDrainTimer = Timer(_reconnectDrainFallback, () {
+      _reconnectDrainTimer = null;
+      if (!_stopping) _fetchAnew(reason: 'reconnect');
+    });
   }
 
-  /// AM-2711 — fires an armed reconnect drain; a no-op when none is armed.
-  void _fireReconnectDrain() {
-    if (_reconnectDrainTimer == null) return;
+  /// AM-2711 — the channel delivers: runs the drain that waited for it; a no-op when none did.
+  void _channelDelivers({required bool isConfirmation}) {
+    if (!_awaitsChannel && !(isConfirmation && _awaitsConfirmation)) return;
+    final bool isUnconfirmed = _awaitsConfirmation && !isConfirmation;
     _cancelReconnectDrain();
-    if (_stopping) return;
-    unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+    _awaitsConfirmation = isUnconfirmed;
+    if (!_stopping) _fetchAnew(reason: 'reconnect');
   }
 
   void _cancelReconnectDrain() {
     _reconnectDrainTimer?.cancel();
     _reconnectDrainTimer = null;
+    _awaitsChannel = _awaitsConfirmation = false;
+    _owesFetch = false;
+  }
+
+  /// [_maybeDrainFetchTransport] for what may be newer than the answer to a fetch under way: it does not join that one but follows it, once
+  /// however often it is asked for meanwhile.
+  void _fetchAnew({required String reason}) {
+    if (_drainInFlight != null) {
+      _owesFetch = true;
+      return;
+    }
+    unawaited(_maybeDrainFetchTransport(reason: reason));
   }
 
   /// PRD-229 B2 — gated periodic tick. Skips the store pass (and its
@@ -3164,6 +3203,10 @@ class InboundPipe {
     _drainInFlight = started;
     started.whenComplete(() {
       if (identical(_drainInFlight, started)) _drainInFlight = null;
+      if (_owesFetch && _drainInFlight == null) {
+        _owesFetch = false;
+        unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+      }
       _passSoon();
     });
     return started;
