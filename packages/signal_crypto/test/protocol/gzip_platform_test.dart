@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show zlib;
 import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:signal_crypto/src/protocol/gzip/gzip_platform_io.dart' as io;
 import 'package:signal_crypto/src/protocol/gzip/gzip_platform_web.dart' as web;
+import 'package:signal_crypto/src/protocol/gzip/unpack_limit.dart';
 import 'package:test/test.dart';
 
 /// PRD-279F §4.2 — a browser client compresses with the web arm and a native
@@ -33,8 +35,8 @@ import 'package:test/test.dart';
 ///   the tests assert the reason;
 /// - the first-block type or stored-length check: the matching block case;
 /// - the exact-consumption check: "bytes after the member";
-/// - the plausibility bound: "an implausible declared size", and the 64 MiB
-///   ceiling on its own: "a declared size over the 64 MiB ceiling";
+/// - the plausibility bound: "an implausible declared size", and the size limit
+///   on its own: "a declared size over the limit";
 /// - the RangeError mapping: "a truncated stream";
 /// - web-arm encoding changed to raw deflate (`raw: true`): every
 ///   io-decodes-web case.
@@ -142,21 +144,19 @@ void main() {
       );
     });
 
-    test('a declared size over the 64 MiB ceiling is rejected before inflating, even within the 1032x ratio', () {
-      // ~70 KB of input: the ratio bound alone would allow ~72 MiB, so only the
-      // ceiling can reject a declared 64 MiB + 1. A valid first block (final,
-      // stored, 65535 bytes) keeps the earlier checks out of the way.
+    test('a declared size over the limit is rejected before inflating, even within the 1032x ratio', () {
+      // A valid first block (final, stored, 2000 bytes) keeps the earlier checks out of the way.
       final BytesBuilder member = BytesBuilder()
         ..add(<int>[0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3])
-        ..add(<int>[0x01, 0xff, 0xff, 0x00, 0x00])
-        ..add(Uint8List(70000));
+        ..add(<int>[0x01, 0xd0, 0x07, 0x2f, 0xf8])
+        ..add(Uint8List(2000));
       final Uint8List trailer = Uint8List(8);
-      ByteData.sublistView(trailer).setUint32(4, 64 * 1024 * 1024 + 1, Endian.little);
+      ByteData.sublistView(trailer).setUint32(4, kMaxUnpackedBytes + 1, Endian.little);
       member.add(trailer);
-      final Uint8List overCeiling = member.toBytes();
-      expect(overCeiling.length * 1032, greaterThan(64 * 1024 * 1024 + 1), reason: 'the ratio bound must NOT be what rejects it');
-      expect(() => io.gzipDecodeBytes(overCeiling), throwsA(isA<FormatException>()));
-      expect(() => web.gzipDecodeBytes(overCeiling), throwsA(_rejectedAs('implausible')));
+      final Uint8List overLimit = member.toBytes();
+      expect(overLimit.length * 1032, greaterThan(kMaxUnpackedBytes + 1), reason: 'the ratio bound must NOT be what rejects it');
+      expect(() => io.gzipDecodeBytes(overLimit), throwsA(isA<FormatException>()));
+      expect(() => web.gzipDecodeBytes(overLimit), throwsA(isA<UnpackedTooLargeException>()));
     });
 
     group('the header, checked as zlib checks it (fixtures built and verified with zlib, not by either arm)', () {
@@ -249,6 +249,14 @@ void main() {
         expect(() => web.gzipDecodeBytes(trailing), throwsA(isA<FormatException>()));
         expect(utf8.decode(web.gzipDecodeBytes(Uint8List.sublistView(trailing, 0, trailing.length - 8))), '{"type":"text"}');
       });
+    });
+
+    test('what follows the member is not unpacked by the web arm, whatever it is', () {
+      final Uint8List member = hex(systemGzipHex);
+      for (final List<int> behind in <List<int>>[zlib.encode(Uint8List(200000)), member]) {
+        final Uint8List input = Uint8List.fromList(<int>[...member, ...behind, ...member.sublist(member.length - 8)]);
+        expect(() => web.gzipDecodeBytes(input), throwsA(_rejectedAs('does not end')));
+      }
     });
 
     test('bytes that are not gzip are rejected by both arms — including ones long enough to pass the length check', () {

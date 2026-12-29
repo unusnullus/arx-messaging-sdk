@@ -214,6 +214,23 @@ void main() {
       );
     });
 
+    test('AM-5664: refuses a payload over the size limit each time, its key unused, and what follows it is stored', () async {
+      String text(int length) => '{"text":"${'a' * length}"}';
+      final String tooLarge = await wire(gzip.encode(utf8.encode(text(kMaxUnpackedBytes))));
+      final String next = await wire(gzip.encode(utf8.encode(text(3))));
+      final List<Object?> stored = <Object?>[];
+      Future<void> refuses() => expectLater(
+        decode(tooLarge, store: (Map<String, dynamic> p) async => stored.add(p['text'])),
+        throwsA(isA<EventDecodeRejected>().having((EventDecodeRejected e) => e.reason, 'reason', DecodeRejectionReason.tooLarge)),
+      );
+      await refuses();
+      await refuses();
+      expect(events.added, isEmpty);
+      await decode(next, store: (Map<String, dynamic> p) async => stored.add(p['text']));
+      await refuses();
+      expect(stored, <String>['aaa']);
+    });
+
     test('stores nothing of a payload that cannot be read, which fails as without it', () async {
       int calls = 0;
       final String unreadable = await wire(<int>[1, 2, 3]);

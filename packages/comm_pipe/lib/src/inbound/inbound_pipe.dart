@@ -1462,7 +1462,12 @@ class InboundPipe {
         if (_haltedForSuspend) {
           _log(LogLevel.info, 'inbound pass halted after a claim for suspend: eventId=${entry.eventId} back to pending');
           try {
-            await _store.markRetryable(entry.eventId, attempts: entry.attempts, nextAttemptAt: nowMs, lastError: 'halted-for-suspend');
+            await _store.markRetryable(
+              entry.eventId,
+              attempts: entry.attempts,
+              nextAttemptAt: nowMs,
+              lastError: entry.lastError == _refusedTooLarge ? _refusedTooLarge : 'halted-for-suspend',
+            );
           } catch (error) {
             _log(LogLevel.warn, 'could not release a halted claim (stays processing): eventId=${entry.eventId} error=${error.runtimeType}');
           }
@@ -1536,6 +1541,12 @@ class InboundPipe {
 
           // Its key would be used, and nobody would get it.
           if (isOver()) break;
+
+          // AM-5664 — refused before, and only the host has not written it down. Never decoded again: that may fail in another way by now.
+          if (entry.lastError == _refusedTooLarge) {
+            await _refuseForGood(entry, isOver);
+            continue;
+          }
 
           // AM-2066 — read the retain gate ONCE per event and carry the
           // answer, instead of letting the pipe and the subscriber each
@@ -1694,6 +1705,11 @@ class InboundPipe {
             'rejected inbound event (quarantined): eventId=${entry.eventId} eventName=${entry.eventName} '
             'error=${rejection.runtimeType}',
           );
+          if (rejection.reason == DecodeRejectionReason.tooLarge) {
+            if (isOver()) break;
+            await _refuseForGood(entry, isOver);
+            continue;
+          }
           // PRD-235 IT-2a — a genuine protocol rejection will never decode; keep
           // it quarantined (TTL-swept) for forensics instead of hard-deleting.
           await _store.markQuarantined(entry.eventId, lastError: 'decode-rejected: ${rejection.reason}');
@@ -1708,6 +1724,11 @@ class InboundPipe {
           // PRD-235 IT-2a — an unexpected (non-decrypt) error: retry a bounded
           // number of times, then quarantine. Never hard-delete a live message.
           if (isOver()) break;
+          if (entry.lastError == _refusedTooLarge) {
+            // AM-5664 — a store that failed on the way changes nothing about it.
+            await _reschedule(entry, attempts: math.min(entry.attempts + 1, _maxInboundAttempts - 1), reason: _refusedTooLarge);
+            continue;
+          }
           await _retryOrQuarantine(entry, isOver, reason: 'error: $error');
         }
       }
@@ -2233,6 +2254,44 @@ class InboundPipe {
           _ackTerminalHole(entry);
         }
     }
+  }
+
+  static const String _tooLarge = 'decode-rejected: too large';
+
+  /// What a row says from the moment it is refused until the host has written it down.
+  static const String _refusedTooLarge = 'refused: $_tooLarge';
+
+  /// AM-5664 — [entry] was read and is over the size limit: the host is told once that it is lost for good, it is set aside, and the server
+  /// need not send it again. That it is final is written on its row before the host is asked, so no later decode decides about it. While the
+  /// host cannot write it down, the row stays; after [_maxInboundAttempts] tries and [_quarantineTtlMs] it is set aside all the same.
+  Future<void> _refuseForGood(InboundEntry entry, bool Function() isOver) async {
+    final bool isMarked = entry.lastError == _refusedTooLarge;
+    // The tries before were of another kind.
+    final int attempts = isMarked ? entry.attempts : 0;
+    if (!isMarked) {
+      final int nowMs = (await _clock.now()).millisecondsSinceEpoch;
+      await _store.markRetryable(entry.eventId, attempts: attempts, nextAttemptAt: nowMs, lastError: _refusedTooLarge);
+      if (isOver() || !await _store.markProcessing(entry.eventId)) return;
+    }
+    final QuarantinedInboundEvent hole = QuarantinedInboundEvent(
+      eventId: entry.eventId,
+      senderAddr: entry.senderAddr,
+      eventName: entry.eventName,
+      reason: _tooLarge,
+      timestamp: entry.timestamp,
+      cleartextChatId: entry.cleartextChatId,
+      isFinal: true,
+    );
+    if (!await _persistBeforeQuarantine(hole, isOver)) {
+      final int age = (await _clock.now()).millisecondsSinceEpoch - entry.timestamp;
+      if (isOver() || attempts + 1 < _maxInboundAttempts || age <= _quarantineTtlMs) {
+        await _reschedule(entry, attempts: math.min(attempts + 1, _maxInboundAttempts - 1), reason: _refusedTooLarge);
+        return;
+      }
+    }
+    await _store.markQuarantined(entry.eventId, lastError: _tooLarge);
+    _onQuarantined?.call(hole);
+    _ackTerminalHole(entry);
   }
 
   /// AM-2611 — runs [_beforeQuarantine] for [hole]; false when it threw, in
