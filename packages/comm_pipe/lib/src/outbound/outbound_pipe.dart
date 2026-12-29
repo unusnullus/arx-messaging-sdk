@@ -14,11 +14,13 @@ import 'recipient_delivery.dart';
 import '../time/clock.dart';
 import '../transport/outbound_transport.dart';
 import '../types/event_ack.dart';
+import '../types/event_channel.dart';
 import '../types/event_status.dart';
 import '../types/event_type.dart';
 import '../types/event_type_registry.dart';
 import '../types/send_ticket.dart';
 import 'batcher.dart';
+import 'momentary_outbox.dart';
 import 'outbound_stall.dart';
 import 'send_options.dart';
 
@@ -251,6 +253,59 @@ class OutboundPipe {
   /// Rows the transport holds ([EventResult.holdUntil]), by outbox id, each with the future that releases it.
   final Map<String, Future<void>> _held = <String, Future<void>>{};
 
+  /// What is never stored; see [EventType.momentary].
+  final MomentaryOutbox _momentary = MomentaryOutbox();
+
+  void _dropMomentary(List<String> eventIds) {
+    for (final String id in eventIds) {
+      _statusTracker.advance(id, EventStatus.cancelled);
+    }
+  }
+
+  /// The momentary events for the room that the stored ones in [batch] leave in a request.
+  List<OutboundEnvelope> _takeMomentary(List<OutboundEnvelope> batch) {
+    final (:List<OutboundEntry> due, :List<String> over) = _momentary.take(_batcher.config.maxBatchSize - batch.length);
+    _dropMomentary(over);
+    if (due.isEmpty) return const <OutboundEnvelope>[];
+    // The answer goes by the event's id: one that a stored event has too would be taken for that.
+    final Set<String> stored = <String>{for (final OutboundEnvelope it in batch) it.eventId};
+    bool isDouble(OutboundEntry entry) => stored.contains(entry.logicalEventId);
+    _dropMomentary(due.where(isDouble).map((OutboundEntry it) => it.eventId).toList(growable: false));
+    return <OutboundEnvelope>[
+      for (final OutboundEntry entry in due)
+        if (!isDouble(entry))
+          OutboundEnvelope(
+            eventId: entry.logicalEventId!,
+            storedEventId: entry.eventId,
+            momentary: true,
+            type: entry.type.wireValue,
+            recipientAddr: entry.recipientAddr,
+            encodedPayload: entry.encodedPayload,
+            timestamp: entry.createdAt,
+            metadata: entry.metadata,
+          ),
+    ];
+  }
+
+  /// Their one request is over: what it did not take is not sent again.
+  void _settleMomentary(List<OutboundEnvelope> momentary, BatchResult result) {
+    final Set<String> left = <String>{
+      for (final EventResult it in result.eventResults)
+        if (it.disposition == EventDisposition.rejected || it.disposition == EventDisposition.deferred) it.eventId,
+    };
+    for (final OutboundEnvelope envelope in momentary) {
+      if (result.success && !left.contains(envelope.eventId)) {
+        _statusTracker.advance(envelope.outboxId, EventStatus.sent);
+        _statusTracker.advance(envelope.outboxId, EventStatus.deliveredNoAck);
+      } else {
+        _statusTracker.advance(envelope.outboxId, EventStatus.failed);
+      }
+    }
+  }
+
+  /// Whether [eventId] was sent and never stored: nothing here waits for its acknowledgement.
+  bool hasSentMomentary(String eventId) => _momentary.hasTaken(eventId);
+
   void _hold(String outboxId, Future<void> until) {
     _held[outboxId] = until;
     // A later hold of the same row has its own future: an older one no longer releases it.
@@ -370,7 +425,7 @@ class OutboundPipe {
     _maybeHasWork = false;
     try {
       final bool didWork = await _flush();
-      if (didWork || await _store.hasPendingOutbound(excluding: _held.keys.toSet())) {
+      if (didWork || _momentary.isNotEmpty || await _store.hasPendingOutbound(excluding: _held.keys.toSet())) {
         _maybeHasWork = true;
       }
     } catch (error) {
@@ -478,6 +533,7 @@ class OutboundPipe {
   void stop() {
     _batchTimer?.cancel();
     _batchTimer = null;
+    _dropMomentary(_momentary.clear());
   }
 
   /// Current lifecycle state (AM-1724). Exposed for diagnostics and for
@@ -604,6 +660,10 @@ class OutboundPipe {
   /// durable, so the message is delivered by the next session instead of
   /// being lost at the teardown boundary. Callers that must not enqueue
   /// after teardown should check [lifecycle].
+  ///
+  /// With [momentary] an acknowledgement is treated like an event of a type
+  /// with [EventType.momentary]: kept in memory, sent at most once. Any other
+  /// type is refused: whether it may get lost is for the type to say.
   Future<Map<String, SendTicket>> enqueue({
     required EventType type,
     required Map<String, dynamic> payload,
@@ -611,9 +671,14 @@ class OutboundPipe {
     SendOptions options = SendOptions.defaults,
     Map<String, dynamic> metadata = const {},
     String? eventId,
+    bool momentary = false,
   }) async {
     // AM-5305 — before the first await: a wipe or a pause from here on is one that came meanwhile.
     final int generation = _generation;
+    if (momentary && type != EventType.commPipeAck || type.momentary && (type.encrypt || type.recipientScopedId)) {
+      throw ArgumentError('Only an acknowledgement, or a type marked momentary and not encrypted, can be kept in memory');
+    }
+    final MomentaryStart? momentaryStart = momentary || type.momentary ? _momentary.begin() : null;
     if (type.encrypt) _isPaused = false;
     final bool scoped = _registry.fromWireValue(type.wireValue)?.recipientScopedId == true;
     final EventStore store = _store;
@@ -665,6 +730,7 @@ class OutboundPipe {
         eventId: eventId,
         recipientScoped: scoped,
         generation: generation,
+        momentaryStart: momentaryStart,
       );
     } finally {
       _suppliedIdsEnqueuing.removeAll(claims);
@@ -691,6 +757,7 @@ class OutboundPipe {
     required String? eventId,
     required bool recipientScoped,
     required int generation,
+    required MomentaryStart? momentaryStart,
   }) async {
     final codec = _codecs.resolve(type, override: options.codec);
     final String groupId = recipientScoped ? eventId! : await _generateId();
@@ -700,7 +767,13 @@ class OutboundPipe {
     try {
       for (final recipient in recipients) {
         final String resolvedEventId = eventId ?? await _generateId();
-        final String storedId = recipientScoped ? recipientDeliveryStorageId(resolvedEventId, recipient) : resolvedEventId;
+        // A momentary one has a name of its own, so nothing done to it can meet a stored event.
+        final bool hasOwnName = recipientScoped || momentaryStart != null;
+        final String storedId = recipientScoped
+            ? recipientDeliveryStorageId(resolvedEventId, recipient)
+            : momentaryStart != null
+            ? 'momentary $resolvedEventId'
+            : resolvedEventId;
 
         // PRD-235 IT-6 — register the ticket BEFORE encoding so a failed encode
         // can be surfaced as this recipient's terminal status (via the tracker's
@@ -708,9 +781,10 @@ class OutboundPipe {
         final ticket = _statusTracker.trackRecipient(
           groupId: groupId,
           eventId: resolvedEventId,
-          trackingId: recipientScoped ? storedId : null,
+          trackingId: hasOwnName ? storedId : null,
           recipientAddr: recipient,
           onCancelled: (cancelledEventId) {
+            if (momentaryStart != null) return _momentary.remove(cancelledEventId);
             unawaited(_store.removeCompleted([cancelledEventId]));
           },
         );
@@ -775,7 +849,7 @@ class OutboundPipe {
 
         int? inheritedCreatedAt;
         Set<String> overtaken = const <String>{};
-        final String? replaceKey = options.replaceKey;
+        final String? replaceKey = momentaryStart != null ? null : options.replaceKey;
         if (replaceKey != null) {
           final List<OutboundEntry> superseded = await _store.findReplaceableByKey(replaceKey, recipient);
           // What it would replace is from after the wipe.
@@ -801,14 +875,17 @@ class OutboundPipe {
           }
         }
 
+        int createdAt = inheritedCreatedAt ?? await _timestamp();
+        // The moment it tells of, however long it took to get here: a message written since is newer.
+        if (momentaryStart != null) createdAt -= _momentary.since(momentaryStart).inMilliseconds;
         final entry = OutboundEntry(
           groupId: groupId,
           eventId: storedId,
-          logicalEventId: recipientScoped ? resolvedEventId : null,
+          logicalEventId: hasOwnName ? resolvedEventId : null,
           type: type,
           recipientAddr: recipient,
           encodedPayload: encoded,
-          createdAt: inheritedCreatedAt ?? await _timestamp(),
+          createdAt: createdAt,
           priority: options.priority,
           metadata: entryMetadata,
           seqno: seqno,
@@ -819,6 +896,16 @@ class OutboundPipe {
           _statusTracker.advance(storedId, EventStatus.failed);
           continue;
         }
+        if (momentaryStart != null) {
+          final bool isRunning = _lifecycle == OutboundPipeLifecycle.running;
+          _dropMomentary(isRunning ? _momentary.add(entry, momentaryStart) : <String>[storedId]);
+          _maybeHasWork = true;
+          _log(LogLevel.debug, 'outbound, in memory only: eventId=$resolvedEventId eventName=${type.wireValue}');
+          continue;
+        }
+        // "Is typing" never comes after the message that was typed.
+        if (type.channel == EventChannel.message) _dropMomentary(_momentary.removeFor(recipient));
+        if (eventId != null) _momentary.forget(eventId);
         try {
           await _store.enqueue(entry);
         } catch (_) {
@@ -883,8 +970,11 @@ class OutboundPipe {
   /// Entries already built into an in-flight batch are not counted: their
   /// request cannot be called back and may still succeed. When it does not,
   /// or has not begun yet, they are cancelled then and not sent (AM-5405).
-  Future<int> cancelPendingByMetadata(String metadataKey, String metadataValue) async =>
-      _withdraw(await _store.findPendingEventIdsByMetadata(metadataKey, metadataValue));
+  Future<int> cancelPendingByMetadata(String metadataKey, String metadataValue) async {
+    final List<String> momentary = _momentary.removeByMetadata(metadataKey, metadataValue);
+    _dropMomentary(momentary);
+    return momentary.length + await _withdraw(await _store.findPendingEventIdsByMetadata(metadataKey, metadataValue));
+  }
 
   /// Takes [pending] out of the queue and returns how many were taken out at once; the others are on their way (AM-5405).
   Future<int> _withdraw(List<String> pending) async {
@@ -924,6 +1014,7 @@ class OutboundPipe {
   /// that runs. What leaves meanwhile leaves without.
   Future<void> quiesceForSuspend({required Duration timeout}) async {
     _isPaused = true;
+    _dropMomentary(_momentary.clear());
     if (_isSettleStuck) return;
     try {
       await Future.wait<void>(<Future<void>>[
@@ -940,6 +1031,7 @@ class OutboundPipe {
   /// AM-5305 — for a host that clears the store: a batch in hand is not sent any more, and an event in hand not stored.
   void discardRunning() {
     _generation++;
+    _dropMomentary(_momentary.clear());
     _cancelledInFlight.clear();
   }
 
@@ -1016,7 +1108,7 @@ class OutboundPipe {
 
     try {
       final List<OutboundEnvelope> batch = await _batcher.buildBatch(excluding: _held.keys.toSet());
-      if (batch.isEmpty) return false;
+      if (batch.isEmpty && _momentary.isEmpty) return false;
       if (mustStay()) return true;
 
       for (final envelope in batch) {
@@ -1052,11 +1144,16 @@ class OutboundPipe {
         }
         return true;
       }
-      if (batch.isEmpty) return true;
+      // Last and only now: no stored event waits for one of these, and none of them is on its way when nothing goes out.
+      final List<OutboundEnvelope> momentary = _takeMomentary(batch);
+      if (batch.isEmpty && momentary.isEmpty) return true;
+      for (final OutboundEnvelope envelope in momentary) {
+        _statusTracker.advance(envelope.outboxId, EventStatus.sending);
+      }
 
       BatchResult result;
       try {
-        result = await _transport.sendBatch(batch).timeout(_sendTimeout);
+        result = await _transport.sendBatch(<OutboundEnvelope>[...batch, ...momentary]).timeout(_sendTimeout);
       } on TimeoutException {
         _log(
           LogLevel.warn,
@@ -1073,6 +1170,9 @@ class OutboundPipe {
         _log(LogLevel.warn, 'outbound transport threw on sendBatch; treating as whole-batch failure: ${e.runtimeType}');
         result = BatchResult(serverTimestamp: 0, recipientResults: const <RecipientResult>[], success: false, error: e.toString());
       }
+
+      // Also after a shutdown: no store knows of them, and nobody else ends their tickets.
+      _settleMomentary(momentary, result);
 
       // AM-1724 — the grace period expired and shutdown already completed
       // while this send was in flight. Applying the result now would mutate
@@ -1093,11 +1193,11 @@ class OutboundPipe {
       // size limit (or after a 413) never went on the wire. They are not an
       // attempt and not sent: leave the row PENDING with its attempt count
       // and cooldown untouched so the next flush picks them up.
-      final Set<String> deferredIds = result.deferredEventIds;
+      final Set<String> deferredIds = result.deferredEventIds.intersection(<String>{for (final OutboundEnvelope it in batch) it.eventId});
       if (deferredIds.isNotEmpty) {
         final Map<String, Future<void>> holds = <String, Future<void>>{
           for (final EventResult r in result.eventResults)
-            if (r.disposition == EventDisposition.deferred && r.holdUntil != null) r.eventId: r.holdUntil!,
+            if (deferredIds.contains(r.eventId) && r.holdUntil != null) r.eventId: r.holdUntil!,
         };
         final int overLimit = deferredIds.length - holds.length;
         if (overLimit > 0) {
@@ -1168,7 +1268,7 @@ class OutboundPipe {
 
       if (onPostFlush != null) {
         try {
-          await onPostFlush!(batch, result);
+          await onPostFlush!(<OutboundEnvelope>[...batch, ...momentary], result);
         } catch (e) {
           // Best-effort: don't let callback failures break the flush cycle.
         }

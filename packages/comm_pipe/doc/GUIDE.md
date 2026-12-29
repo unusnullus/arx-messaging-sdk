@@ -190,6 +190,25 @@ final type = EventType.fromWireValue('text_message');
 // => EventType.textMessage (or null if unknown)
 ```
 
+An event that is worth nothing a few seconds later, like "is typing", can be marked with `momentary: true`. It is then kept in
+memory only and never written to the `EventStore`:
+
+- **Sending**: the next request with room for it carries it, behind the stored events. It is sent at most once. Until then it waits, for
+  10 seconds at most: only the newest of a type for each recipient, and never more than 2,000 in all. A message to the same recipient
+  removes the one that waits.
+- **The others**: no stored event is put off, refused or counted as tried because of it. It only goes along while the request stays under
+  half of the size limit, and when the server finds such a request too large, the stored events go again at once without it.
+- **Receiving**: it is acknowledged with the next request and handed over with the next pass, in its place among the stored events. At
+  most 1,000 wait.
+- **Order**: it carries the time at which `enqueue` was called, so an app can drop one that is older than the last message of the same
+  sender. Two can still show after the message: one of the very same millisecond, and one to a later recipient of a group when the app
+  calls `enqueue` for each recipient and the message is written meanwhile.
+- **Ids**: every event has its own id. Don't supply the id of a momentary event for another one.
+- **Losing it** has to be harmless: it is gone when it finds no room in time, when its request fails, when the pipe stops or is
+  suspended, and when the process ends.
+
+Such a type cannot be encrypted. All other types are stored as before.
+
 ### EventStatus & SendTicket
 
 The outbound lifecycle of an event is tracked through these statuses:

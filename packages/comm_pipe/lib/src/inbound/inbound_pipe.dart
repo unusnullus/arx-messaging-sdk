@@ -112,9 +112,28 @@ class InboundPipe {
   /// AM-5301 — the [_generation] each envelope was handed out in: what the host gives back after a clearing belongs to nobody.
   final Expando<int> _handedOutIn = Expando<int>();
 
+  /// Received events with [EventType.momentary] that wait for the next pass. They are never stored.
+  final Set<InboundEntry> _momentary = Set<InboundEntry>.identity();
+
+  /// The ids of those that came last: the same event may come twice.
+  final Set<String> _momentarySeen = <String>{};
+
+  /// How many of them are kept, and how many ids. The oldest go first.
+  static const int _momentaryMost = 1000;
+
+  /// Moves on with every [_clearMomentary]: one that was being read then is not handed over.
+  int _momentaryClearings = 0;
+
+  void _clearMomentary() {
+    _momentaryClearings++;
+    _momentary.clear();
+  }
+
   /// Lets go of everything that is under way or in the host's hands: the store is being cleared.
   void discardRunning() {
     _generation++;
+    _clearMomentary();
+    _momentarySeen.clear();
     _parkedInHand.clear();
     _knownTaken.clear();
     _unansweredParked.clear();
@@ -646,6 +665,7 @@ class InboundPipe {
 
   void _beginStop() {
     _stopping = true;
+    _clearMomentary();
     _releaseStartCatchUp(); // AM-2666 — a held start-time drain never runs after stop
     _heartbeat?.stop(); // PRD-CP-43
     _realtimeSub?.cancel();
@@ -680,6 +700,7 @@ class InboundPipe {
   /// than for the rest of the batch.
   void haltForSuspend() {
     _haltedForSuspend = true;
+    _clearMomentary();
   }
 
   /// Whether [haltForSuspend] is in effect.
@@ -695,6 +716,7 @@ class InboundPipe {
   /// Returns `true` when no pass was running or it finished in time, `false`
   /// when [timeout] elapsed first.
   Future<bool> drainForSuspend({Duration timeout = const Duration(seconds: 2)}) async {
+    _clearMomentary();
     if (!_processing) {
       return true;
     }
@@ -736,6 +758,7 @@ class InboundPipe {
   /// when [grace] elapsed first.
   Future<bool> shutdown({Duration grace = kDefaultShutdownGrace}) async {
     _stopping = true;
+    _clearMomentary();
     _releaseStartCatchUp(); // AM-2666
     _heartbeat?.stop(); // PRD-CP-43
     try {
@@ -1133,6 +1156,7 @@ class InboundPipe {
       _maybeHasWork = _waitsForTick = true;
       _log(LogLevel.warn, 'gated process tick failed (will retry next tick): ${error.runtimeType}');
     }
+    if (_momentary.isNotEmpty) _maybeHasWork = true;
   }
 
   /// PRD-224 C3 — drain the local store backlog staged while the app was dead
@@ -1307,7 +1331,9 @@ class InboundPipe {
         return 0;
       }
       // Rows scheduled for a future retry are held back until their backoff elapses.
-      List<InboundEntry> entries = await _store.getPendingInbound(limit: _batchLimit, nowMs: nowMs);
+      // What came before one of these is among them, or was handed over; else it waits for the next pass.
+      final Set<InboundEntry> settled = Set<InboundEntry>.identity()..addAll(_storing == 0 ? _momentary : const <InboundEntry>{});
+      final List<InboundEntry> pending = await _store.getPendingInbound(limit: _batchLimit, nowMs: nowMs);
 
       // Again here: the sweeps above await, and a halt that lands meanwhile
       // must still stop this pass before it claims anything.
@@ -1318,14 +1344,15 @@ class InboundPipe {
       // AM-4509 (PRD-329 D7) — take the host's decode lease before claiming anything, so a pass the other process is
       // blocking leaves its rows exactly as they were. Only when there is work: this runs every tick.
       // AM-5301 — for parked ones too: the other process may be saving a server copy of one right now.
-      if (entries.isEmpty && !hasParked) return 0;
+      // AM-5518 — not for what is in memory only: the other process never has it.
+      if (pending.isEmpty && !hasParked) return await _handOverMomentaryAlone(settled, isOver);
       if (_acquireDecodeLease != null) {
         releaseDecodeLease = await _takeDecodeLease();
         if (releaseDecodeLease == null) {
           _maybeHasWork = _waitsForTick = true;
           // The other process may be parking what is pending here.
           _mayFindParked = true;
-          _log(LogLevel.info, 'inbound pass skipped: the host holds the decode lease (${entries.length} row(s) stay pending)');
+          _log(LogLevel.info, 'inbound pass skipped: the host holds the decode lease (${pending.length} row(s) stay pending)');
           return 0;
         }
         if (_haltedForSuspend) {
@@ -1337,11 +1364,11 @@ class InboundPipe {
       // anything pending now, so they go first: while some are left, nothing
       // newer comes in between. AM-5356 — looked for as it is now, not as before the wait for the lease.
       final int handedOver = _mustLookForParked ? await _handOverParkedAgain(nowMs, isOver) : 0;
-      entries = _mustLookForParked ? const <InboundEntry>[] : entries.take(_batchLimit - handedOver).toList();
+      final List<InboundEntry> stored = _mustLookForParked ? const <InboundEntry>[] : pending.take(_batchLimit - handedOver).toList();
 
       // AM-4509 — taken by the host's push handler (a pull staged one, then the handler decrypted, stored and acknowledged it). Asked
       // before a claim, which counts as a start of the event, and under the lease: the handler takes none while this pass runs.
-      final Set<String>? taken = await _takenByHost(<String>[for (final InboundEntry entry in entries) entry.eventId], isOver);
+      final Set<String>? taken = await _takenByHost(<String>[for (final InboundEntry entry in stored) entry.eventId], isOver);
       if (taken == null) {
         _maybeHasWork = _waitsForTick = true;
         return 0;
@@ -1357,9 +1384,18 @@ class InboundPipe {
       // A crash mid-pass leaves the dispatched rows `processing`, which
       // [requeueInFlight] re-delivers (handlers are idempotent by
       // event/message id).
+      final bool hasMore = pending.length >= _batchLimit || stored.length < pending.length;
+      final Set<InboundEntry> momentary = _momentaryBeside(stored, settled, hasMore: hasMore);
+      final List<InboundEntry> entries = _inOrder(stored, momentary);
       int reached = entries.length;
 
       for (final entry in entries) {
+        if (momentary.contains(entry)) {
+          if (_haltedForSuspend || isOver()) break;
+          if (_momentary.remove(entry)) await _handOverMomentary(entry);
+          continue;
+        }
+
         // The last wait before the event is opened, and before its claim, which counts as a start of it.
         if (_beforeDecode != null && await _tookMeanwhile(_beforeDecode, entry.eventId)) taken.add(entry.eventId);
 
@@ -1856,7 +1892,7 @@ class InboundPipe {
   Future<int> parkDecoded(List<Envelope> given) async {
     final List<Envelope> envelopes = <Envelope>[
       for (final Envelope envelope in given)
-        if ((_handedOutIn[envelope] ?? _generation) == _generation) envelope,
+        if (!envelope.type.momentary && (_handedOutIn[envelope] ?? _generation) == _generation) envelope,
     ];
     if (envelopes.isEmpty) return 0;
     final Set<String> ids = envelopes.map((Envelope envelope) => envelope.id).toSet();
@@ -2341,6 +2377,7 @@ class InboundPipe {
     await _confirmTransportAccepted(raw);
     if (!isStored) return;
     _maybeHasWork = true; // PRD-229 B2 — wake the gated process tick.
+    if (_isMomentary(raw.name)) return;
     // AM-5355 — who is online or typing alone waits for the tick, or goes along with something else.
     if (_registry.fromWireValue(raw.name)?.channel != EventChannel.presence) _hasArrived = true;
     // AM-2066 — INFO, not debug. Together with the `inbound:` line at dispatch
@@ -2357,9 +2394,106 @@ class InboundPipe {
     _passSoon();
   }
 
-  /// Returns whether [raw] is a new row now; `null` when it was received for a store that has been cleared since.
+  bool _isMomentary(String eventName) => _registry.fromWireValue(eventName)?.momentary ?? false;
+
+  /// Keeps [raw] in memory for the next pass. Returns whether it is new.
+  bool _receiveMomentary(RawInboundEvent raw) {
+    if (_stopping || _haltedForSuspend) return false;
+    // One that came before too: that acknowledgement may have got lost.
+    if (_registry.fromWireValue(raw.name)!.ack == EventAck.needsAck) unawaited(sendAck(raw.id, raw.senderAddr, momentary: true));
+    if (!_momentarySeen.add(raw.id)) return false;
+    if (_momentarySeen.length > _momentaryMost) _momentarySeen.remove(_momentarySeen.first);
+    _momentary.add(
+      InboundEntry(
+        eventId: raw.id,
+        eventName: raw.name,
+        rawData: raw.data,
+        senderAddr: raw.senderAddr,
+        timestamp: raw.timestamp,
+        encryptionType: raw.encryptionType,
+      ),
+    );
+    if (_momentary.length > _momentaryMost) _momentary.remove(_momentary.first);
+    return true;
+  }
+
+  /// Those whose turn it is in a pass over [stored]. A full batch leaves rows behind, and what is newer waits with them. One that is
+  /// older than a row of the same sender goes in any case.
+  Set<InboundEntry> _momentaryBeside(List<InboundEntry> stored, Set<InboundEntry> settled, {required bool hasMore}) {
+    if (_momentary.isEmpty) return const <InboundEntry>{};
+    final int? until = hasMore ? stored.last.timestamp : null;
+    final Map<String, int> newest = <String, int>{for (final InboundEntry row in stored) row.senderAddr: row.timestamp};
+    return Set<InboundEntry>.identity()..addAll(
+      _momentary.where(
+        (InboundEntry it) =>
+            it.timestamp < (newest[it.senderAddr] ?? it.timestamp) || settled.contains(it) && (until == null || it.timestamp < until),
+      ),
+    );
+  }
+
+  /// [stored] as the store gave it, each of [momentary] where it would be, were it stored: behind the last one that is not newer.
+  List<InboundEntry> _inOrder(List<InboundEntry> stored, Set<InboundEntry> momentary) {
+    if (momentary.isEmpty) return stored;
+    final List<InboundEntry> all = stored.toList();
+    for (final InboundEntry entry in momentary) {
+      int at = all.length;
+      while (at > 0 && all[at - 1].timestamp > entry.timestamp) {
+        at--;
+      }
+      all.insert(at, entry);
+    }
+    return all;
+  }
+
+  /// Hands [settled] over when nothing is stored that could come before one of them.
+  Future<int> _handOverMomentaryAlone(Set<InboundEntry> settled, bool Function() isOver) async {
+    int handedOver = 0;
+    for (final InboundEntry entry in _inOrder(const <InboundEntry>[], settled)) {
+      if (_haltedForSuspend || isOver()) break;
+      if (!_momentary.remove(entry)) continue;
+      await _handOverMomentary(entry);
+      handedOver++;
+    }
+    return handedOver;
+  }
+
+  Future<void> _handOverMomentary(InboundEntry entry) async {
+    final int clearings = _momentaryClearings;
+    try {
+      final EventType type = _registry.fromWireValue(entry.eventName)!;
+      final Map<String, dynamic> payload = await _codecs
+          .resolve(type)
+          .decode(entry.rawData, senderId: entry.senderAddr, type: type, encryptionType: entry.encryptionType);
+      if (clearings != _momentaryClearings) return;
+      _dispatch(Envelope(id: entry.eventId, type: type, payload: payload, sender: entry.senderAddr, timestamp: entry.timestamp));
+      _log(LogLevel.debug, 'inbound, in memory only: eventId=${entry.eventId} eventName=${entry.eventName}');
+    } catch (error) {
+      _log(
+        LogLevel.warn,
+        'inbound momentary event dropped: eventId=${entry.eventId} eventName=${entry.eventName} error=${error.runtimeType}',
+      );
+    }
+  }
+
+  /// Whether [raw], an acknowledgement, is only for momentary events. Nothing here waits for that.
+  Future<bool> _acknowledgesMomentary(RawInboundEvent raw) async {
+    try {
+      final Map<String, dynamic> payload = await _codecs
+          .resolve(EventType.commPipeAck)
+          .decode(raw.data, senderId: raw.senderAddr, type: EventType.commPipeAck, encryptionType: raw.encryptionType);
+      final List<String> ids = AckMessage.fromMap(payload).acknowledgedEventUuids;
+      return ids.isNotEmpty && ids.every(_ackOutbound.hasSentMomentary);
+    } catch (_) {
+      // The pass reads it again and says what is wrong.
+      return false;
+    }
+  }
+
+  /// Returns whether [raw] is new and waits for a pass now; `null` when it was received for a store that has been cleared since.
   Future<bool?> _storeRawEvent(RawInboundEvent raw) async {
+    if (_isMomentary(raw.name)) return _receiveMomentary(raw);
     final bool Function() isOver = _whetherOver();
+    if (raw.name == EventType.commPipeAck.wireValue && await _acknowledgesMomentary(raw)) return isOver() ? null : false;
     if (await _dedup.isDuplicate(raw.id)) {
       _log(LogLevel.debug, 'skipping duplicate inbound event: eventId=${raw.id} eventName=${raw.name}');
       return false;
@@ -2755,7 +2889,10 @@ class InboundPipe {
   /// the row's lifecycle is owned solely by the `processQueue` pass. (Crash
   /// recovery is unaffected — an un-dispatched row stays `PROCESSING`, which
   /// `requeueInFlight` already re-queues.)
-  Future<void> sendAck(String eventId, String senderAddr) async {
+  ///
+  /// With [momentary] the acknowledgement stays in memory and goes out once,
+  /// with the next request.
+  Future<void> sendAck(String eventId, String senderAddr, {bool momentary = false}) async {
     // AM-1724 — guarded at the method, so every caller is covered wherever
     // the grace period happens to expire. An ack enqueued now would write to
     // a store the host may have closed, and it would claim receipt of an
@@ -2773,8 +2910,9 @@ class InboundPipe {
         payload: ack.toMap(),
         recipients: <String>[senderAddr],
         options: const SendOptions(priority: Priority.high),
+        momentary: momentary,
       );
-      await _ackOutbound.flush();
+      if (!momentary) await _ackOutbound.flush();
     } catch (error) {
       _log(LogLevel.error, 'failed to ack inbound event: eventId=$eventId error=${error.runtimeType}');
     }
