@@ -112,10 +112,30 @@ class InboundPipe {
   /// AM-5301 — the [_generation] each envelope was handed out in: what the host gives back after a clearing belongs to nobody.
   final Expando<int> _handedOutIn = Expando<int>();
 
+  /// Received events with [EventType.momentary] that wait for the next pass. They are never stored.
+  final Set<InboundEntry> _momentary = Set<InboundEntry>.identity();
+
+  /// The ids of those that came last: the same event may come twice.
+  final Set<String> _momentarySeen = <String>{};
+
+  /// How many of them are kept, and how many ids. The oldest go first.
+  static const int _momentaryMost = 1000;
+
+  /// Moves on with every [_clearMomentary]: one that was being read then is not handed over.
+  int _momentaryClearings = 0;
+
+  void _clearMomentary() {
+    _momentaryClearings++;
+    _momentary.clear();
+  }
+
   /// Lets go of everything that is under way or in the host's hands: the store is being cleared.
   void discardRunning() {
     _generation++;
+    _clearMomentary();
+    _momentarySeen.clear();
     _parkedInHand.clear();
+    _knownTaken.clear();
     _unansweredParked.clear();
     _parkedAwaitingSweep.clear();
     _handedOverAt.clear();
@@ -178,7 +198,14 @@ class InboundPipe {
   // onto the in-flight drain and return the same emitted count rather
   // than a no-op `0`. Existing internal callers continue to use
   // `unawaited(...)` and observe identical behaviour.
-  Future<int>? _drainInFlight;
+  Future<FetchDrainResult>? _drainInFlight;
+
+  /// AM-5356 — the time for a fetch the pipe asks for itself: a long queue on a slow line.
+  static const Duration kOwnFetchLimit = Duration(minutes: 2);
+
+  /// AM-5356 — how long a caller of [drainPending] waits for a fetch that runs already. As long as one page may take, so that a fetch
+  /// that hangs has failed by then, and the caller's next one is new.
+  static const Duration _kJoinedWait = Duration(seconds: 10);
 
   /// PRD-235 IT-2b — when this returns true, a `needsAck` event is ACKed only
   /// AFTER its codec.decode succeeds, so a ciphertext we cannot decrypt is left
@@ -251,9 +278,16 @@ class InboundPipe {
 
   /// AM-4509 (PRD-329) — whether a host-side handler already took this event: decrypted it (advancing the Signal ratchet),
   /// stored it and acknowledged it, as the push handler does in the notification extension and the Android push isolate.
-  /// Asked before an arriving event is staged and again before a staged row is decoded, because decoding it would be a second
-  /// decrypt of a ratchet step that already advanced (a duplicate, then a quarantine). `null` (the default) never asks.
+  /// Decoding it would be a second decrypt of a ratchet step that already advanced (a duplicate, then a quarantine). AM-5356 —
+  /// asked when a pass takes events up, never while they are stored ([_takenByHost]). `null` (the default) never asks.
   final Future<bool> Function(String eventId)? _wasHandledElsewhere;
+
+  /// AM-5356 — the same question for a whole batch; [_wasHandledElsewhere] is not asked then.
+  final Future<Set<String>> Function(List<String> eventIds)? _whichHandledElsewhere;
+
+  /// AM-5356 — awaited before each event is taken up: `true` when the host took it since it was asked. `null` (the default) waits for nothing.
+  /// Not for parked ones: those the host was handed stay out of the walk, also when the pipe is started again ([_parkedInHand]).
+  final Future<bool> Function(String eventId)? _beforeDecode;
 
   /// AM-5301 — whether the decoded [payload] of an event may be kept in the store until the host has committed it. Asked for
   /// durable content only, before the key that decoded it is settled: every other use of the key store waits for the answer.
@@ -291,6 +325,10 @@ class InboundPipe {
   /// start-time hold waits on these to release only once they are.
   final Set<Future<void>> _fetchIngestInFlight = <Future<void>>{};
 
+  /// From [start] until the fetch after the subscription is stored or given up: until then the server may hold something older
+  /// than what arrives.
+  bool _awaitsFirstFetches = false;
+
   InboundPipe({
     required InboundTransport transport,
     required EventStore store,
@@ -316,6 +354,8 @@ class InboundPipe {
     bool Function(EventType)? isDurableContent,
     Future<bool> Function(String eventId)? wasContentCommitted,
     Future<bool> Function(String eventId)? wasHandledElsewhere,
+    Future<Set<String>> Function(List<String> eventIds)? whichHandledElsewhere,
+    Future<bool> Function(String eventId)? beforeDecode,
     FutureOr<bool> Function(EventType type, Map<String, dynamic> payload, String? sender)? mayKeepDecoded,
     Future<void Function()?> Function()? acquireDecodeLease,
     Duration drainBudget = const Duration(seconds: 3),
@@ -341,6 +381,8 @@ class InboundPipe {
        _isDurableContent = isDurableContent ?? ((_) => false),
        _wasContentCommitted = wasContentCommitted,
        _wasHandledElsewhere = wasHandledElsewhere,
+       _whichHandledElsewhere = whichHandledElsewhere,
+       _beforeDecode = beforeDecode,
        _mayKeepDecoded = mayKeepDecoded,
        _acquireDecodeLease = acquireDecodeLease,
        _drainBudget = drainBudget,
@@ -502,12 +544,16 @@ class InboundPipe {
     _wasRealtimeConnected = _transport.isConnected;
     final Completer<void> catchUp = Completer<void>();
     _startCatchUp = catchUp;
+    _awaitsFirstFetches = _fetchTransport != null;
     if (_fetchTransport == null) {
       catchUp.complete();
     }
-    unawaited(_drainStoreBacklogAfterCatchUp(catchUp));
+    final Future<void> backlog = _drainStoreBacklogAfterCatchUp(catchUp);
+    unawaited(backlog);
 
     final StreamSubscription<RawInboundEvent>? initialFetchSub = _fetchSub;
+    // What waits on the server needs no connection to be read.
+    final Future<void> early = _drainBesideConnect(initialFetchSub, catchUp, backlog);
     try {
       await _transport.connect();
       if (isOver()) return;
@@ -522,22 +568,54 @@ class InboundPipe {
       // the reconnect drain either way.
       _realtimeEstablished = true;
       unawaited(
-        _drainAfterInitialSubscription(initialFetchSub).whenComplete(() async {
+        _drainAfterInitialSubscription(initialFetchSub, early: early).then((int brought) async {
           await _awaitFetchIngest();
-          if (!catchUp.isCompleted) catchUp.complete();
+          _endFirstFetches(initialFetchSub);
+          if (!catchUp.isCompleted) {
+            catchUp.complete();
+          } else if (brought > 0) {
+            // The start-time pass went out with the first answer: what this one brought must not wait for a tick.
+            await _drainStoreBacklog();
+          }
         }),
       );
     } catch (error) {
       _log(LogLevel.error, 'transport.connect() failed: ${error.runtimeType}');
-      if (!catchUp.isCompleted) catchUp.complete();
+      unawaited(
+        early.whenComplete(() {
+          _endFirstFetches(initialFetchSub);
+          if (!catchUp.isCompleted) catchUp.complete();
+        }),
+      );
     }
 
     // PRD-CP-43 — arm the liveness probe once listening has begun.
     if (!isOver()) _heartbeat?.start();
   }
 
-  Future<void> _drainAfterInitialSubscription(StreamSubscription<RawInboundEvent>? ingest) async {
-    if (ingest == null || _stopping || !identical(_fetchSub, ingest)) return;
+  /// Asks for what waits on the server at once, beside the connection, and hands it on. [start]'s hold on the staged [backlog] ends
+  /// when the answer is stored; a failed fetch leaves that to [_drainAfterInitialSubscription], which asks again in any case.
+  Future<void> _drainBesideConnect(StreamSubscription<RawInboundEvent>? ingest, Completer<void> catchUp, Future<void> backlog) async {
+    if (ingest == null) return;
+    final FetchDrainResult result = await _maybeDrainFetchTransport(reason: 'start');
+    await _awaitFetchIngest();
+    if (_stopping || !identical(_fetchSub, ingest)) return;
+    // On a slow line the hold runs out before the answer is there, and the staged pass is over: this answer gets one of its own.
+    final bool isHeld = identical(_startCatchUp, catchUp);
+    if (result.isComplete && !catchUp.isCompleted) catchUp.complete();
+    if (result.emitted > 0) await (isHeld ? backlog : _drainStoreBacklog());
+  }
+
+  /// Ends [_awaitsFirstFetches] for the start that listens with [ingest], and lets what arrived meanwhile through.
+  void _endFirstFetches(StreamSubscription<RawInboundEvent>? ingest) {
+    if (!identical(_fetchSub, ingest)) return;
+    _awaitsFirstFetches = false;
+    _passSoon();
+  }
+
+  /// Returns how many events the fetch after the subscription brought.
+  Future<int> _drainAfterInitialSubscription(StreamSubscription<RawInboundEvent>? ingest, {required Future<void> early}) async {
+    if (ingest == null || _stopping || !identical(_fetchSub, ingest)) return 0;
     // A connected socket precedes its private-channel subscription. Fetching
     // before that confirmation leaves a gap: messages sent after the GET but
     // before subscription stay on the server until the next reconnect.
@@ -550,8 +628,15 @@ class InboundPipe {
     }
     // A late confirmation from a retired session must not drain the server
     // into a new session (or into a cancelled fetch listener).
-    if (_stopping || !identical(_fetchSub, ingest)) return;
-    await _maybeDrainFetchTransport(reason: 'first-connect');
+    if (_stopping || !identical(_fetchSub, ingest)) return 0;
+    // What the first answer brought is still on the server until its acks are there: asking now would bring it all once more.
+    await early.timeout(_reconnectDrainFallback, onTimeout: () {});
+    // A fetch under way may have been answered before the subscription: never join it here.
+    while (_drainInFlight != null) {
+      await _drainInFlight;
+    }
+    if (_stopping || !identical(_fetchSub, ingest)) return 0;
+    return (await _maybeDrainFetchTransport(reason: 'first-connect')).emitted;
   }
 
   /// Fails at once while the pipe is stopped. A connection made then would have
@@ -587,6 +672,7 @@ class InboundPipe {
 
   void _beginStop() {
     _stopping = true;
+    _clearMomentary();
     _releaseStartCatchUp(); // AM-2666 — a held start-time drain never runs after stop
     _heartbeat?.stop(); // PRD-CP-43
     _realtimeSub?.cancel();
@@ -621,6 +707,7 @@ class InboundPipe {
   /// than for the rest of the batch.
   void haltForSuspend() {
     _haltedForSuspend = true;
+    _clearMomentary();
   }
 
   /// Whether [haltForSuspend] is in effect.
@@ -636,6 +723,7 @@ class InboundPipe {
   /// Returns `true` when no pass was running or it finished in time, `false`
   /// when [timeout] elapsed first.
   Future<bool> drainForSuspend({Duration timeout = const Duration(seconds: 2)}) async {
+    _clearMomentary();
     if (!_processing) {
       return true;
     }
@@ -677,6 +765,7 @@ class InboundPipe {
   /// when [grace] elapsed first.
   Future<bool> shutdown({Duration grace = kDefaultShutdownGrace}) async {
     _stopping = true;
+    _clearMomentary();
     _releaseStartCatchUp(); // AM-2666
     _heartbeat?.stop(); // PRD-CP-43
     try {
@@ -877,6 +966,8 @@ class InboundPipe {
   /// AM-5301 — the one whose try this process has counted; see [_countOldestParked].
   String? _countedParked;
 
+  bool get _mustLookForParked => _mayFindParked && _parking != null;
+
   DecodedInboundParkingStore? get _parking {
     final EventStore store = _store;
     return store is DecodedInboundParkingStore ? store as DecodedInboundParkingStore : null;
@@ -1045,9 +1136,13 @@ class InboundPipe {
       _startCatchUp == null &&
       !_isCatchingUp;
 
-  /// From a lost connection until the fetch after it is done.
+  /// From [start], or a lost connection, until the fetch after it is done.
   bool get _isCatchingUp =>
-      _realtimeInterrupted || _reconnectDrainTimer != null || _drainInFlight != null || (_transport.isConnected && !_wasRealtimeConnected);
+      _awaitsFirstFetches ||
+      _realtimeInterrupted ||
+      _reconnectDrainTimer != null ||
+      _drainInFlight != null ||
+      (_transport.isConnected && !_wasRealtimeConnected);
 
   /// Consume the wake signal, drain until idle (or the budget elapses), and
   /// stay hot only while a backlog remains. The flag is consumed BEFORE the
@@ -1068,6 +1163,7 @@ class InboundPipe {
       _maybeHasWork = _waitsForTick = true;
       _log(LogLevel.warn, 'gated process tick failed (will retry next tick): ${error.runtimeType}');
     }
+    if (_momentary.isNotEmpty) _maybeHasWork = true;
   }
 
   /// PRD-224 C3 — drain the local store backlog staged while the app was dead
@@ -1242,7 +1338,9 @@ class InboundPipe {
         return 0;
       }
       // Rows scheduled for a future retry are held back until their backoff elapses.
-      final entries = await _store.getPendingInbound(limit: _batchLimit, nowMs: nowMs);
+      // What came before one of these is among them, or was handed over; else it waits for the next pass.
+      final Set<InboundEntry> settled = Set<InboundEntry>.identity()..addAll(_storing == 0 ? _momentary : const <InboundEntry>{});
+      final List<InboundEntry> pending = await _store.getPendingInbound(limit: _batchLimit, nowMs: nowMs);
 
       // Again here: the sweeps above await, and a halt that lands meanwhile
       // must still stop this pass before it claims anything.
@@ -1253,13 +1351,15 @@ class InboundPipe {
       // AM-4509 (PRD-329 D7) — take the host's decode lease before claiming anything, so a pass the other process is
       // blocking leaves its rows exactly as they were. Only when there is work: this runs every tick.
       // AM-5301 — for parked ones too: the other process may be saving a server copy of one right now.
-      if ((entries.isNotEmpty || hasParked) && _acquireDecodeLease != null) {
+      // AM-5518 — not for what is in memory only: the other process never has it.
+      if (pending.isEmpty && !hasParked) return await _handOverMomentaryAlone(settled, isOver);
+      if (_acquireDecodeLease != null) {
         releaseDecodeLease = await _takeDecodeLease();
         if (releaseDecodeLease == null) {
           _maybeHasWork = _waitsForTick = true;
           // The other process may be parking what is pending here.
           _mayFindParked = true;
-          _log(LogLevel.info, 'inbound pass skipped: the host holds the decode lease (${entries.length} row(s) stay pending)');
+          _log(LogLevel.info, 'inbound pass skipped: the host holds the decode lease (${pending.length} row(s) stay pending)');
           return 0;
         }
         if (_haltedForSuspend) {
@@ -1269,10 +1369,21 @@ class InboundPipe {
 
       // AM-3856 — envelopes parked by an earlier session were received before
       // anything pending now, so they go first: while some are left, nothing
-      // newer comes in between.
-      if (hasParked) {
-        final int? stoppedAt = await _handOverParkedAgain(nowMs, isOver);
-        if (stoppedAt != null) return stoppedAt;
+      // newer comes in between. AM-5356 — looked for as it is now, not as before the wait for the lease.
+      final int handedOver = _mustLookForParked ? await _handOverParkedAgain(nowMs, isOver) : 0;
+      final List<InboundEntry> stored = _mustLookForParked ? const <InboundEntry>[] : pending.take(_batchLimit - handedOver).toList();
+
+      // AM-4509 — taken by the host's push handler (a pull staged one, then the handler decrypted, stored and acknowledged it). Asked
+      // before a claim, which counts as a start of the event, and under the lease: the handler takes none while this pass runs.
+      final Set<String>? taken = await _takenByHost(<String>[for (final InboundEntry entry in stored) entry.eventId], isOver);
+      if (taken == null) {
+        _maybeHasWork = _waitsForTick = true;
+        return 0;
+      }
+      if (_mustLookForParked) {
+        // Some are left, or somebody began to listen or gave one back since, also during the question.
+        _maybeHasWork = true;
+        return handedOver;
       }
 
       // PRD-240 A4 — dispatched rows are advanced processing → processed in
@@ -1280,12 +1391,20 @@ class InboundPipe {
       // A crash mid-pass leaves the dispatched rows `processing`, which
       // [requeueInFlight] re-delivers (handlers are idempotent by
       // event/message id).
+      final bool hasMore = pending.length >= _batchLimit || stored.length < pending.length;
+      final Set<InboundEntry> momentary = _momentaryBeside(stored, settled, hasMore: hasMore);
+      final List<InboundEntry> entries = _inOrder(stored, momentary);
       int reached = entries.length;
 
       for (final entry in entries) {
-        // AM-4509 — taken by the host's push handler between this row being staged and now (a pull staged it, then the
-        // handler decrypted, stored and acknowledged it). Asked before the claim, which counts as a start of the event.
-        final bool isHandledElsewhere = await _handledElsewhere(entry.eventId);
+        if (momentary.contains(entry)) {
+          if (_haltedForSuspend || isOver()) break;
+          if (_momentary.remove(entry)) await _handOverMomentary(entry);
+          continue;
+        }
+
+        // The last wait before the event is opened, and before its claim, which counts as a start of it.
+        if (_beforeDecode != null && await _tookMeanwhile(_beforeDecode, entry.eventId)) taken.add(entry.eventId);
 
         // [start] was called again meanwhile: what it takes back must not be under way here.
         if (!_isRecovered) {
@@ -1378,7 +1497,7 @@ class InboundPipe {
           }
 
           // Dropped undecoded, before any seqno or ack bookkeeping.
-          if (isHandledElsewhere) {
+          if (taken.contains(entry.eventId)) {
             await _retireHandledElsewhere(isOver, eventId: entry.eventId, eventName: entry.eventName, senderAddr: entry.senderAddr);
             await _store.markProcessed(entry.eventId);
             continue;
@@ -1593,7 +1712,7 @@ class InboundPipe {
         }
       }
 
-      return reached;
+      return handedOver + reached;
     } finally {
       _releaseDecodeLease(releaseDecodeLease);
       _processing = false;
@@ -1780,7 +1899,7 @@ class InboundPipe {
   Future<int> parkDecoded(List<Envelope> given) async {
     final List<Envelope> envelopes = <Envelope>[
       for (final Envelope envelope in given)
-        if ((_handedOutIn[envelope] ?? _generation) == _generation) envelope,
+        if (!envelope.type.momentary && (_handedOutIn[envelope] ?? _generation) == _generation) envelope,
     ];
     if (envelopes.isEmpty) return 0;
     final Set<String> ids = envelopes.map((Envelope envelope) => envelope.id).toSet();
@@ -1888,10 +2007,10 @@ class InboundPipe {
   /// others only waited behind it. So a few ends in a row give up on that one at
   /// most, never on those that waited.
   ///
-  /// Returns `null` when the host has them all, so newer events may follow; else
-  /// what the pass returns: a full batch when more are left, 0 when it has to
-  /// stop here.
-  Future<int?> _handOverParkedAgain(int nowMs, bool Function() isOver) async {
+  /// Returns how many it handed over, a batch at most, or 0 when it has to wait.
+  /// Newer events may follow only when [_mayFindParked] is false then: else some
+  /// are left, or somebody began to listen or gave one back meanwhile.
+  Future<int> _handOverParkedAgain(int nowMs, bool Function() isOver) async {
     final DecodedInboundParkingStore parking = _parking!;
     _mayFindParked = false;
     // Pages through every parked entry, so ones already handed over and not
@@ -1899,22 +2018,34 @@ class InboundPipe {
     int handedOver = 0;
     int afterParkSeq = 0;
     try {
-      while (true) {
+      while (handedOver < _batchLimit) {
         // As of before the read: what the host settles during it is in the page and no longer in its hand.
         final Set<String> inHand = Set<String>.of(_parkedInHand);
         final List<ParkedInboundEntry> page = await parking.getParkedInbound(limit: _batchLimit, afterParkSeq: afterParkSeq);
-        _failedReads.remove('');
-        if (page.isEmpty) return null;
+        if (page.isEmpty) {
+          // Only now: the pages before one that cannot be read can be read each time.
+          _failedReads.remove('');
+          return handedOver;
+        }
         afterParkSeq = page.last.parkSeq;
-        for (final ParkedInboundEntry entry in page) {
-          if (inHand.contains(entry.eventId)) continue;
-          if (isOver() || _haltedForSuspend || handedOver == _batchLimit) {
+        final List<ParkedInboundEntry> waiting = page.where((ParkedInboundEntry entry) => !inHand.contains(entry.eventId)).toList();
+        // The host's push handler can have taken a server copy of one since.
+        final Set<String>? taken = await _takenByHost(<String>[for (final ParkedInboundEntry entry in waiting) entry.eventId], isOver);
+        if (taken == null) {
+          // Nothing after them goes before them.
+          _mayFindParked = true;
+          _maybeHasWork = _waitsForTick = true;
+          return 0;
+        }
+        for (final ParkedInboundEntry entry in waiting) {
+          // AM-5356 — also when somebody began to listen or gave one back since: what is in front of this one goes first.
+          if (isOver() || _haltedForSuspend || _mayFindParked || handedOver == _batchLimit) {
             _mayFindParked = true;
             _maybeHasWork = true;
-            return handedOver == _batchLimit ? _batchLimit : 0;
+            return handedOver;
           }
           try {
-            final bool? isHandedOver = await _handOverAgain(parking, entry, nowMs, isOver);
+            final bool? isHandedOver = await _handOverAgain(parking, entry, nowMs, isOver, isTaken: taken.contains(entry.eventId));
             if (isHandedOver == null) {
               // Nothing after it goes before it.
               _mayFindParked = true;
@@ -1923,23 +2054,27 @@ class InboundPipe {
             }
             if (isHandedOver) handedOver++;
           } catch (error) {
-            _mayFindParked = true;
             _log(LogLevel.error, 'parked inbound event left for later: eventId=${entry.eventId} error=${error.runtimeType}');
             // Only a write failed, or the host has it.
             if (_parkedInHand.contains(entry.eventId)) continue;
             if (!await _isReadTooOften(parking, entry, isOver)) {
               // Nothing after it goes before it.
+              _mayFindParked = true;
               _maybeHasWork = _waitsForTick = true;
               return 0;
             }
           }
         }
       }
-    } catch (error) {
+      // More can be left. They come with the next pass.
       _mayFindParked = true;
+      return handedOver;
+    } catch (error) {
       final bool isTooOften = _countFailedRead('') >= _maxFailedReads;
       _log(LogLevel.error, 'parked envelopes cannot be read (what is newer ${isTooOften ? 'goes on' : 'waits'}): ${error.runtimeType}');
-      if (isTooOften) return null;
+      // Then it is tried with the pass every now and then only.
+      if (isTooOften) return handedOver;
+      _mayFindParked = true;
       _maybeHasWork = _waitsForTick = true;
       return 0;
     }
@@ -1971,16 +2106,20 @@ class InboundPipe {
   }
 
   /// Hands [entry] over again, unless its time has come. Returns whether the host was handed it, `null` when a later pass is to do it.
-  Future<bool?> _handOverAgain(DecodedInboundParkingStore parking, ParkedInboundEntry entry, int nowMs, bool Function() isOver) async {
+  Future<bool?> _handOverAgain(
+    DecodedInboundParkingStore parking,
+    ParkedInboundEntry entry,
+    int nowMs,
+    bool Function() isOver, {
+    required bool isTaken,
+  }) async {
     if (!entry.isReadable) throw const FormatException('unreadable');
-    // The host's push handler can have taken a server copy of it since.
-    final bool isHandledElsewhere = await _handledElsewhere(entry.eventId);
     // Gone meanwhile: with its chat, for example.
     final bool isGone = await parking.getParkedInboundById(entry.eventId) == null;
     if (isOver() || _haltedForSuspend) return null;
     if (isGone) return false;
     _failedReads.remove(entry.eventId);
-    if (isHandledElsewhere) {
+    if (isTaken) {
       await _retireHandledElsewhere(isOver, eventId: entry.eventId, eventName: entry.eventName, senderAddr: entry.senderAddr);
       await parking.deleteParked(entry.eventId);
       return false;
@@ -2245,6 +2384,7 @@ class InboundPipe {
     await _confirmTransportAccepted(raw);
     if (!isStored) return;
     _maybeHasWork = true; // PRD-229 B2 — wake the gated process tick.
+    if (_isMomentary(raw.name)) return;
     // AM-5355 — who is online or typing alone waits for the tick, or goes along with something else.
     if (_registry.fromWireValue(raw.name)?.channel != EventChannel.presence) _hasArrived = true;
     // AM-2066 — INFO, not debug. Together with the `inbound:` line at dispatch
@@ -2261,21 +2401,112 @@ class InboundPipe {
     _passSoon();
   }
 
-  /// Returns whether [raw] is a new row now; `null` when it was received for a store that has been cleared since.
+  bool _isMomentary(String eventName) => _registry.fromWireValue(eventName)?.momentary ?? false;
+
+  /// Keeps [raw] in memory for the next pass. Returns whether it is new.
+  bool _receiveMomentary(RawInboundEvent raw) {
+    if (_stopping || _haltedForSuspend) return false;
+    // One that came before too: that acknowledgement may have got lost.
+    if (_registry.fromWireValue(raw.name)!.ack == EventAck.needsAck) unawaited(sendAck(raw.id, raw.senderAddr, momentary: true));
+    if (!_momentarySeen.add(raw.id)) return false;
+    if (_momentarySeen.length > _momentaryMost) _momentarySeen.remove(_momentarySeen.first);
+    _momentary.add(
+      InboundEntry(
+        eventId: raw.id,
+        eventName: raw.name,
+        rawData: raw.data,
+        senderAddr: raw.senderAddr,
+        timestamp: raw.timestamp,
+        encryptionType: raw.encryptionType,
+      ),
+    );
+    if (_momentary.length > _momentaryMost) _momentary.remove(_momentary.first);
+    return true;
+  }
+
+  /// Those whose turn it is in a pass over [stored]. A full batch leaves rows behind, and what is newer waits with them. One that is
+  /// older than a row of the same sender goes in any case.
+  Set<InboundEntry> _momentaryBeside(List<InboundEntry> stored, Set<InboundEntry> settled, {required bool hasMore}) {
+    if (_momentary.isEmpty) return const <InboundEntry>{};
+    final int? until = hasMore ? stored.last.timestamp : null;
+    final Map<String, int> newest = <String, int>{for (final InboundEntry row in stored) row.senderAddr: row.timestamp};
+    return Set<InboundEntry>.identity()..addAll(
+      _momentary.where(
+        (InboundEntry it) =>
+            it.timestamp < (newest[it.senderAddr] ?? it.timestamp) || settled.contains(it) && (until == null || it.timestamp < until),
+      ),
+    );
+  }
+
+  /// [stored] as the store gave it, each of [momentary] where it would be, were it stored: behind the last one that is not newer.
+  List<InboundEntry> _inOrder(List<InboundEntry> stored, Set<InboundEntry> momentary) {
+    if (momentary.isEmpty) return stored;
+    final List<InboundEntry> all = stored.toList();
+    for (final InboundEntry entry in momentary) {
+      int at = all.length;
+      while (at > 0 && all[at - 1].timestamp > entry.timestamp) {
+        at--;
+      }
+      all.insert(at, entry);
+    }
+    return all;
+  }
+
+  /// Hands [settled] over when nothing is stored that could come before one of them.
+  Future<int> _handOverMomentaryAlone(Set<InboundEntry> settled, bool Function() isOver) async {
+    int handedOver = 0;
+    for (final InboundEntry entry in _inOrder(const <InboundEntry>[], settled)) {
+      if (_haltedForSuspend || isOver()) break;
+      if (!_momentary.remove(entry)) continue;
+      await _handOverMomentary(entry);
+      handedOver++;
+    }
+    return handedOver;
+  }
+
+  Future<void> _handOverMomentary(InboundEntry entry) async {
+    final int clearings = _momentaryClearings;
+    try {
+      final EventType type = _registry.fromWireValue(entry.eventName)!;
+      final Map<String, dynamic> payload = await _codecs
+          .resolve(type)
+          .decode(entry.rawData, senderId: entry.senderAddr, type: type, encryptionType: entry.encryptionType);
+      if (clearings != _momentaryClearings) return;
+      _dispatch(Envelope(id: entry.eventId, type: type, payload: payload, sender: entry.senderAddr, timestamp: entry.timestamp));
+      _log(LogLevel.debug, 'inbound, in memory only: eventId=${entry.eventId} eventName=${entry.eventName}');
+    } catch (error) {
+      _log(
+        LogLevel.warn,
+        'inbound momentary event dropped: eventId=${entry.eventId} eventName=${entry.eventName} error=${error.runtimeType}',
+      );
+    }
+  }
+
+  /// Whether [raw], an acknowledgement, is only for momentary events. Nothing here waits for that.
+  Future<bool> _acknowledgesMomentary(RawInboundEvent raw) async {
+    try {
+      final Map<String, dynamic> payload = await _codecs
+          .resolve(EventType.commPipeAck)
+          .decode(raw.data, senderId: raw.senderAddr, type: EventType.commPipeAck, encryptionType: raw.encryptionType);
+      final List<String> ids = AckMessage.fromMap(payload).acknowledgedEventUuids;
+      return ids.isNotEmpty && ids.every(_ackOutbound.hasSentMomentary);
+    } catch (_) {
+      // The pass reads it again and says what is wrong.
+      return false;
+    }
+  }
+
+  /// Returns whether [raw] is new and waits for a pass now; `null` when it was received for a store that has been cleared since.
   Future<bool?> _storeRawEvent(RawInboundEvent raw) async {
+    if (_isMomentary(raw.name)) return _receiveMomentary(raw);
     final bool Function() isOver = _whetherOver();
+    if (raw.name == EventType.commPipeAck.wireValue && await _acknowledgesMomentary(raw)) return isOver() ? null : false;
     if (await _dedup.isDuplicate(raw.id)) {
       _log(LogLevel.debug, 'skipping duplicate inbound event: eventId=${raw.id} eventName=${raw.name}');
       return false;
     }
-    // AM-4509 — the host's push handler already took this event: never stage it, so it is never decoded a second time.
-    final bool isHandledElsewhere = await _handledElsewhere(raw.id);
     // AM-5301 — received for a store that has been cleared since.
     if (isOver()) return null;
-    if (isHandledElsewhere) {
-      await _retireHandledElsewhere(isOver, eventId: raw.id, eventName: raw.name, senderAddr: raw.senderAddr);
-      return false;
-    }
 
     final InboundEntry entry = InboundEntry(
       eventId: raw.id,
@@ -2312,17 +2543,77 @@ class InboundPipe {
     return true;
   }
 
-  /// AM-4509 (PRD-329) — asks the host whether it already took [eventId]. A host that cannot answer is treated as "no": the
-  /// pipe then behaves exactly as it did before the host handler existed, never worse.
-  Future<bool> _handledElsewhere(String eventId) async {
-    final Future<bool> Function(String eventId)? probe = _wasHandledElsewhere;
-    if (probe == null) {
-      return false;
+  /// AM-5356 — how long a pass waits for the host each time, holding the lease, and how many times in a row without an answer. After
+  /// that what it cannot tell counts as not taken: one decoded twice is only a duplicate, and one that waits for ever is lost.
+  static const Duration kHostAnswerWait = Duration(seconds: 5);
+  static const int kHostQuestions = 3;
+
+  /// Since the host's last answer.
+  int _unanswered = 0;
+
+  /// What it said it took, until each is retired: the pass can end before that.
+  final Set<String> _knownTaken = <String>{};
+
+  /// AM-4509 (PRD-329) — which of [eventIds] the host already took. `null` when it cannot say, or not in time: then none of them may
+  /// be decoded, dropped or acknowledged, and a later pass asks again. Asked one by one, each has its own answer, and one that was taken
+  /// is not asked about again.
+  Future<Set<String>?> _takenByHost(List<String> eventIds, bool Function() isOver) async {
+    final Future<Set<String>> Function(List<String>)? which = _whichHandledElsewhere;
+    final Future<bool> Function(String)? was = _wasHandledElsewhere;
+    final Set<String> taken = eventIds.where(_knownTaken.contains).toSet();
+    if (eventIds.isEmpty || (which == null && was == null)) return taken;
+    if (isOver()) return null;
+    int open = which != null ? 1 : eventIds.length - taken.length;
+    Object? problem;
+    Future<void> ask(Future<Iterable<String>> Function() question) async {
+      try {
+        taken.addAll(await question());
+        open--;
+      } catch (error) {
+        problem = error;
+      }
     }
+
+    await Future.wait(<Future<void>>[
+      if (which != null)
+        ask(() => which(eventIds))
+      else
+        for (final String eventId in eventIds)
+          if (!taken.contains(eventId)) ask(() async => <String>[if (await was!(eventId)) eventId]),
+    ]).timeout(kHostAnswerWait, onTimeout: () => const <void>[]);
+    // The answer to a pipe that was given up or cleared meanwhile is nobody's.
+    if (isOver()) return null;
+    // What comes after the time is over changes nothing any more.
+    final Set<String> answer = Set<String>.of(taken);
+    _knownTaken.addAll(answer);
+    if (open == 0) {
+      _unanswered = 0;
+      return answer;
+    }
+    if (++_unanswered <= kHostQuestions) {
+      final String next = _unanswered < kHostQuestions ? '${eventIds.length} event(s) wait' : 'from now on they count as not taken';
+      _log(
+        LogLevel.warn,
+        'the host cannot say what it already took ($_unanswered in a row, $next): ${problem?.runtimeType ?? 'no answer'}',
+      );
+    }
+    return _unanswered >= kHostQuestions ? answer : null;
+  }
+
+  /// Since the host was last ready.
+  int _unready = 0;
+
+  /// AM-5356 — lets the host get ready for [eventId], the next event, and returns whether it took that one since it was asked. An error, or
+  /// no end in time, stops nothing: after [kHostQuestions] in a row it waits a tenth of the time until the host is ready again.
+  Future<bool> _tookMeanwhile(Future<bool> Function(String eventId) beforeDecode, String eventId) async {
     try {
-      return await probe(eventId);
+      final bool isTaken = await beforeDecode(eventId).timeout(_unready < kHostQuestions ? kHostAnswerWait : kHostAnswerWait ~/ 10);
+      _unready = 0;
+      return isTaken;
     } catch (error) {
-      _log(LogLevel.warn, 'host handled-event probe failed (treated as not handled): eventId=$eventId error=${error.runtimeType}');
+      if (++_unready <= kHostQuestions) {
+        _log(LogLevel.warn, 'the host was not ready for an inbound event ($_unready in a row, going on): ${error.runtimeType}');
+      }
       return false;
     }
   }
@@ -2340,6 +2631,7 @@ class InboundPipe {
     _log(LogLevel.info, 'inbound event already taken by the host handler (not decoded): eventId=$eventId eventName=$eventName');
     await _dedup.record(eventId);
     if (isOver()) return;
+    _knownTaken.remove(eventId);
     final EventType? type = _registry.fromWireValue(eventName);
     if (type != null && type.ack == EventAck.needsAck && senderAddr != null) {
       unawaited(sendAck(eventId, senderAddr));
@@ -2604,7 +2896,10 @@ class InboundPipe {
   /// the row's lifecycle is owned solely by the `processQueue` pass. (Crash
   /// recovery is unaffected — an un-dispatched row stays `PROCESSING`, which
   /// `requeueInFlight` already re-queues.)
-  Future<void> sendAck(String eventId, String senderAddr) async {
+  ///
+  /// With [momentary] the acknowledgement stays in memory and goes out once,
+  /// with the next request.
+  Future<void> sendAck(String eventId, String senderAddr, {bool momentary = false}) async {
     // AM-1724 — guarded at the method, so every caller is covered wherever
     // the grace period happens to expire. An ack enqueued now would write to
     // a store the host may have closed, and it would claim receipt of an
@@ -2622,8 +2917,9 @@ class InboundPipe {
         payload: ack.toMap(),
         recipients: <String>[senderAddr],
         options: const SendOptions(priority: Priority.high),
+        momentary: momentary,
       );
-      await _ackOutbound.flush();
+      if (!momentary) await _ackOutbound.flush();
     } catch (error) {
       _log(LogLevel.error, 'failed to ack inbound event: eventId=$eventId error=${error.runtimeType}');
     }
@@ -2821,8 +3117,14 @@ class InboundPipe {
   /// coalesced onto the in-flight Future via [_drainInFlight], so
   /// two near-simultaneous callers (e.g. CallKit ring + lifecycle
   /// resume in the same wake) issue a single HTTP roundtrip.
-  Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) {
-    return _maybeDrainFetchTransport(reason: 'forced', timeout: timeout);
+  Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) async {
+    final bool joins = _drainInFlight != null;
+    final Future<FetchDrainResult> drain = _maybeDrainFetchTransport(reason: 'forced', timeout: timeout);
+    if (joins) return drain.then((FetchDrainResult result) => result.emitted).timeout(_kJoinedWait, onTimeout: () => 0);
+    final FetchDrainResult result = await drain;
+    // The caller's time was over in the middle of a long queue: the rest doesn't wait for the next occasion.
+    if (result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) unawaited(_maybeDrainFetchTransport(reason: 'rest'));
+    return result.emitted;
   }
 
   /// PRD-CP-38 — fire a fetch-transport drain unless one is already
@@ -2831,19 +3133,17 @@ class InboundPipe {
   /// to keep log noise predictable and to avoid scheduling redundant
   /// async work.
   ///
-  /// Returns the number of envelopes emitted to the inbound stream
-  /// during this drain. Existing internal call sites use
-  /// `unawaited(...)` and discard the value; PRD-125 §9 made the
-  /// return type non-`void` so the new public [drainPending] API
-  /// can surface the count.
+  /// Returns the outcome, with the number of envelopes emitted to the inbound
+  /// stream during this drain (PRD-125 §9: [drainPending] surfaces it).
   ///
   /// AM-3269 — [reason] now also reaches the host metric sink as a
   /// dimension. Keep it a LOW-CARDINALITY label: never interpolate a call
   /// uuid, event id, chat id or any other per-occurrence value into it.
-  Future<int> _maybeDrainFetchTransport({required String reason, Duration timeout = const Duration(seconds: 10)}) {
+  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit}) {
+    const FetchDrainResult notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
     final FetchInboundTransport? fetch = _fetchTransport;
-    if (fetch == null) return Future<int>.value(0);
-    if (_stopping) return Future<int>.value(0);
+    if (fetch == null) return Future<FetchDrainResult>.value(notAttempted);
+    if (_stopping) return Future<FetchDrainResult>.value(notAttempted);
     // AM-4279 — the GET is destructive on read and `fetch.events` is a
     // broadcast stream: with no ingest subscription every fetched event is
     // dropped, and the server will not offer it again. [start] clears
@@ -2853,14 +3153,14 @@ class InboundPipe {
     // stays there for [start]'s first-connect drain or the next one asked.
     if (_fetchSub == null) {
       _log(LogLevel.info, 'fetch drain skipped (fetch stream not listened to yet): reason=$reason');
-      return Future<int>.value(0);
+      return Future<FetchDrainResult>.value(notAttempted);
     }
-    final Future<int>? pending = _drainInFlight;
+    final Future<FetchDrainResult>? pending = _drainInFlight;
     if (pending != null) {
       _log(LogLevel.debug, 'fetch drain coalesced (in-flight): reason=$reason');
       return pending;
     }
-    final Future<int> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
+    final Future<FetchDrainResult> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
     _drainInFlight = started;
     started.whenComplete(() {
       if (identical(_drainInFlight, started)) _drainInFlight = null;
@@ -2869,7 +3169,7 @@ class InboundPipe {
     return started;
   }
 
-  Future<int> _runDrain({required FetchInboundTransport fetch, required String reason, required Duration timeout}) async {
+  Future<FetchDrainResult> _runDrain({required FetchInboundTransport fetch, required String reason, required Duration timeout}) async {
     try {
       _log(LogLevel.debug, 'fetch drain start: reason=$reason');
       // AM-3269 — remember WHICH subscription was draining into the pipe. A
@@ -2890,11 +3190,12 @@ class InboundPipe {
         _log(LogLevel.warn, 'fetch drain INCOMPLETE: reason=$reason $result');
       }
       _reportDrain(result, reason);
-      return result.emitted;
+      return result;
     } catch (error) {
       _log(LogLevel.error, 'fetch drain failed: reason=$reason error=${error.runtimeType}');
-      _reportDrain(FetchDrainResult(outcome: FetchDrainOutcome.transportError, errorKind: error.runtimeType.toString()), reason);
-      return 0;
+      final FetchDrainResult failed = FetchDrainResult(outcome: FetchDrainOutcome.transportError, errorKind: error.runtimeType.toString());
+      _reportDrain(failed, reason);
+      return failed;
     }
   }
 

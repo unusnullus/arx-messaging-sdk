@@ -23,6 +23,22 @@ class EventType {
   /// durable deliveries to several recipients. Ordinary IDs remain unique.
   final bool recipientScopedId;
 
+  /// Whether an event of this type is worth nothing a few seconds later, like
+  /// "is typing". Such an event stays in memory and is never stored, neither
+  /// before it is sent nor after it is received:
+  ///
+  /// - One request carries it, behind the stored events: the next one that has
+  ///   room. It is dropped when that request fails and when it has waited too
+  ///   long for one: another comes soon enough (see `MomentaryOutbox` for the
+  ///   limits).
+  /// - A received one is acknowledged with the next request and handed over
+  ///   with the next pass, in its place among the stored ones. When the
+  ///   process ends before that, it is gone.
+  ///
+  /// Explicit opt-in for each type. It cannot be encrypted: a session that
+  /// moves on must not depend on something that may be dropped.
+  final bool momentary;
+
   /// Whether the codec pipeline should run end-to-end encryption on the
   /// body. Consumed by `EncryptionPolicy.shouldEncrypt(wireValue)` inside
   /// `signal_crypto`'s `SignalCodec`.
@@ -65,7 +81,8 @@ class EventType {
     this.encrypt = true,
     this.b64encode = false,
     this.recipientScopedId = false,
-  });
+    this.momentary = false,
+  }) : assert(!momentary || !encrypt && !recipientScopedId, 'a momentary type is neither encrypted nor delivered recipient by recipient');
 
   /// The package's intrinsic ACK envelope.
   ///

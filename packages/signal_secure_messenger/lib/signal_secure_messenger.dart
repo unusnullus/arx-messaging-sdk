@@ -92,6 +92,7 @@ export 'package:comm_pipe/comm_pipe.dart'
         EventStatus,
         EventStore,
         EventStoreSqlite,
+        HeldInboundStore,
         EventType,
         EventTypeRegistry,
         HttpBatchOutboundTransport,

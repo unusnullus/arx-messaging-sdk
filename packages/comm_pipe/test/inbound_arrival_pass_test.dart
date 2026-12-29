@@ -41,7 +41,6 @@ void main() {
     Duration gap = const Duration(milliseconds: 120),
     Duration grace = const Duration(seconds: 1),
     bool Function(EventType)? awaitInboundCommit,
-    Future<bool> Function(String)? wasHandledElsewhere,
     void Function(QuarantinedInboundEvent)? onQuarantined,
     Duration drainBudget = const Duration(seconds: 3),
   }) {
@@ -69,7 +68,6 @@ void main() {
       fetchTransport: fetch,
       acquireDecodeLease: lease,
       awaitInboundCommit: awaitInboundCommit,
-      wasHandledElsewhere: wasHandledElsewhere,
       onQuarantined: onQuarantined,
       drainBudget: drainBudget,
       arrivalGap: gap,
@@ -126,23 +124,21 @@ void main() {
   });
 
   test('a later one that is stored first waits for the one before it', () async {
-    final Completer<bool> slow = Completer<bool>();
-    await started(pipe: build(wasHandledElsewhere: (String id) => id == 'e1' ? slow.future : Future<bool>.value(false)));
+    final Completer<void> slow = store.holdStoring['e1'] = Completer<void>();
+    await started();
     transport.emit(event('e1'));
     transport.emit(event('e2', at: 1001));
     await wait(200);
     expect(store.inbound.map((InboundEntry e) => e.eventId), <String>['e2']);
     expect(received, isEmpty);
-    slow.complete(false);
+    slow.complete();
     await wait(60);
     expect(received, <String>['e1', 'e2']);
   });
 
   test('one that is never stored holds up the others until the tick only', () async {
-    await started(
-      tick: const Duration(milliseconds: 400),
-      pipe: build(wasHandledElsewhere: (String id) => id == 'stuck' ? Completer<bool>().future : Future<bool>.value(false)),
-    );
+    store.holdStoring['stuck'] = Completer<void>();
+    await started(tick: const Duration(milliseconds: 400));
     transport.emit(event('stuck'));
     transport.emit(event('e2', at: 1001));
     await wait(700);
@@ -596,8 +592,15 @@ class _CountingStore extends InMemoryEventStore {
   int passes = 0;
   bool failNextRead = false;
   Completer<void>? holdNextClaim;
+  final Map<String, Completer<void>> holdStoring = <String, Completer<void>>{};
   bool failRecovery = false;
   int recoveries = 0;
+
+  @override
+  Future<void> storeInboundRecordingProcessed(InboundEntry entry) async {
+    await holdStoring[entry.eventId]?.future;
+    await super.storeInboundRecordingProcessed(entry);
+  }
 
   @override
   Future<int> requeueInFlight() async {

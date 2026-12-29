@@ -171,11 +171,28 @@ class CommPipeConfig {
   final bool Function(EventType)? awaitInboundCommit;
 
   /// AM-4509 (PRD-329) — whether the host already took an inbound event: decrypted, stored and acknowledged it (the push
-  /// handler in the iOS notification extension or the Android push isolate). Asked before an arriving event is staged and
-  /// before a staged row is decoded; a `true` retires the event without decoding it, because decoding it again would be a
-  /// second decrypt of a ratchet step that already advanced. `null` (the default) never asks. A probe that throws counts as
-  /// "not handled".
+  /// handler in the iOS notification extension or the Android push isolate). A `true` retires the event without decoding it,
+  /// because decoding it again would be a second decrypt of a ratchet step that already advanced: it is acknowledged again,
+  /// its id is recorded, and its row goes.
+  ///
+  /// AM-5356 — asked when a pass takes events up, and never while they are stored: whatever arrives is stored first, still
+  /// encrypted, also what the host already took, and stays until the next pass, in this session or a later one. Without an
+  /// answer (an error, or none in five seconds) the events stay as they are, neither decoded nor retired nor acknowledged, and
+  /// the next tick asks again. After three times in a row, those still without an answer count as not taken.
+  /// `null` (the default) never asks.
   final Future<bool> Function(String eventId)? wasHandledElsewhere;
+
+  /// AM-5356 — [wasHandledElsewhere] for a whole batch, at most 100: which of these did the host already take? Asked once under
+  /// [acquireDecodeLease], so the host's push handler must take none while that is held. When it is given, [wasHandledElsewhere]
+  /// is not asked.
+  final Future<Set<String>> Function(List<String> eventIds)? whichHandledElsewhere;
+
+  /// AM-5356 — awaited before each event is taken up, so the host can get ready what [mayKeepDecoded] has to answer at once, and say
+  /// `true` for one it took itself since [whichHandledElsewhere] was asked: that one is dropped like the others it took.
+  ///
+  /// Before each, as the last events of a batch are opened long after its first. The pass goes on after an error, or after five
+  /// seconds; after three of these in a row it waits half a second, until this ends in time again. `null` (the default) waits for nothing.
+  final Future<bool> Function(String eventId)? beforeDecode;
 
   /// AM-5301 — whether the decoded payload of an inbound event may be kept in the event store until the host confirms its
   /// commit. The pipe asks for durable content only ([awaitInboundCommit]), after the decode and before the one-time key it
@@ -248,6 +265,8 @@ class CommPipeConfig {
     this.isDurableContent,
     this.wasContentCommitted,
     this.wasHandledElsewhere,
+    this.whichHandledElsewhere,
+    this.beforeDecode,
     this.mayKeepDecoded,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
@@ -391,6 +410,8 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
       isDurableContent: config.isDurableContent,
       wasContentCommitted: config.wasContentCommitted,
       wasHandledElsewhere: config.wasHandledElsewhere,
+      whichHandledElsewhere: config.whichHandledElsewhere,
+      beforeDecode: config.beforeDecode,
       mayKeepDecoded: config.mayKeepDecoded,
       acquireDecodeLease: config.acquireDecodeLease,
     );

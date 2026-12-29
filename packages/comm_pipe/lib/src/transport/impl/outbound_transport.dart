@@ -156,14 +156,19 @@ class HttpBatchOutboundTransport implements OutboundTransport {
     // PRD-CP-42 §4.4 — defensive count guard. Reachable only via
     // integrations that bypass BatchConfig.checked. The default config
     // (maxBatchSize=100) makes this unreachable in normal operation.
-    if (validEvents.length > _config.maxEventsPerBatch) {
-      _config.onLog?.call(LogLevel.warn, 'batch refused: count=${validEvents.length} > ${_config.maxEventsPerBatch} (no HTTP call)');
+    final List<OutboundEnvelope> lasting = <OutboundEnvelope>[];
+    final List<OutboundEnvelope> momentary = <OutboundEnvelope>[];
+    for (final OutboundEnvelope event in validEvents) {
+      (event.momentary ? momentary : lasting).add(event);
+    }
+    if (lasting.length > _config.maxEventsPerBatch) {
+      _config.onLog?.call(LogLevel.warn, 'batch refused: count=${lasting.length} > ${_config.maxEventsPerBatch} (no HTTP call)');
       return BatchResult(
         serverTimestamp: 0,
         recipientResults: const <RecipientResult>[],
         eventResults: localRejects,
         success: false,
-        error: 'Batch exceeds maxEventsPerBatch (${validEvents.length} > ${_config.maxEventsPerBatch})',
+        error: 'Batch exceeds maxEventsPerBatch (${lasting.length} > ${_config.maxEventsPerBatch})',
       );
     }
 
@@ -183,35 +188,43 @@ class HttpBatchOutboundTransport implements OutboundTransport {
     List<EventResult> carried = localRejects;
 
     try {
-      final _BodyPack pack = _packToBodyLimit(validEvents);
-      final List<OutboundEnvelope> sendEvents = pack.send;
-      carried = <EventResult>[
+      List<EventResult> leftBehind(_BodyPack pack) => <EventResult>[
         ...localRejects,
         for (final OutboundEnvelope event in pack.rejected) EventResult(eventId: event.eventId, disposition: EventDisposition.rejected),
         for (final OutboundEnvelope event in pack.deferred) EventResult(eventId: event.eventId, disposition: EventDisposition.deferred),
       ];
-      if (sendEvents.isEmpty) {
-        return BatchResult(
-          serverTimestamp: _config.nowMs(),
-          recipientResults: const <RecipientResult>[],
-          eventResults: carried,
-          success: true,
-        );
-      }
+      BatchResult nothingToSend() =>
+          BatchResult(serverTimestamp: _config.nowMs(), recipientResults: const <RecipientResult>[], eventResults: carried, success: true);
+
+      _BodyPack pack = _packWithMomentary(lasting, momentary) ?? _packToBodyLimit(lasting, leftOut: momentary);
+      carried = leftBehind(pack);
+      if (pack.send.isEmpty) return nothingToSend();
 
       final Map<String, String> headers = await _resolveHeaders();
-      final String requestBodyJson = pack.bodyJson;
       final HttpBatchPost post = _config.post ?? defaultBatchPost;
+      Future<HttpBatchPostResponse> request() async {
+        _config.onLog?.call(LogLevel.debug, 'sending batch with ${pack.send.length} event(s), ${pack.bodyBytes} byte(s)');
+        _config.onLog?.call(LogLevel.debug, 'request headers=${headerNamesForLog(headers)}');
+        final HttpBatchPostResponse response = await post(
+          uri: _config.endpoint,
+          headers: headers,
+          body: pack.bodyJson,
+          timeout: _config.timeout,
+        );
+        _config.onLog?.call(LogLevel.debug, 'batch response status=${response.statusCode}');
+        return response;
+      }
 
-      _config.onLog?.call(LogLevel.debug, 'sending batch with ${sendEvents.length} event(s), ${pack.bodyBytes} byte(s)');
-      _config.onLog?.call(LogLevel.debug, 'request headers=${headerNamesForLog(headers)}');
-      final HttpBatchPostResponse response = await post(
-        uri: _config.endpoint,
-        headers: headers,
-        body: requestBodyJson,
-        timeout: _config.timeout,
-      );
-      _config.onLog?.call(LogLevel.debug, 'batch response status=${response.statusCode}');
+      HttpBatchPostResponse response = await request();
+      if (response.statusCode == 413 && pack.send.any((OutboundEnvelope event) => event.momentary)) {
+        // Refused in that company says nothing about the others: they go again at once, as if they had been alone from the start.
+        _config.onLog?.call(LogLevel.warn, 'batch 413: ${pack.bodyBytes} byte body with momentary event(s), again without them');
+        pack = _packToBodyLimit(lasting, leftOut: momentary);
+        carried = leftBehind(pack);
+        if (pack.send.isEmpty) return nothingToSend();
+        response = await request();
+      }
+      final List<OutboundEnvelope> sendEvents = pack.send;
 
       if (response.statusCode == 413) {
         return _payloadTooLarge(sendEvents, pack.bodyBytes, carried);
@@ -355,23 +368,41 @@ class HttpBatchOutboundTransport implements OutboundTransport {
     }
   }
 
+  /// [lasting] and, behind them, as many of [momentary] as the request may hold, or `null` when none of those can go along: the body
+  /// must stay under half of the limit, so they never decide whether the others fit, and it must be possible to build it.
+  _BodyPack? _packWithMomentary(List<OutboundEnvelope> lasting, List<OutboundEnvelope> momentary) {
+    final int room = _config.maxEventsPerBatch - lasting.length;
+    if (momentary.isEmpty || room <= 0) return null;
+    final List<OutboundEnvelope> send = <OutboundEnvelope>[...lasting, ...momentary.take(room)];
+    try {
+      final String bodyJson = jsonEncode(_buildRequestBody(send));
+      final int bodyBytes = utf8.encode(bodyJson).length;
+      if (bodyBytes > _maxBodyBytes ~/ 2) return null;
+      return _BodyPack(
+        send: send,
+        deferred: momentary.skip(room).toList(growable: false),
+        rejected: const <OutboundEnvelope>[],
+        bodyJson: bodyJson,
+        bodyBytes: bodyBytes,
+      );
+    } catch (error) {
+      _config.onLog?.call(LogLevel.warn, 'momentary event(s) left out, the body cannot be built with them: ${error.runtimeType}');
+      return null;
+    }
+  }
+
   /// AM-3697 — splits [events] into the longest in-order prefix whose
   /// serialized body fits [_maxBodyBytes] and the deferred remainder.
   ///
   /// Order is kept (no bin packing) so per-recipient `seqno`s never overtake
   /// each other. A first event that does not fit even alone is rejected; a
   /// later one is deferred and becomes the first event of the next batch.
-  _BodyPack _packToBodyLimit(List<OutboundEnvelope> events) {
+  /// [leftOut] take no part in it and are deferred too.
+  _BodyPack _packToBodyLimit(List<OutboundEnvelope> events, {List<OutboundEnvelope> leftOut = const <OutboundEnvelope>[]}) {
     final String fullJson = jsonEncode(_buildRequestBody(events));
     final int fullBytes = utf8.encode(fullJson).length;
-    if (fullBytes <= _maxBodyBytes) {
-      return _BodyPack(
-        send: events,
-        deferred: const <OutboundEnvelope>[],
-        rejected: const <OutboundEnvelope>[],
-        bodyJson: fullJson,
-        bodyBytes: fullBytes,
-      );
+    if (fullBytes <= _maxBodyBytes || events.isEmpty) {
+      return _BodyPack(send: events, deferred: leftOut, rejected: const <OutboundEnvelope>[], bodyJson: fullJson, bodyBytes: fullBytes);
     }
 
     // Estimate: empty skeleton + each event's encoded map + one separator.
@@ -404,7 +435,13 @@ class HttpBatchOutboundTransport implements OutboundTransport {
       'batch trimmed to body limit: full=$fullBytes bytes > $_maxBodyBytes; '
       'sending ${send.length}/${events.length} event(s) ($bodyBytes bytes), deferring ${deferred.length}',
     );
-    return _BodyPack(send: send, deferred: deferred, rejected: rejected, bodyJson: bodyJson, bodyBytes: bodyBytes);
+    return _BodyPack(
+      send: send,
+      deferred: <OutboundEnvelope>[...deferred, ...leftOut],
+      rejected: rejected,
+      bodyJson: bodyJson,
+      bodyBytes: bodyBytes,
+    );
   }
 
   /// AM-3697 — the server refused the body as too large. Halve the limit and
@@ -549,10 +586,7 @@ class HttpBatchOutboundTransport implements OutboundTransport {
         // AM-4322: without these the send threw StateError('Batch node
         // "calls.recording.started" is not in batch schema') and failed the
         // whole batch, so the peer never saw the "is recording" notice.
-        'recording': <String, dynamic>{
-          'started': <Map<String, dynamic>>[],
-          'stopped': <Map<String, dynamic>>[],
-        },
+        'recording': <String, dynamic>{'started': <Map<String, dynamic>>[], 'stopped': <Map<String, dynamic>>[]},
         // AM-4538 (PRD-330A §6.5): group calls, one node per event type. Missing here, the send
         // throws StateError('Batch node "calls.group.ring" is not in batch schema') and fails the
         // whole batch. batch-ingest silently drops a node it does not know, so a node must be
@@ -567,9 +601,7 @@ class HttpBatchOutboundTransport implements OutboundTransport {
         // (`scheduled_call_delivery`, batch node `calls.scheduled.delivery`). Missing here, the send
         // throws StateError('Batch node "calls.scheduled.delivery" is not in batch schema') and fails
         // the whole batch. batch-ingest drops a node it does not know, so the node must be in both places.
-        'scheduled': <String, dynamic>{
-          'delivery': <Map<String, dynamic>>[],
-        },
+        'scheduled': <String, dynamic>{'delivery': <Map<String, dynamic>>[]},
         // AM-5007 (PRD-336 §3.1): the 1:1 call signalling that travels Signal-encrypted, one node per
         // event type (`call_e2e_*`). Missing here, the send throws StateError('Batch node
         // "calls.e2e.offer" is not in batch schema') and fails the whole batch. batch-ingest drops a

@@ -823,7 +823,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 30));
 
       expect(store.inbound.map((InboundEntry e) => e.eventId), contains('fetched1'));
-      expect(fetch.drainCalls, hasLength(1));
+      expect(fetch.drainCalls, hasLength(2));
       await fetch.dispose();
     });
 
@@ -982,7 +982,7 @@ void main() {
       });
     });
 
-    test('PRD-CP-38: start triggers a first-connect drain', () async {
+    test('PRD-CP-38: start drains beside the connection and once more after it', () async {
       final MockFetchInboundTransport fetch = MockFetchInboundTransport();
       pipe.dispose();
       pipe = InboundPipe(
@@ -999,7 +999,7 @@ void main() {
       await pipe.start(processInterval: const Duration(hours: 1));
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
-      expect(fetch.drainCalls, hasLength(1));
+      expect(fetch.drainCalls, hasLength(2));
       await fetch.dispose();
     });
 
@@ -1019,7 +1019,7 @@ void main() {
 
       await pipe.start(processInterval: const Duration(hours: 1));
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(1), reason: 'first-connect drain');
+      expect(fetch.drainCalls, hasLength(2), reason: 'the two of a start');
 
       // Simulate the realtime transport going down and coming back up
       // without the pipe's [start]/[stop] being involved (Pusher
@@ -1027,16 +1027,16 @@ void main() {
       transport.setConnected(false);
       await pipe.processQueue();
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(1), reason: 'still down → no new drain');
+      expect(fetch.drainCalls, hasLength(2), reason: 'still down → no new drain');
 
       transport.setConnected(true);
       await pipe.processQueue();
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(2), reason: 'rising edge → drain');
+      expect(fetch.drainCalls, hasLength(3), reason: 'rising edge → drain');
 
       await pipe.processQueue();
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(2), reason: 'still up → no new drain');
+      expect(fetch.drainCalls, hasLength(3), reason: 'still up → no new drain');
 
       await fetch.dispose();
     });
@@ -1066,9 +1066,9 @@ void main() {
       // Wait long enough for both putative drains to complete.
       await Future<void>.delayed(const Duration(milliseconds: 200));
 
-      // Only the first-connect drain ran; the reconnect attempt was
+      // Only the two drains of the start ran; the reconnect attempt was
       // suppressed by the in-flight guard.
-      expect(fetch.drainCalls, hasLength(1));
+      expect(fetch.drainCalls, hasLength(2));
       await fetch.dispose();
     });
 
@@ -1114,6 +1114,7 @@ void main() {
 
       test('connecting → connected with isConnected never false fetches what the dead socket missed', () async {
         fetch
+          ..enqueueBatch(<RawInboundEvent>[]) // beside the connection
           ..enqueueBatch(<RawInboundEvent>[]) // first-connect
           ..enqueueBatch(<RawInboundEvent>[
             const RawInboundEvent(id: 'missed', name: 'direct_message', data: '{}', senderAddr: 's1', timestamp: 2000),
@@ -1121,19 +1122,19 @@ void main() {
         // No tick inside the test horizon: only the lifecycle path can drain.
         await pipe.start(processInterval: const Duration(hours: 1));
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(fetch.drainCalls, hasLength(1), reason: 'first-connect drain');
+        expect(fetch.drainCalls, hasLength(2), reason: 'the two of a start');
 
         // reconnecting → pendingConnection → establishedConnection, with
         // `isConnected` left true the whole time (PRD-253 WS-3).
         transport.emitConnectionEvent(InboundTransportConnectionState.connecting);
         transport.emitConnectionEvent(InboundTransportConnectionState.connected);
         await Future<void>.delayed(const Duration(milliseconds: 20));
-        expect(fetch.drainCalls, hasLength(1), reason: 'the channel is not re-subscribed yet — a drain now could miss events');
+        expect(fetch.drainCalls, hasLength(2), reason: 'the channel is not re-subscribed yet — a drain now could miss events');
 
         transport.emit(subscribed);
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        expect(fetch.drainCalls, hasLength(2), reason: 'the reconnect must fetch what the dead socket missed');
+        expect(fetch.drainCalls, hasLength(3), reason: 'the reconnect must fetch what the dead socket missed');
         expect(store.inbound.map((InboundEntry e) => e.eventId), contains('missed'));
       });
 
@@ -1146,7 +1147,7 @@ void main() {
         transport.emitConnectionEvent(InboundTransportConnectionState.connected);
         await Future<void>.delayed(const Duration(milliseconds: 80));
 
-        expect(fetch.drainCalls, hasLength(2));
+        expect(fetch.drainCalls, hasLength(3));
       });
 
       test('an armed reconnect drain does not survive stop()', () async {
@@ -1161,7 +1162,7 @@ void main() {
         await pipe.start(processInterval: const Duration(hours: 1));
         await Future<void>.delayed(const Duration(milliseconds: 80));
 
-        expect(fetch.drainCalls, hasLength(2), reason: 'one first-connect drain per start, no stale reconnect drain');
+        expect(fetch.drainCalls, hasLength(4), reason: 'the two of each start, no stale reconnect drain');
       });
 
       test('the initial connecting → connected lifecycle is not a reconnect', () async {
@@ -1173,7 +1174,7 @@ void main() {
         lifecycleTransport.emit(subscribed);
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        expect(fetch.drainCalls, hasLength(1), reason: 'first-connect only');
+        expect(fetch.drainCalls, hasLength(2), reason: 'the two of a start only');
       });
 
       test('a disconnect the tick also sees drains once, not twice', () async {
@@ -1192,7 +1193,7 @@ void main() {
         await pipe.processQueue(); // the tick reads true: the same reconnect
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        expect(fetch.drainCalls, hasLength(2), reason: 'first-connect + one reconnect drain');
+        expect(fetch.drainCalls, hasLength(3), reason: 'the two of a start + one reconnect drain');
       });
 
       test('an interruption before stop() does not leak a reconnect drain into the next start', () async {
@@ -1209,7 +1210,7 @@ void main() {
         transport.emit(subscribed);
         await Future<void>.delayed(const Duration(milliseconds: 20));
 
-        expect(fetch.drainCalls, hasLength(2), reason: 'one first-connect drain per start, no reconnect drain');
+        expect(fetch.drainCalls, hasLength(4), reason: 'the two of each start, no reconnect drain');
       });
     });
 
@@ -1456,14 +1457,14 @@ void main() {
 
       await pipe.start(processInterval: const Duration(hours: 1));
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      // first-connect drain ran exactly once.
-      expect(fetch.drainCalls, hasLength(1));
+      // The two drains of the start ran.
+      expect(fetch.drainCalls, hasLength(2));
 
       // Realtime stays "connected" — no false→true edge would fire
       // a second auto-drain. The forced drain still runs.
       transport.setConnected(true);
       final int count = await pipe.drainPending(timeout: const Duration(seconds: 1));
-      expect(fetch.drainCalls, hasLength(2));
+      expect(fetch.drainCalls, hasLength(3));
       expect(count, 0, reason: 'no batch enqueued — emit count is 0');
 
       await fetch.dispose();
@@ -1471,6 +1472,7 @@ void main() {
 
     test('PRD-125 T5-i: drainPending() returns the emitted count from the fetch transport', () async {
       final MockFetchInboundTransport fetch = MockFetchInboundTransport()
+        ..enqueueBatch(<RawInboundEvent>[]) // beside the connection → 0
         ..enqueueBatch(<RawInboundEvent>[]) // first-connect drain → 0
         ..enqueueBatch(<RawInboundEvent>[
           const RawInboundEvent(id: 'q-1', name: 'direct_message', data: '{}', senderAddr: 's1', timestamp: 1000),
@@ -1492,13 +1494,14 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       final int count = await pipe.drainPending();
-      expect(count, 2, reason: 'forced drain reports the second batch size');
+      expect(count, 2, reason: 'forced drain reports the third batch size');
       await fetch.dispose();
     });
 
     test('PRD-125 T5-i: drainPending() coalesces concurrent callers onto a single in-flight drain', () async {
       final MockFetchInboundTransport fetch = MockFetchInboundTransport()
         ..delay = const Duration(milliseconds: 60)
+        ..enqueueBatch(<RawInboundEvent>[]) // beside the connection
         ..enqueueBatch(<RawInboundEvent>[]) // first-connect drain
         ..enqueueBatch(<RawInboundEvent>[
           const RawInboundEvent(id: 'co-1', name: 'direct_message', data: '{}', senderAddr: 's1', timestamp: 1000),
@@ -1516,16 +1519,16 @@ void main() {
       );
 
       await pipe.start(processInterval: const Duration(hours: 1));
-      // Wait for the first-connect drain to finish so the second
+      // Wait for the two drains of the start to finish so the
       // forced drain is the only one in flight.
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(fetch.drainCalls, hasLength(1));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(fetch.drainCalls, hasLength(2));
 
       final Future<int> a = pipe.drainPending();
       final Future<int> b = pipe.drainPending();
       final List<int> results = await Future.wait(<Future<int>>[a, b]);
 
-      expect(fetch.drainCalls, hasLength(2), reason: 'second forced drain coalesces');
+      expect(fetch.drainCalls, hasLength(3), reason: 'the second forced drain coalesces');
       expect(results, <int>[1, 1], reason: 'both callers see the same emit count');
       await fetch.dispose();
     });
@@ -1552,16 +1555,16 @@ void main() {
       );
 
       await pipe.start(processInterval: const Duration(hours: 1));
-      // Let the transport's subscription confirmation and initial fetch settle
+      // Let the transport's subscription confirmation and both initial fetches settle
       // before checking that shutdown suppresses every subsequent drain.
-      await Future<void>.delayed(Duration.zero);
-      expect(fetch.drainCalls, hasLength(1));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(fetch.drainCalls, hasLength(2));
       await pipe.shutdown();
 
       final int count = await pipe.drainPending();
       expect(count, 0);
-      // No new fetch call after shutdown — only the first-connect.
-      expect(fetch.drainCalls, hasLength(1));
+      // No new fetch call after shutdown — only the two of the start.
+      expect(fetch.drainCalls, hasLength(2));
     });
 
     // ── AM-4279 — no destructive fetch while nothing ingests it ─────────
@@ -1588,7 +1591,7 @@ void main() {
 
       await pipe.start(processInterval: const Duration(hours: 1));
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(1), reason: 'the first-connect drain takes the queue');
+      expect(fetch.drainCalls, hasLength(2), reason: 'the drains of the start take the queue');
       expect(store.inbound.map((InboundEntry e) => e.eventId), contains('ns-1'));
       await fetch.dispose();
     });
@@ -1616,9 +1619,9 @@ void main() {
       held.releaseRequeue.complete();
       await starting;
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(fetch.drainCalls, hasLength(1), reason: 'the first-connect drain');
+      expect(fetch.drainCalls, hasLength(2), reason: 'the two of the start');
       await pipe.drainPending();
-      expect(fetch.drainCalls, hasLength(2), reason: 'a started pipe drains when asked');
+      expect(fetch.drainCalls, hasLength(3), reason: 'a started pipe drains when asked');
       await fetch.dispose();
     });
 

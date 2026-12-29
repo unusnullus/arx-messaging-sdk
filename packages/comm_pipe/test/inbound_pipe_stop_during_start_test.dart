@@ -157,7 +157,7 @@ void main() {
     });
   }
 
-  test('a stop and a start while the first start connects fetch once', () async {
+  test('a stop and a start while the first start connects fetch once after connecting', () async {
     await withPipe(((int, int) started, (int, int) stopped) async {
       final Completer<void> connecting = transport.connecting = Completer<void>();
       final Future<void> first = pipe.start();
@@ -166,6 +166,8 @@ void main() {
       final Completer<void> connectingAgain = transport.connecting = Completer<void>();
       final Future<void> second = pipe.start();
       await pumpEventQueue();
+      expect(fetch.drainCalls, hasLength(2), reason: 'each start asks once beside its connection');
+      fetch.drainCalls.clear();
       connecting.complete();
       await first;
       transport.emitConnectionEvent(InboundTransportConnectionState.connecting);

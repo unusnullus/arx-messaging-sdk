@@ -14,6 +14,11 @@ class OutboundEnvelope {
   /// Per-recipient sequence number for encrypted events, or `null`.
   final int? seqno;
 
+  /// Whether this one may get lost, see `EventType.momentary`. It must not
+  /// change what becomes of the others in the request: a transport leaves it
+  /// out rather than put off, refuse or fail one of them for it.
+  final bool momentary;
+
   const OutboundEnvelope({
     required this.eventId,
     this.storedEventId,
@@ -23,6 +28,7 @@ class OutboundEnvelope {
     required this.timestamp,
     this.metadata = const {},
     this.seqno,
+    this.momentary = false,
   });
 }
 

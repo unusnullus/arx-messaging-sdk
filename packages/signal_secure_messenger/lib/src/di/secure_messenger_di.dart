@@ -247,6 +247,8 @@ abstract final class SecureMessengerDI {
         isDurableContent: config.isDurableContent,
         wasContentCommitted: config.wasContentCommitted,
         wasHandledElsewhere: config.wasHandledElsewhere,
+        whichHandledElsewhere: config.whichHandledElsewhere,
+        beforeDecode: config.beforeDecode,
         mayKeepDecoded: config.mayKeepDecoded,
         acquireDecodeLease: config.acquireDecodeLease,
         acquireEncodeLease: config.acquireEncodeLease,

@@ -425,7 +425,7 @@ void main() {
       }
     });
 
-        test('adds metadata fields when present', () async {
+    test('adds metadata fields when present', () async {
       late Map<String, dynamic> sentBody;
       final transport = HttpBatchOutboundTransport(
         config: HttpBatchOutboundTransportConfig(
@@ -1151,11 +1151,7 @@ void main() {
   });
 
   group('AM-3697 — total request body limit', () {
-    HttpBatchOutboundTransport transportWith({
-      required int maxBodyBytes,
-      required List<String> bodies,
-      int Function(int call)? statusFor,
-    }) {
+    HttpBatchOutboundTransport transportWith({required int maxBodyBytes, required List<String> bodies, int Function(int call)? statusFor}) {
       return HttpBatchOutboundTransport(
         config: HttpBatchOutboundTransportConfig(
           endpoint: Uri.parse('https://example.test/v3/messages/batch'),
@@ -1164,10 +1160,7 @@ void main() {
           post: ({required uri, required headers, required body, required timeout}) async {
             bodies.add(body);
             final int status = statusFor?.call(bodies.length) ?? 200;
-            return HttpBatchPostResponse(
-              statusCode: status,
-              body: status == 200 ? '{"success":true,"timestamp":1}' : '{"success":false}',
-            );
+            return HttpBatchPostResponse(statusCode: status, body: status == 200 ? '{"success":true,"timestamp":1}' : '{"success":false}');
           },
         ),
       );
@@ -1233,8 +1226,7 @@ void main() {
       final List<String> bodies = <String>[];
       // 1,000 chars of a 3-byte character: 3,000 bytes each on the wire.
       final List<OutboundEnvelope> batch = <OutboundEnvelope>[
-        for (int i = 0; i < 3; i++)
-          _eventWithPayload(type: 'direct_message', id: 'u$i', recipient: 'r1', encodedPayload: '€' * 1000),
+        for (int i = 0; i < 3; i++) _eventWithPayload(type: 'direct_message', id: 'u$i', recipient: 'r1', encodedPayload: '€' * 1000),
       ];
       final BatchResult result = await transportWith(maxBodyBytes: 6000, bodies: bodies).sendBatch(batch);
 
@@ -1261,11 +1253,7 @@ void main() {
 
     test('deferred events ride along on a failed POST so they do not spend an attempt', () async {
       final List<String> bodies = <String>[];
-      final BatchResult result = await transportWith(
-        maxBodyBytes: 5000,
-        bodies: bodies,
-        statusFor: (_) => 503,
-      ).sendBatch(events(10));
+      final BatchResult result = await transportWith(maxBodyBytes: 5000, bodies: bodies, statusFor: (_) => 503).sendBatch(events(10));
 
       expect(result.success, isFalse);
       expect(result.deferredEventIds, isNotEmpty);
@@ -1308,6 +1296,143 @@ void main() {
       expect(result.eventResults.single.disposition, EventDisposition.rejected);
       expect(result.eventResults.single.rawStatus, 'http_413');
       expect(transport.effectiveMaxBodyBytes, kBatchApiMaxBodyBytes);
+    });
+
+    group('a momentary event never changes what becomes of the others', () {
+      List<OutboundEnvelope> signs(int count, {Map<String, dynamic> metadata = const <String, dynamic>{}}) => <OutboundEnvelope>[
+        for (int i = 0; i < count; i++)
+          OutboundEnvelope(
+            eventId: 's$i',
+            type: 'chat_typing',
+            recipientAddr: 'r$i',
+            encodedPayload: '{}',
+            timestamp: 1000,
+            metadata: metadata,
+            momentary: true,
+          ),
+      ];
+
+      /// How large the body of [count] such events is, alone.
+      Future<int> bytesOf(int count) async {
+        final List<String> bodies = <String>[];
+        await transportWith(maxBodyBytes: kBatchApiMaxBodyBytes, bodies: bodies).sendBatch(events(count));
+        return utf8.encode(bodies.single).length;
+      }
+
+      test('they go behind the others in one request', () async {
+        final List<String> bodies = <String>[];
+        final BatchResult result = await transportWith(
+          maxBodyBytes: kBatchApiMaxBodyBytes,
+          bodies: bodies,
+        ).sendBatch(<OutboundEnvelope>[...signs(2), ...events(2)]);
+        expect(bodies, hasLength(1));
+        expect(bodies.single, allOf(contains('"s0"'), contains('"s1"')));
+        expect(sentIds(bodies.single), <String>['e0', 'e1']);
+        expect(result.success, isTrue);
+        expect(result.eventResults, isEmpty);
+      });
+
+      test('one that fills the limit exactly goes, and they stay behind', () async {
+        final List<String> bodies = <String>[];
+        final int full = await bytesOf(1);
+        final HttpBatchOutboundTransport transport = transportWith(maxBodyBytes: full, bodies: bodies);
+        final BatchResult result = await transport.sendBatch(<OutboundEnvelope>[...events(1), ...signs(1)]);
+        expect(bodies, hasLength(1));
+        expect(sentIds(bodies.single), <String>['e0']);
+        expect(result.success, isTrue);
+        expect(result.eventResults.single.eventId, 's0');
+        expect(result.eventResults.single.disposition, EventDisposition.deferred);
+        expect(transport.effectiveMaxBodyBytes, full);
+      });
+
+      test('they go along only under half of the limit', () async {
+        for (final (int limit, bool isThere) in <(int, bool)>[(2 * await bytesOf(3), false), (3 * await bytesOf(3), true)]) {
+          final List<String> bodies = <String>[];
+          await transportWith(maxBodyBytes: limit, bodies: bodies).sendBatch(<OutboundEnvelope>[...events(3), ...signs(1)]);
+          expect(sentIds(bodies.single), <String>['e0', 'e1', 'e2']);
+          expect(bodies.single.contains('"s0"'), isThere);
+        }
+      });
+
+      test('413 with them: the others go again at once without them, and nothing is learned about the limit', () async {
+        final List<String> bodies = <String>[];
+        final HttpBatchOutboundTransport transport = transportWith(
+          maxBodyBytes: kBatchApiMaxBodyBytes,
+          bodies: bodies,
+          statusFor: (int call) => call == 1 ? 413 : 200,
+        );
+        final BatchResult result = await transport.sendBatch(<OutboundEnvelope>[...events(2), ...signs(2)]);
+        expect(bodies, hasLength(2));
+        expect(bodies.first, contains('"s0"'));
+        expect(bodies.last, isNot(contains('"s0"')));
+        expect(sentIds(bodies.last), <String>['e0', 'e1']);
+        expect(result.success, isTrue);
+        expect(result.deferredEventIds, <String>{'s0', 's1'});
+        expect(transport.effectiveMaxBodyBytes, kBatchApiMaxBodyBytes);
+      });
+
+      test('413 also without them: the limit is learned from the others alone', () async {
+        final List<String> bodies = <String>[];
+        final HttpBatchOutboundTransport transport = transportWith(
+          maxBodyBytes: kBatchApiMaxBodyBytes,
+          bodies: bodies,
+          statusFor: (_) => 413,
+        );
+        final BatchResult result = await transport.sendBatch(<OutboundEnvelope>[...events(2), ...signs(2)]);
+        expect(bodies, hasLength(2));
+        expect(result.success, isFalse);
+        expect(result.deferredEventIds, <String>{'e0', 'e1', 's0', 's1'});
+        expect(transport.effectiveMaxBodyBytes, await bytesOf(2) ~/ 2);
+      });
+
+      test('413 for them alone is the end of them', () async {
+        final List<String> bodies = <String>[];
+        final HttpBatchOutboundTransport transport = transportWith(
+          maxBodyBytes: kBatchApiMaxBodyBytes,
+          bodies: bodies,
+          statusFor: (_) => 413,
+        );
+        final BatchResult result = await transport.sendBatch(signs(2));
+        expect(bodies, hasLength(1));
+        expect(result.success, isTrue);
+        expect(result.deferredEventIds, <String>{'s0', 's1'});
+        expect(transport.effectiveMaxBodyBytes, kBatchApiMaxBodyBytes);
+      });
+
+      test('one that cannot be written into a body is left out', () async {
+        final List<String> bodies = <String>[];
+        final BatchResult result = await transportWith(maxBodyBytes: kBatchApiMaxBodyBytes, bodies: bodies).sendBatch(<OutboundEnvelope>[
+          ...events(1),
+          ...signs(1, metadata: <String, dynamic>{'chatId': DateTime(2026)}),
+        ]);
+        expect(sentIds(bodies.single), <String>['e0']);
+        expect(result.success, isTrue);
+        expect(result.deferredEventIds, <String>{'s0'});
+      });
+
+      test('they take only the places the others leave', () async {
+        final List<String> bodies = <String>[];
+        final HttpBatchOutboundTransport transport = HttpBatchOutboundTransport(
+          config: HttpBatchOutboundTransportConfig(
+            endpoint: Uri.parse('https://example.test/v3/messages/batch'),
+            registry: kTestEventTypeRegistry,
+            maxEventsPerBatch: 2,
+            post: ({required uri, required headers, required body, required timeout}) async {
+              bodies.add(body);
+              return const HttpBatchPostResponse(statusCode: 200, body: '{"success":true,"timestamp":1}');
+            },
+          ),
+        );
+        final BatchResult full = await transport.sendBatch(<OutboundEnvelope>[...events(2), ...signs(1)]);
+        expect(full.success, isTrue);
+        expect(full.deferredEventIds, <String>{'s0'});
+        final BatchResult room = await transport.sendBatch(<OutboundEnvelope>[...events(1), ...signs(3)]);
+        expect(room.success, isTrue);
+        expect(room.deferredEventIds, <String>{'s1', 's2'});
+        expect(bodies, hasLength(2));
+        expect(sentIds(bodies.last), <String>['e0']);
+        expect(bodies.last, contains('"s0"'));
+      });
     });
   });
 

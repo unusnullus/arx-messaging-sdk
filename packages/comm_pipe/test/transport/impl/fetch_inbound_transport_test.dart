@@ -234,7 +234,7 @@ void main() {
       await transport.drainPending();
       expect(getter.calls.single.headers['accept'], 'application/json');
       expect(getter.calls.single.headers['x-skip-touch'], 'true');
-      expect(getter.calls.single.uri, endpoint);
+      expect(getter.calls.single.uri, endpoint.replace(queryParameters: <String, String>{'limit': '50'}));
     });
 
     test('after dispose, drainPending returns 0 without calling the get function', () async {
@@ -764,5 +764,208 @@ void main() {
         expect(lines.where((String l) => l.contains('fetch drain TRUNCATED')), hasLength(1));
       });
     });
+  });
+
+  group('AM-5356 — a long queue comes in pages', () {
+    final Uri endpoint = Uri.parse('https://example.test/api/v3/events');
+    late _FakeGet getter;
+    late List<String> handedOn;
+
+    /// A mailbox of [count] events as the server pages it: `limit` events behind `after`.
+    HttpFetchGetResponse page(int count, Uri uri) {
+      final int from = int.parse(uri.queryParameters['after'] ?? '0');
+      final int end = math.min(count, from + int.parse(uri.queryParameters['limit']!));
+      return HttpFetchGetResponse(
+        statusCode: 200,
+        body: jsonEncode(<String, dynamic>{
+          'data': <String, dynamic>{
+            'events': <Map<String, dynamic>>[
+              for (int i = from; i < end; i++) <String, dynamic>{'uuid': 'e$i', 'type': 'direct_message', 'sender': 's', 'payload': 'p'},
+            ],
+            if (end < count) 'next': '$end',
+          },
+        }),
+      );
+    }
+
+    HttpFetchInboundTransport open({Duration timeout = const Duration(seconds: 10)}) {
+      final HttpFetchInboundTransport transport = HttpFetchInboundTransport(
+        config: HttpFetchInboundTransportConfig(endpoint: endpoint, get: getter.call, timeout: timeout),
+      );
+      handedOn = <String>[];
+      transport.events.listen((RawInboundEvent event) => handedOn.add(event.id));
+      addTearDown(transport.dispose);
+      return transport;
+    }
+
+    List<String> ids(int count) => <String>[for (int i = 0; i < count; i++) 'e$i'];
+    List<Map<String, String>> asked() => <Map<String, String>>[for (final call in getter.calls) call.uri.queryParameters];
+
+    setUp(() => getter = _FakeGet());
+
+    test('every event once and in order; quick pages grow up to the largest', () async {
+      getter.respond = (int i) => page(1200, getter.calls[i].uri);
+      final FetchDrainResult result = await open().drainPending();
+      await pumpEventQueue();
+
+      expect(result.outcome, FetchDrainOutcome.drained);
+      expect(result.emitted, 1200);
+      expect(handedOn, ids(1200));
+      expect(asked(), <Map<String, String>>[
+        <String, String>{'limit': '50'},
+        <String, String>{'limit': '100', 'after': '50'},
+        <String, String>{'limit': '200', 'after': '150'},
+        <String, String>{'limit': '400', 'after': '350'},
+        <String, String>{'limit': '400', 'after': '750'},
+        <String, String>{'limit': '400', 'after': '1150'},
+      ]);
+    });
+
+    test('a server that does not know pages is asked once', () async {
+      getter.respond = (_) => page(300, Uri.parse('?limit=1000'));
+
+      expect((await open().drainPending()).emitted, 300);
+      expect(getter.calls, hasLength(1));
+    });
+
+    test('the first page is handed on while the next one is on its way, and each page has the whole time limit', () async {
+      final List<Completer<void>> lines = <Completer<void>>[Completer<void>(), Completer<void>()];
+      final HttpFetchInboundTransport transport = HttpFetchInboundTransport(
+        config: HttpFetchInboundTransportConfig(
+          endpoint: endpoint,
+          timeout: const Duration(milliseconds: 1500),
+          get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
+            final int index = getter.calls.length;
+            getter.calls.add((uri: uri, headers: headers, timeout: timeout));
+            await lines[index].future;
+            return page(100, uri);
+          },
+        ),
+      );
+      handedOn = <String>[];
+      transport.events.listen((RawInboundEvent event) => handedOn.add(event.id));
+      addTearDown(transport.dispose);
+
+      final Future<FetchDrainResult> drained = transport.drainPending();
+      // Longer than a quick page: the line is slow, so the pages stay small.
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      lines[0].complete();
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      expect(handedOn, ids(50));
+      lines[1].complete();
+
+      expect((await drained).outcome, FetchDrainOutcome.drained);
+      await pumpEventQueue();
+      expect(handedOn, ids(100));
+      expect(asked().map((Map<String, String> query) => query['limit']), <String>['50', '50']);
+    });
+
+    test('a page that fails ends the drain with what came before it, and the next drain starts at the front', () async {
+      getter.respond = (int i) => i == 1 ? const HttpFetchGetResponse(statusCode: 524, body: '') : page(120, getter.calls[i].uri);
+      final HttpFetchInboundTransport transport = open();
+
+      final FetchDrainResult result = await transport.drainPending();
+      expect(result.outcome, FetchDrainOutcome.httpError);
+      expect(result.statusCode, 524);
+      expect(result.isComplete, isFalse);
+      expect(result.emitted, 50);
+
+      expect((await transport.drainPending()).isComplete, isTrue);
+      await pumpEventQueue();
+      expect(asked()[2], <String, String>{'limit': '50'});
+      expect(handedOn.toSet(), ids(120).toSet());
+    });
+
+    test('the time limit is for all pages together: a page gets what is left, and what came is handed on', () async {
+      final HttpFetchInboundTransport transport = HttpFetchInboundTransport(
+        config: HttpFetchInboundTransportConfig(
+          endpoint: endpoint,
+          get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
+            getter.calls.add((uri: uri, headers: headers, timeout: timeout));
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+            return page(1000, uri);
+          },
+        ),
+      );
+      handedOn = <String>[];
+      transport.events.listen((RawInboundEvent event) => handedOn.add(event.id));
+      addTearDown(transport.dispose);
+
+      final FetchDrainResult result = await transport.drainPending(timeout: const Duration(milliseconds: 500));
+      await pumpEventQueue();
+      expect(result.outcome, FetchDrainOutcome.timedOut);
+      expect(result.errorKind, 'overallLimit');
+      expect(result.isComplete, isFalse);
+      expect(result.emitted, 50);
+      expect(handedOn, ids(50));
+      expect(getter.calls, hasLength(2));
+      expect(getter.calls[1].timeout, lessThan(const Duration(milliseconds: 201)));
+    });
+
+    test('a page that fails by its own limit is no end by the overall one, however late that is seen', () async {
+      final HttpFetchInboundTransport transport = HttpFetchInboundTransport(
+        config: HttpFetchInboundTransportConfig(
+          endpoint: endpoint,
+          timeout: const Duration(milliseconds: 100),
+          get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
+            getter.calls.add((uri: uri, headers: headers, timeout: timeout));
+            return getter.calls.length == 1 ? page(1000, uri) : Completer<HttpFetchGetResponse>().future;
+          },
+        ),
+      );
+      addTearDown(transport.dispose);
+      int seen = 0;
+      transport.events.listen((_) {
+        final Stopwatch busy = Stopwatch()..start();
+        while (++seen == 40 && busy.elapsedMilliseconds < 600) {}
+      });
+
+      final FetchDrainResult result = await transport.drainPending(timeout: const Duration(milliseconds: 500));
+      expect(result.outcome, FetchDrainOutcome.timedOut);
+      expect(result.errorKind, isNull);
+    });
+
+    test('no page is asked for once the time is over, and the ones that are there are handed on', () async {
+      getter.respond = (int i) => page(1000, getter.calls[i].uri);
+      final HttpFetchInboundTransport transport = open();
+      transport.events.listen((RawInboundEvent event) {
+        final Stopwatch busy = Stopwatch()..start();
+        while (event.id == 'e10' && busy.elapsedMilliseconds < 400) {}
+      });
+
+      final FetchDrainResult result = await transport.drainPending(timeout: const Duration(milliseconds: 300));
+      await pumpEventQueue();
+      expect(result.errorKind, 'overallLimit');
+      expect(handedOn, ids(150));
+      expect(getter.calls, hasLength(2));
+    });
+
+    for (final List<String> places in <List<String>>[
+      <String>['A', 'A'],
+      <String>['A', 'B', 'A'],
+    ]) {
+      test('a place that comes again ends the drain, and it is not complete: ${places.join(', ')}', () async {
+        getter.respond = (int i) => HttpFetchGetResponse(
+          statusCode: 200,
+          body: jsonEncode(<String, dynamic>{
+            'data': <String, dynamic>{
+              'events': <Map<String, dynamic>>[
+                <String, dynamic>{'uuid': 'e$i', 'type': 'direct_message', 'sender': 's', 'payload': 'p'},
+              ],
+              // Goes round only a few times, so that without the guard the test is red and doesn't hang.
+              if (i < 12) 'next': places[i % (places.length - 1)],
+            },
+          }),
+        );
+        final FetchDrainResult result = await open().drainPending();
+        await pumpEventQueue();
+
+        expect(getter.calls, hasLength(places.length));
+        expect(handedOn, ids(places.length));
+        expect(result.outcome, FetchDrainOutcome.transportError);
+        expect(result.errorKind, 'repeatedPlace');
+        expect(result.emitted, places.length);
+      });
+    }
   });
 }

@@ -98,11 +98,11 @@ void main() {
   test('initial catch-up recovers messages sent between socket connection and subscription', () {
     withPipe((async, pipe, transport, fetch, received) {
       expect(transport.isConnected, isTrue);
-      expect(fetch.drainCalls, isEmpty, reason: 'a connected socket cannot yet receive channel frames');
+      expect(fetch.drainCalls, hasLength(1), reason: 'beside the connection; the channel cannot deliver frames yet');
       fetch.enqueueBatch(<RawInboundEvent>[missed]);
       transport.subscribed.complete();
       async.flushMicrotasks();
-      expect(fetch.drainCalls, hasLength(1));
+      expect(fetch.drainCalls, hasLength(2), reason: 'asked anew after the subscription');
       expect(received, <String>[missed.id]);
     });
   });
@@ -112,24 +112,24 @@ void main() {
       fetch.enqueueBatch(<RawInboundEvent>[missed]);
       transport.subscribed.completeError(StateError('authorization failed'));
       async.flushMicrotasks();
-      expect(fetch.drainCalls, hasLength(1));
+      expect(fetch.drainCalls, hasLength(2));
       expect(received, <String>[missed.id]);
     });
   });
 
   test('unconfirmed subscription has a bounded fallback to HTTP catch-up', () {
     withPipe((async, pipe, transport, fetch, received) {
-      expect(fetch.drainCalls, isEmpty);
+      expect(fetch.drainCalls, hasLength(1));
       fetch.enqueueBatch(<RawInboundEvent>[missed]);
       async.elapse(const Duration(seconds: 5));
       async.flushMicrotasks();
       unawaited(pipe.processQueue());
       async.flushMicrotasks();
-      expect(fetch.drainCalls, hasLength(1));
+      expect(fetch.drainCalls, hasLength(2));
       expect(received, <String>[missed.id]);
       transport.subscribed.complete();
       async.flushMicrotasks();
-      expect(fetch.drainCalls, hasLength(1), reason: 'late confirmation must not repeat the drain');
+      expect(fetch.drainCalls, hasLength(2), reason: 'late confirmation must not repeat the drain');
     });
   });
 
@@ -139,7 +139,7 @@ void main() {
       async.flushMicrotasks();
       transport.subscribed.complete();
       async.flushMicrotasks();
-      expect(fetch.drainCalls, isEmpty);
+      expect(fetch.drainCalls, hasLength(1), reason: 'only the one beside the connection');
       expect(received, isEmpty);
     });
   });
@@ -154,11 +154,11 @@ void main() {
       async.flushMicrotasks();
       previous.complete();
       async.flushMicrotasks();
-      expect(fetch.drainCalls, isEmpty);
+      expect(fetch.drainCalls, hasLength(2), reason: 'one beside the connection of each start');
       fetch.enqueueBatch(<RawInboundEvent>[missed]);
       transport.subscribed.complete();
       async.flushMicrotasks();
-      expect(fetch.drainCalls, hasLength(1));
+      expect(fetch.drainCalls, hasLength(3));
       expect(received, <String>[missed.id]);
     });
   });

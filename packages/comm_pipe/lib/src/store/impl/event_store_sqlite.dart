@@ -93,7 +93,8 @@ class EventStoreSqlite
         RecipientOutboxStore,
         AtomicInboundQueueSettlementStore,
         DurableInboundQueueSettlementStore,
-        DecodedInboundParkingStore {
+        DecodedInboundParkingStore,
+        HeldInboundStore {
   EventStoreSqlite._({
     required sqlite.Database database,
     required String dbPath,
@@ -997,6 +998,12 @@ class EventStoreSqlite
     _log(LogLevel.debug, 'getPendingInbound returning ${pending.length} event(s)');
     return pending;
   }
+
+  @override
+  Future<Set<String>> heldInboundIds() async => <String>{
+    for (final sqlite.Row row in _select('SELECT event_id FROM $_inboundTable UNION ALL SELECT event_id FROM $_inboundParkedTable'))
+      row['event_id'] as String,
+  };
 
   @override
   Future<InboundEntry?> getInboundById(String eventId) async {
