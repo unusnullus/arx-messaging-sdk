@@ -71,7 +71,12 @@ class FetchDrainResult {
   /// The runtime TYPE of a thrown object, or a short constant naming an
   /// answer shape worth counting (`notJson`, `notObject`, and — on an
   /// otherwise healthy [FetchDrainOutcome.empty] — `noDataMap` /
-  /// `noEventsList`). NEVER the error's message or `toString()` — a thrown
+  /// `noEventsList`).
+  ///
+  /// AM-5356: `overallLimit` when the time for the whole drain was over,
+  /// `repeatedPlace` when the server named a place in the queue again.
+  ///
+  /// NEVER the error's message or `toString()` — a thrown
   /// HTTP error can carry a URL with a bearer token in it.
   final String? errorKind;
 

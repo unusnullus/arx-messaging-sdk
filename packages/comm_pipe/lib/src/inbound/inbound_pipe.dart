@@ -200,6 +200,13 @@ class InboundPipe {
   // `unawaited(...)` and observe identical behaviour.
   Future<FetchDrainResult>? _drainInFlight;
 
+  /// AM-5356 — the time for a fetch the pipe asks for itself: a long queue on a slow line.
+  static const Duration kOwnFetchLimit = Duration(minutes: 2);
+
+  /// AM-5356 — how long a caller of [drainPending] waits for a fetch that runs already. As long as one page may take, so that a fetch
+  /// that hangs has failed by then, and the caller's next one is new.
+  static const Duration _kJoinedWait = Duration(seconds: 10);
+
   /// PRD-235 IT-2b — when this returns true, a `needsAck` event is ACKed only
   /// AFTER its codec.decode succeeds, so a ciphertext we cannot decrypt is left
   /// un-ACKed for the server to redeliver instead of being acknowledged and
@@ -3110,8 +3117,15 @@ class InboundPipe {
   /// coalesced onto the in-flight Future via [_drainInFlight], so
   /// two near-simultaneous callers (e.g. CallKit ring + lifecycle
   /// resume in the same wake) issue a single HTTP roundtrip.
-  Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) async =>
-      (await _maybeDrainFetchTransport(reason: 'forced', timeout: timeout)).emitted;
+  Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) async {
+    final bool joins = _drainInFlight != null;
+    final Future<FetchDrainResult> drain = _maybeDrainFetchTransport(reason: 'forced', timeout: timeout);
+    if (joins) return drain.then((FetchDrainResult result) => result.emitted).timeout(_kJoinedWait, onTimeout: () => 0);
+    final FetchDrainResult result = await drain;
+    // The caller's time was over in the middle of a long queue: the rest doesn't wait for the next occasion.
+    if (result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) unawaited(_maybeDrainFetchTransport(reason: 'rest'));
+    return result.emitted;
+  }
 
   /// PRD-CP-38 — fire a fetch-transport drain unless one is already
   /// in flight or the pipe is shutting down. The fetch transport
@@ -3125,7 +3139,7 @@ class InboundPipe {
   /// AM-3269 — [reason] now also reaches the host metric sink as a
   /// dimension. Keep it a LOW-CARDINALITY label: never interpolate a call
   /// uuid, event id, chat id or any other per-occurrence value into it.
-  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = const Duration(seconds: 10)}) {
+  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit}) {
     const FetchDrainResult notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
     final FetchInboundTransport? fetch = _fetchTransport;
     if (fetch == null) return Future<FetchDrainResult>.value(notAttempted);

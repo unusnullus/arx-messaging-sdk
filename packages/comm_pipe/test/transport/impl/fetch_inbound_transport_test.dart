@@ -876,11 +876,96 @@ void main() {
       expect(handedOn.toSet(), ids(120).toSet());
     });
 
-    test('a place that does not move ends the drain', () async {
-      getter.respond = (_) => const HttpFetchGetResponse(statusCode: 200, body: '{"data":{"events":[],"next":"same"}}');
+    test('the time limit is for all pages together: a page gets what is left, and what came is handed on', () async {
+      final HttpFetchInboundTransport transport = HttpFetchInboundTransport(
+        config: HttpFetchInboundTransportConfig(
+          endpoint: endpoint,
+          get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
+            getter.calls.add((uri: uri, headers: headers, timeout: timeout));
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+            return page(1000, uri);
+          },
+        ),
+      );
+      handedOn = <String>[];
+      transport.events.listen((RawInboundEvent event) => handedOn.add(event.id));
+      addTearDown(transport.dispose);
 
-      expect((await open().drainPending()).isComplete, isTrue);
+      final FetchDrainResult result = await transport.drainPending(timeout: const Duration(milliseconds: 500));
+      await pumpEventQueue();
+      expect(result.outcome, FetchDrainOutcome.timedOut);
+      expect(result.errorKind, 'overallLimit');
+      expect(result.isComplete, isFalse);
+      expect(result.emitted, 50);
+      expect(handedOn, ids(50));
+      expect(getter.calls, hasLength(2));
+      expect(getter.calls[1].timeout, lessThan(const Duration(milliseconds: 201)));
+    });
+
+    test('a page that fails by its own limit is no end by the overall one, however late that is seen', () async {
+      final HttpFetchInboundTransport transport = HttpFetchInboundTransport(
+        config: HttpFetchInboundTransportConfig(
+          endpoint: endpoint,
+          timeout: const Duration(milliseconds: 100),
+          get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
+            getter.calls.add((uri: uri, headers: headers, timeout: timeout));
+            return getter.calls.length == 1 ? page(1000, uri) : Completer<HttpFetchGetResponse>().future;
+          },
+        ),
+      );
+      addTearDown(transport.dispose);
+      int seen = 0;
+      transport.events.listen((_) {
+        final Stopwatch busy = Stopwatch()..start();
+        while (++seen == 40 && busy.elapsedMilliseconds < 600) {}
+      });
+
+      final FetchDrainResult result = await transport.drainPending(timeout: const Duration(milliseconds: 500));
+      expect(result.outcome, FetchDrainOutcome.timedOut);
+      expect(result.errorKind, isNull);
+    });
+
+    test('no page is asked for once the time is over, and the ones that are there are handed on', () async {
+      getter.respond = (int i) => page(1000, getter.calls[i].uri);
+      final HttpFetchInboundTransport transport = open();
+      transport.events.listen((RawInboundEvent event) {
+        final Stopwatch busy = Stopwatch()..start();
+        while (event.id == 'e10' && busy.elapsedMilliseconds < 400) {}
+      });
+
+      final FetchDrainResult result = await transport.drainPending(timeout: const Duration(milliseconds: 300));
+      await pumpEventQueue();
+      expect(result.errorKind, 'overallLimit');
+      expect(handedOn, ids(150));
       expect(getter.calls, hasLength(2));
     });
+
+    for (final List<String> places in <List<String>>[
+      <String>['A', 'A'],
+      <String>['A', 'B', 'A'],
+    ]) {
+      test('a place that comes again ends the drain, and it is not complete: ${places.join(', ')}', () async {
+        getter.respond = (int i) => HttpFetchGetResponse(
+          statusCode: 200,
+          body: jsonEncode(<String, dynamic>{
+            'data': <String, dynamic>{
+              'events': <Map<String, dynamic>>[
+                <String, dynamic>{'uuid': 'e$i', 'type': 'direct_message', 'sender': 's', 'payload': 'p'},
+              ],
+              // Goes round only a few times, so that without the guard the test is red and doesn't hang.
+              if (i < 12) 'next': places[i % (places.length - 1)],
+            },
+          }),
+        );
+        final FetchDrainResult result = await open().drainPending();
+        await pumpEventQueue();
+
+        expect(getter.calls, hasLength(places.length));
+        expect(handedOn, ids(places.length));
+        expect(result.outcome, FetchDrainOutcome.transportError);
+        expect(result.errorKind, 'repeatedPlace');
+        expect(result.emitted, places.length);
+      });
+    }
   });
 }

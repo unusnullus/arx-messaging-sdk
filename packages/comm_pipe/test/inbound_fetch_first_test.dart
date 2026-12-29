@@ -307,6 +307,87 @@ void main() {
       expect(shown, <String>['a']);
     });
   });
+
+  group('AM-5356: how long a fetch may take', () {
+    late _Timed timed;
+
+    /// A pipe whose two fetches of the start are through; what they were given is in [timed].
+    void started(void Function(FakeAsync async, InboundPipe pipe) check) {
+      timed = _Timed();
+      withPipe((FakeAsync async, InboundPipe pipe) {
+        socket.subscribed.complete();
+        start(async, pipe);
+        expect(timed.limits, <Duration>[const Duration(minutes: 2), const Duration(minutes: 2)]);
+        timed.limits.clear();
+        check(async, pipe);
+      }, fetch: timed);
+    }
+
+    test('a caller gives its own time; what is left of a long queue then comes with one of the pipe', () {
+      started((FakeAsync async, InboundPipe pipe) {
+        timed.answers.add((const Duration(seconds: 3), 50, 'overallLimit'));
+        int? told;
+        unawaited(pipe.drainPending(timeout: const Duration(seconds: 3)).then((int value) => told = value));
+        async.elapse(const Duration(seconds: 4));
+        expect(told, 50);
+        expect(timed.limits, <Duration>[const Duration(seconds: 3), const Duration(minutes: 2)]);
+      });
+    });
+
+    test('so it does when all that came was unreadable', () {
+      started((FakeAsync async, InboundPipe pipe) {
+        timed
+          ..skipped = 50
+          ..answers.add((const Duration(seconds: 5), 0, 'overallLimit'));
+        unawaited(pipe.drainPending());
+        async.elapse(const Duration(seconds: 6));
+        expect(timed.limits, <Duration>[const Duration(seconds: 5), const Duration(minutes: 2)]);
+      });
+    });
+
+    test('a caller whose fetch brought nothing, or failed, starts no further one', () {
+      started((FakeAsync async, InboundPipe pipe) {
+        timed.answers.addAll(<(Duration, int, String?)>[
+          (const Duration(seconds: 3), 0, 'overallLimit'),
+          (const Duration(seconds: 1), 50, 'repeatedPlace'),
+        ]);
+        unawaited(pipe.drainPending());
+        async.elapse(const Duration(seconds: 20));
+        unawaited(pipe.drainPending());
+        async.elapse(const Duration(seconds: 20));
+        expect(timed.limits, <Duration>[const Duration(seconds: 5), const Duration(seconds: 5)]);
+      });
+    });
+
+    test('a caller who joins a long fetch waits ten seconds at most, and the fetch goes on', () {
+      started((FakeAsync async, InboundPipe pipe) {
+        timed.answers.add((const Duration(seconds: 90), 50, null));
+        unawaited(pipe.drainPending(timeout: const Duration(minutes: 2)));
+        async.elapse(const Duration(seconds: 1));
+        int? told;
+        unawaited(pipe.drainPending(timeout: const Duration(seconds: 3)).then((int value) => told = value));
+        async.elapse(const Duration(milliseconds: 9900));
+        expect(told, isNull);
+        async.elapse(const Duration(milliseconds: 200));
+        expect(told, 0);
+        expect(timed.limits, hasLength(1));
+      });
+    });
+
+    test('after a network change: the first call joins a fetch that hangs, the second one is new', () {
+      started((FakeAsync async, InboundPipe pipe) {
+        timed.answers.add((const Duration(seconds: 10), 0, null));
+        unawaited(pipe.drainPending(timeout: const Duration(minutes: 2)));
+        async.elapse(const Duration(milliseconds: 100));
+        unawaited(() async {
+          await pipe.drainPending();
+          await pipe.drainPending();
+        }());
+        async.elapse(const Duration(seconds: 11));
+        expect(timed.limits, <Duration>[const Duration(minutes: 2), const Duration(seconds: 5)]);
+      });
+    });
+  });
 }
 
 RawInboundEvent _text(String id, int at) => RawInboundEvent(id: id, name: 'direct_message', data: '{}', senderAddr: 'peer', timestamp: at);
@@ -385,6 +466,39 @@ class _Server implements FetchInboundTransport {
       outcome: answer.isEmpty ? FetchDrainOutcome.empty : FetchDrainOutcome.drained,
       emitted: answer.length,
       available: answer.length,
+    );
+  }
+
+  @override
+  Future<void> dispose() => _events.close();
+}
+
+/// Answers as told: after how long, with how many events, and what kept it from the end.
+class _Timed implements FetchInboundTransport {
+  final StreamController<RawInboundEvent> _events = StreamController<RawInboundEvent>.broadcast();
+  final List<Duration> limits = <Duration>[];
+  int skipped = 0;
+  final List<(Duration, int, String?)> answers = <(Duration, int, String?)>[];
+
+  @override
+  Stream<RawInboundEvent> get events => _events.stream;
+
+  @override
+  Future<FetchDrainResult> drainPending({Duration timeout = const Duration(seconds: 10)}) async {
+    limits.add(timeout);
+    if (answers.isEmpty) return const FetchDrainResult(outcome: FetchDrainOutcome.empty);
+    final (Duration after, int emitted, String? errorKind) = answers.removeAt(0);
+    await Future<void>.delayed(after);
+    return FetchDrainResult(
+      outcome: switch (errorKind) {
+        null => FetchDrainOutcome.drained,
+        'overallLimit' => FetchDrainOutcome.timedOut,
+        _ => FetchDrainOutcome.transportError,
+      },
+      emitted: emitted,
+      available: emitted,
+      skipped: skipped,
+      errorKind: errorKind,
     );
   }
 

@@ -58,8 +58,8 @@ class HttpFetchInboundTransportConfig {
   final int emitChunk;
 
   /// AM-5356 — how many events the first page of a drain asks for ([kFetchPageEvents] by default). A long queue comes in pages: the
-  /// first texts are there before the rest, and [timeout] is for one page, so a slow line that needs longer for the whole queue still
-  /// gets it. A server that doesn't know pages answers with everything.
+  /// first texts are there before the rest. [timeout] is for one page, the drain's own limit for all of them. A server that doesn't know
+  /// pages answers with everything.
   final int pageEvents;
 
   const HttpFetchInboundTransportConfig({
@@ -137,7 +137,9 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
 
   Future<FetchDrainResult> _drain(Duration timeout) async {
     final Stopwatch elapsed = Stopwatch()..start();
-    final Duration pageTimeout = timeout < _config.timeout ? timeout : _config.timeout;
+    // [timeout] is for the whole drain: a page gets its own limit, or what is left of it.
+    Duration left() => timeout - elapsed.elapsed;
+    Duration pageTimeout() => left() < _config.timeout ? left() : _config.timeout;
     int emitted = 0;
     int available = 0;
     int skipped = 0;
@@ -153,7 +155,8 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
 
     int limit = _config.pageEvents;
     String? after;
-    Future<_Page>? asked = _getPage(limit: limit, after: after, timeout: pageTimeout);
+    final Set<String> places = <String>{};
+    Future<_Page>? asked = _getPage(limit: limit, after: after, timeout: pageTimeout());
     String? emptyKind;
     while (asked != null) {
       final _Page page = await asked;
@@ -164,12 +167,16 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
         return result(failed?.outcome ?? FetchDrainOutcome.transportError, statusCode: failed?.statusCode, errorKind: failed?.errorKind);
       }
       // The page behind this one is asked for before this one is handed on, so the line doesn't wait for the store.
-      if (body.next == null || body.next == after || _disposed) {
+      final String? next = body.next;
+      // A place this drain was at already leads round in a circle.
+      final bool isRepeated = next != null && !places.add(next);
+      final bool isOver = next != null && left() <= Duration.zero;
+      if (next == null || isRepeated || isOver || _disposed) {
         asked = null;
       } else {
-        after = body.next;
+        after = next;
         if (page.took < _kQuickPage) limit = min(limit * 2, _kMaxPageEvents);
-        asked = _getPage(limit: limit, after: after, timeout: pageTimeout);
+        asked = _getPage(limit: limit, after: after, timeout: pageTimeout());
       }
 
       final List<RawInboundEvent> events = body.events;
@@ -196,6 +203,9 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
         _controller.add(event);
         emitted++;
       }
+      // What came is handed on, but more is behind it.
+      if (isRepeated) return result(FetchDrainOutcome.transportError, errorKind: 'repeatedPlace');
+      if (isOver) return result(FetchDrainOutcome.timedOut, errorKind: 'overallLimit');
     }
 
     _config.onLog?.call(LogLevel.info, 'fetch drained $emitted event(s)');
@@ -244,7 +254,7 @@ class HttpFetchInboundTransport implements FetchInboundTransport, SingleEventFet
       return (body: parsed, failed: null, took: took.elapsed);
     } on TimeoutException {
       _config.onLog?.call(LogLevel.warn, 'fetch failed: request timed out');
-      return failed(FetchDrainOutcome.timedOut);
+      return failed(FetchDrainOutcome.timedOut, errorKind: timeout < _config.timeout ? 'overallLimit' : null);
     } catch (e) {
       _config.onLog?.call(LogLevel.error, 'fetch failed: ${e.runtimeType}');
       // An exception may include a URL with a bearer token. Keep only its type.
