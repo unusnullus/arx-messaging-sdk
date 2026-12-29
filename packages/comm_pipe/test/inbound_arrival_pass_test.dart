@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:comm_pipe/src/store/impl/file_sync.dart' show syncFileForTest;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
 
@@ -10,6 +11,10 @@ import 'helpers.dart';
 
 /// AM-5355 — what arrives is handled at once, not at the next tick. In most of these tests the tick is an hour away.
 void main() {
+  // They end a store in the middle of things and delete its folder at once.
+  setUpAll(() => syncFileForTest = (_) async {});
+  tearDownAll(() => syncFileForTest = null);
+
   const Duration never = Duration(hours: 1);
   late _CountingStore store;
   late _Transport transport;

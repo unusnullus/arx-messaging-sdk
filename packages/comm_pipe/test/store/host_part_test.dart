@@ -38,9 +38,8 @@ void main() {
     syncFileForTest = (_) async => steps.add('store');
     addTearDown(() => syncFileForTest = null);
     store = await open();
+    addTearDown(() => store.close());
   });
-
-  tearDown(() => store.close());
 
   test('the host comes first, and without it the store stays where it is', () async {
     await store.writeThrough();

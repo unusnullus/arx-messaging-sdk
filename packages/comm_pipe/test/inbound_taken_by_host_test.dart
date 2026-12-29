@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:comm_pipe/src/store/impl/file_sync.dart' show syncFileForTest;
 import 'package:fake_async/fake_async.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
@@ -13,6 +14,10 @@ import 'helpers.dart';
 /// AM-5356 — the host is asked what it already took when a pass takes events up, not while they are stored: with a long queue at a
 /// start, every question of the host's own screens waited behind one for each copy.
 void main() {
+  // They end a store in the middle of things and delete its folder at once.
+  setUpAll(() => syncFileForTest = (_) async {});
+  tearDownAll(() => syncFileForTest = null);
+
   late Directory dir;
   setUp(() async => dir = await Directory.systemTemp.createTemp('comm_pipe_taken_'));
   tearDown(() => dir.delete(recursive: true));

@@ -1330,10 +1330,10 @@
       "source_path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "path": "packages/comm_pipe/lib/src/comm_pipe.dart",
       "source_sha256": "a60d2756488a4b60506416e03a68396ec8383131eb9be8fde51343dcd964f47b",
-      "candidate_sha256": "664426e001eab8462a8043d61b6e7641364598f4793417c2e9b3711f14061d21",
+      "candidate_sha256": "b3c8e70e82f0d5a5e3a9588fcd16c4bebdd1e7345b9534585202f78768f40175",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5305: CommPipeConfig.settleEncoded, passed to the OutboundPipe; quiesceForSuspend waits for a write that runs, and clearStore discards what is in hand. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5356: The host is asked what its push handler took when a pass takes events up, once for the batch and not while they are stored; it can get ready before each one."
+      "sdk_change": "AM-4509: CommPipeConfig.wasHandledElsewhere and acquireDecodeLease, passed to the InboundPipe. AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5305: CommPipeConfig.settleEncoded, passed to the OutboundPipe; quiesceForSuspend waits for a write that runs, and clearStore discards what is in hand. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5356: The host is asked what its push handler took when a pass takes events up, once for the batch and not while they are stored; it can get ready before each one. AM-5689: A shutdown waits for a sync under way before it closes the store."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/di/comm_pipe_di.dart",
@@ -1462,7 +1462,7 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "3b5c9eb61b7be2ab4989744d9c0b4755595aad8a76e120e5dadae3f5ca102cd0",
+      "candidate_sha256": "971f138cca5867e7ba7d534f37218bc36b55595b300d756cc802eb8aef1d526a",
       "adaptation": null,
       "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5288: Try again, once, what an earlier version stopped trying. Inherited requeue counts start at zero, once per file; rows taken back are in the number requeueInFlight returns. AM-5301: Inherited redelivery counts of parked envelopes start at zero, once per file. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5356: The store names the events it still has something of (HeldInboundStore), so that a host keeps what it took of them in mind. AM-5689: The write-ahead file can be synced to the storage device, after what the host puts before it, and is within a second after a confirmation."
     },
@@ -1931,9 +1931,9 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "source_sha256": "df9d81bd0826e5f9535537faf79c18a18fa08229f96d7b522393559aaabd2816",
-      "candidate_sha256": "ad6ffec02fe4fb8f0867e16ef7f44322e7297a272c07b10f73bcba83cef579ba",
+      "candidate_sha256": "581dacaed5fef8caca8b5fee966f25dace70d04a0fa42baf9f947475e1618f08",
       "adaptation": null,
-      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it."
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5689: No real sync in a test that deletes its folder at once."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_shutdown_test.dart",

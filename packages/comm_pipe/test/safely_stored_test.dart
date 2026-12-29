@@ -275,6 +275,9 @@ class _Store extends InMemoryEventStore implements WriteThroughEventStore {
     note('store written through');
   }
 
+  @override
+  Future<void> endWriteThrough() async {}
+
   Future<T> _noted<T>(String at, Future<T> write) async {
     final T result = await write;
     note(at);

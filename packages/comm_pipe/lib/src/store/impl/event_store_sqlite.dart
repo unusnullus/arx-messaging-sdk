@@ -337,10 +337,26 @@ class EventStoreSqlite
   /// A checkpoint of another process in between changes nothing: it has put all of it into the main file and synced that before the
   /// write-ahead file is begun anew.
   @override
-  Future<void> writeThrough() async {
+  Future<void> writeThrough() {
+    final Future<void> writing = _writeThrough();
+    _writings.add(writing);
+    writing.whenComplete(() => _writings.remove(writing)).ignore();
+    return writing;
+  }
+
+  Future<void> _writeThrough() async {
     await _beforeWriteThrough?.call();
     await syncFile('$dbPath-wal');
   }
+
+  @override
+  Future<void> endWriteThrough() async {
+    _cancelWriteThrough();
+    await Future.wait(<Future<void>>[for (final Future<void> writing in _writings) writing.catchError((Object _) {})]);
+  }
+
+  /// AM-5689 — those under way.
+  final Set<Future<void>> _writings = <Future<void>>{};
 
   /// AM-5689 — see [open].
   final Future<void> Function()? _beforeWriteThrough;

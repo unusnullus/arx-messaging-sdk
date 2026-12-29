@@ -20,6 +20,7 @@ import 'outbound/outbound_pipe.dart';
 import 'outbound/send_options.dart';
 import 'status/status_tracker.dart';
 import 'store/event_store.dart';
+import 'store/write_through_store.dart';
 import 'transport/fetch_drain_result.dart';
 import 'transport/fetch_inbound_transport.dart';
 import 'transport/inbound_transport.dart';
@@ -620,7 +621,9 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
     await _inboundConnectionSub?.cancel();
     _inboundConnectionSub = null;
     await _outbound.shutdown(grace: grace);
-    _store?.close();
+    final EventStore? store = _store;
+    if (store is WriteThroughEventStore) await (store as WriteThroughEventStore).endWriteThrough().timeout(grace, onTimeout: () {});
+    store?.close();
     _setConnectionState(CommPipeConnectionState.disconnected);
   }
 

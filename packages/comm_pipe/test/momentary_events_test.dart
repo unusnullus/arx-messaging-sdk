@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:comm_pipe/src/store/impl/file_sync.dart' show syncFileForTest;
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
 
@@ -21,6 +22,10 @@ final EventTypeRegistry _registry = EventTypeRegistry(<EventType>[
 ]);
 
 void main() {
+  // They end a store in the middle of things and delete its folder at once.
+  setUpAll(() => syncFileForTest = (_) async {});
+  tearDownAll(() => syncFileForTest = null);
+
   late _Store store;
   late MockOutboundTransport sent;
   late StatusTracker tracker;
