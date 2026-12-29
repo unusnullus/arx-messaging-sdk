@@ -17,8 +17,16 @@ void main() {
   setUp(() async => dir = await Directory.systemTemp.createTemp('comm_pipe_taken_'));
   tearDown(() => dir.delete(recursive: true));
 
-  Future<EventStoreSqlite> open(String account) =>
-      EventStoreSqlite.open(dbPath: '${dir.path}/$account.sqlite', clock: SystemClock(), registry: kTestEventTypeRegistry);
+  Future<EventStoreSqlite> open(String account) async {
+    final EventStoreSqlite store = await EventStoreSqlite.open(
+      dbPath: '${dir.path}/$account.sqlite',
+      clock: SystemClock(),
+      registry: kTestEventTypeRegistry,
+    );
+    // Before the folder goes: Windows deletes no file that is still open.
+    addTearDown(store.close);
+    return store;
+  }
 
   int rows(String account) {
     final sqlite.Database db = sqlite.sqlite3.open('${dir.path}/$account.sqlite');
