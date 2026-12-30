@@ -1984,9 +1984,9 @@
       "source_path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/outbound_pipe_test.dart",
       "source_sha256": "fed6d09328660777966f2d9e89e14f714f5eeaf1b56d589f4399b73a1e85196a",
-      "candidate_sha256": "04f8e67d99449eb44b331bba24631c0e882db78e3bf1e13edd7ae97c3e80e2cf",
+      "candidate_sha256": "c78f04e66ba9618a02cff29c337044e9f51b2a0158f527e17ac96780796b6cb4",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5438: a replacement while the older event is on its way."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5438: a replacement while the older event is on its way. AM-5305: the test of a shutdown behind a request holds that request itself instead of measuring time."
     },
     {
       "source_path": "packages/comm_pipe/test/outbound_stall_test.dart",

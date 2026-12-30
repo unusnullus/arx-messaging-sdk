@@ -396,20 +396,37 @@ void main() {
   });
 
   test('while a pass hangs, the ticks line none up behind it', () async {
-    final Completer<void> hang = Completer<void>();
-    await started(tick: const Duration(milliseconds: 20));
-    store.holdNextClaim = hang;
+    // The test ticks itself, so no tick can come between the end of the hang and the count.
+    const Duration interval = Duration(milliseconds: 20);
+    late void Function() tick;
+    await runZoned(
+      () => started(tick: interval),
+      zoneSpecification: ZoneSpecification(
+        createPeriodicTimer: (Zone self, ZoneDelegate parent, Zone zone, Duration period, void Function(Timer) onTick) {
+          if (period != interval) return parent.createPeriodicTimer(zone, period, onTick);
+          final Timer idle = parent.createPeriodicTimer(zone, never, (Timer _) {});
+          tick = () => onTick(idle);
+          return idle;
+        },
+      ),
+    );
+    final Completer<void> all = Completer<void>();
+    handedOver = (Envelope _) {
+      if (received.length == 11) all.complete();
+    };
+    final Completer<void> hang = store.holdNextClaim = Completer<void>();
     transport.emit(event('e1'));
-    await wait(50);
+    await store.claimHeld.future;
     for (int i = 2; i < 12; i++) {
       transport.emit(event('e$i', at: 1000 + i));
-      await wait(30);
+      await pumpEventQueue();
+      tick();
     }
     final int before = store.passes;
     hang.complete();
-    await wait(15);
-    expect(store.passes - before, lessThanOrEqualTo(1));
-    await wait(200);
+    await all.future;
+    await pumpEventQueue();
+    expect(store.passes - before, 1, reason: 'one pass for all that came, none for the ticks of the meantime');
     expect(received, <String>[for (int i = 1; i < 12; i++) 'e$i']);
   });
 
@@ -592,6 +609,9 @@ class _CountingStore extends InMemoryEventStore {
   int passes = 0;
   bool failNextRead = false;
   Completer<void>? holdNextClaim;
+
+  /// Completes once a claim waits for [holdNextClaim].
+  final Completer<void> claimHeld = Completer<void>();
   final Map<String, Completer<void>> holdStoring = <String, Completer<void>>{};
   bool failRecovery = false;
   int recoveries = 0;
@@ -626,6 +646,7 @@ class _CountingStore extends InMemoryEventStore {
   Future<bool> markProcessing(String eventId) async {
     final Completer<void>? hold = holdNextClaim;
     holdNextClaim = null;
+    if (hold != null && !claimHeld.isCompleted) claimHeld.complete();
     await hold?.future;
     return super.markProcessing(eventId);
   }

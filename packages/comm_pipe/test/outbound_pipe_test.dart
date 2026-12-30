@@ -1104,25 +1104,22 @@ void main() {
     // ── PRD-CP-41 §A8 — shutdown blocks on in-flight flush ──────────
 
     test('PRD-CP-41 A8: shutdown blocks until in-flight flush completes', () async {
-      // Force the transport to take measurable time so that, by the
-      // time shutdown is called, _sending is `true` and the
-      // shutdown poll-loop is exercised. The transport must complete
-      // before shutdown returns.
-      transport.sendDelay = const Duration(milliseconds: 80);
+      // The test holds the request itself: shutdown may only be through
+      // once the request is.
+      final Completer<void> request = transport.gate = Completer<void>();
 
       await pipe.enqueue(type: TestEventTypes.directMessage, payload: {'text': 'in-flight'}, recipients: ['r1']);
 
       final Future<void> flushFuture = pipe.flush();
-      // Yield so _flush sets _sending = true before we call shutdown.
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await transport.sendStarted.future;
 
-      final Stopwatch sw = Stopwatch()..start();
-      await pipe.shutdown();
-      sw.stop();
+      bool isDown = false;
+      final Future<void> shutdown = pipe.shutdown().whenComplete(() => isDown = true);
+      await pumpEventQueue();
+      expect(isDown, isFalse, reason: 'the request is still under way');
 
-      // Shutdown should not return faster than the in-flight transport
-      // takes to complete (give some slack for the polling cadence).
-      expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(40));
+      request.complete();
+      await shutdown;
       // The flush future itself must already be complete by now.
       await expectLater(flushFuture, completes);
       expect(transport.sentBatches, hasLength(1));
