@@ -134,7 +134,8 @@ class SignalCodec {
   ///
   /// Pipeline: base64 → [decrypt if policy] → gunzip → JSON.
   /// On failure: throws [DecryptionFailure] but NEVER modifies the session. A
-  /// [PeerIdentityException] passes through unwrapped.
+  /// [PeerIdentityException] passes through unwrapped. A payload that is refused
+  /// is an [EventDecodeRejected].
   Future<Map<String, dynamic>> decode(String encodedPayload, {required String senderId, required String eventTypeWireValue}) =>
       _decode(encodedPayload, senderId: senderId, eventTypeWireValue: eventTypeWireValue);
 
@@ -144,7 +145,8 @@ class SignalCodec {
   /// throws, the key is as before and this throws a [DecryptionFailure]. Not
   /// called for a type that is not encrypted, on a protocol store without
   /// transactions, nor for a payload that cannot be
-  /// read: that one fails as in [decode], with its key used.
+  /// read: that one fails as in [decode], with its key used. A payload over the
+  /// size limit is refused with its key not used (AM-5664).
   Future<Map<String, dynamic>> decodeStoring(
     String encodedPayload, {
     required String senderId,
@@ -169,7 +171,12 @@ class SignalCodec {
       );
       return payload;
     }
-    return decodeOffThread(bytes.length) ? decodeCompressedJsonOffThread(bytes) : decodeCompressedJson(bytes);
+    try {
+      return decodeOffThread(bytes.length) ? await decodeCompressedJsonOffThread(bytes) : decodeCompressedJson(bytes);
+    } on UnpackedTooLargeException {
+      _onLog?.call(LogLevel.warn, 'decode: payload over the size limit eventType=$eventTypeWireValue');
+      throw EventDecodeRejected(reason: DecodeRejectionReason.tooLarge, eventType: eventTypeWireValue);
+    }
   }
 
   Future<Map<String, dynamic>> _decode(
@@ -207,6 +214,7 @@ class SignalCodec {
 
       Uint8List decompressInput;
       Map<String, dynamic>? stored;
+      EventDecodeRejected? refused;
       if (willDecrypt) {
         try {
           final SignalProtocolAddress address = _addressParser.parse(senderId);
@@ -219,6 +227,10 @@ class SignalCodec {
                     final Map<String, dynamic> payload;
                     try {
                       payload = await _readPayload(plaintext, eventTypeWireValue);
+                    } on EventDecodeRejected catch (rejection) {
+                      // AM-5664: thrown before its key is stored as used, so the same message is refused the same way each time.
+                      refused = rejection;
+                      rethrow;
                     } catch (_) {
                       return; // Read again below, where it fails as without [store].
                     }
@@ -234,6 +246,11 @@ class SignalCodec {
             'sessionRegenerated=${result.sessionRegenerated}',
           );
         } catch (e) {
+          if (refused case final EventDecodeRejected rejection) throw rejection;
+          // A protocol store that keeps what it decrypted says so of one it refused before.
+          if (e is UnpackedTooLargeException) {
+            throw EventDecodeRejected(reason: DecodeRejectionReason.tooLarge, eventType: eventTypeWireValue);
+          }
           if (e is DecryptionFailure || e is PeerIdentityException) rethrow;
           throw DecryptionFailure(peerId: senderId, reason: e.toString(), kind: classifyDecryptFailure(e));
         }

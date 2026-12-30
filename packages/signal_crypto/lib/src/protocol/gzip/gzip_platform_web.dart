@@ -2,14 +2,11 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'unpack_limit.dart';
+
 /// Deflate's hard upper bound on expansion. No valid stream inflates to more
 /// than this many bytes per input byte, so a trailer claiming more is a lie.
 const int _kMaxDeflateExpansion = 1032;
-
-/// The largest payload this arm will inflate. A browser decodes inline on the
-/// main thread (there is no isolate), so the ceiling bounds both memory and time
-/// for a hostile trailer that is still within [_kMaxDeflateExpansion].
-const int _kMaxDecompressedBytes = 64 * 1024 * 1024;
 
 /// Compresses [input] with `package:archive`'s pure-Dart gzip, at `dart:io`'s
 /// default level (6).
@@ -34,7 +31,9 @@ Uint8List gzipEncodeBytes(Uint8List input) => const GZipEncoderWeb().encodeBytes
 /// - **A `RangeError` on truncation.** It runs off the end of a truncated stream.
 ///   **Fix:** that is mapped to [FormatException].
 ///
-/// Every failure is a [FormatException], the type `dart:io` throws.
+/// Every failure is a [FormatException], the type `dart:io` throws; for a
+/// declared size over [kMaxUnpackedBytes] an [UnpackedTooLargeException], as on
+/// the native arm.
 ///
 /// archive's inflate also stops SILENTLY on an invalid block type or on
 /// stored-block lengths that disagree, and reports success. Here, the first
@@ -56,19 +55,22 @@ Uint8List gzipDecodeBytes(Uint8List input) {
   final ByteData trailer = ByteData.sublistView(input, input.length - 8);
   final int declaredCrc = trailer.getUint32(0, Endian.little);
   final int declaredSize = trailer.getUint32(4, Endian.little);
-  if (declaredSize > _kMaxDecompressedBytes || declaredSize > input.length * _kMaxDeflateExpansion) {
+  if (declaredSize > input.length * _kMaxDeflateExpansion) {
     throw const FormatException('gzip declared size is implausible');
   }
+  if (declaredSize > kMaxUnpackedBytes) throw const UnpackedTooLargeException();
   final _BoundedOutput output = _BoundedOutput(declaredSize);
-  final InputMemoryStream stream = InputMemoryStream(input);
+  final InputMemoryStream stream = InputMemoryStream(input)..position = bodyStart;
   try {
-    const GZipDecoderWeb().decodeStream(stream, output);
+    // The deflate data alone, not archive's gzip decoder: that one goes on with
+    // whatever follows the first member.
+    Inflate.stream(stream, output: output);
   } on RangeError {
     throw const FormatException('truncated gzip stream');
   }
-  // The member (deflate data + 8-byte trailer) must end exactly where the input
-  // does: an inflate that stopped early on a bad block leaves bytes behind.
-  if (stream.position != input.length) {
+  // The deflate data must end exactly where the 8-byte trailer begins: an
+  // inflate that stopped early on a bad block leaves bytes behind.
+  if (stream.position != input.length - 8) {
     throw const FormatException('gzip member does not end at the end of the input');
   }
   final Uint8List bytes = output.getBytes();

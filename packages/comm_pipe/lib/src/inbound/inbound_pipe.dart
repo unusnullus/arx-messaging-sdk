@@ -136,6 +136,7 @@ class InboundPipe {
     _momentarySeen.clear();
     _parkedInHand.clear();
     _knownTaken.clear();
+    _refusedNotKept.clear();
     _unansweredParked.clear();
     _parkedAwaitingSweep.clear();
     _handedOverAt.clear();
@@ -905,6 +906,8 @@ class InboundPipe {
   /// [start]'s crash recovery. When the store cannot write just then, the next pass tries again before it does anything else.
   Future<bool> _recover() async {
     try {
+      // AM-5664 — before its row is pending again, or nothing would say that it was refused.
+      if (_refusedNotKept.isNotEmpty && !await _keepAllRefused()) return false;
       final int requeued = await _store.requeueInFlight();
       _isRecovered = true;
       // AM-5355 — pending again. A parked one is still in the host's hand, so its time goes on.
@@ -1374,6 +1377,12 @@ class InboundPipe {
         return 0;
       }
 
+      // AM-5664 — first the refused events the store took no word about. When it still takes none, the next tick tries again.
+      if (_refusedNotKept.isNotEmpty && !await _keepAllRefused()) {
+        _maybeHasWork = _waitsForTick = true;
+        return 0;
+      }
+
       // PRD-224 C2 — sweep dispatched rows. Running the sweep at pass start
       // serializes it against the loop below by the processing lock. A crash
       // before it leaves the row in the store for [requeueInFlight] to
@@ -1531,7 +1540,12 @@ class InboundPipe {
         if (_haltedForSuspend) {
           _log(LogLevel.info, 'inbound pass halted after a claim for suspend: eventId=${entry.eventId} back to pending');
           try {
-            await _store.markRetryable(entry.eventId, attempts: entry.attempts, nextAttemptAt: nowMs, lastError: 'halted-for-suspend');
+            await _store.markRetryable(
+              entry.eventId,
+              attempts: entry.attempts,
+              nextAttemptAt: nowMs,
+              lastError: entry.lastError == _refusedTooLarge ? _refusedTooLarge : 'halted-for-suspend',
+            );
           } catch (error) {
             _log(LogLevel.warn, 'could not release a halted claim (stays processing): eventId=${entry.eventId} error=${error.runtimeType}');
           }
@@ -1605,6 +1619,14 @@ class InboundPipe {
 
           // Its key would be used, and nobody would get it.
           if (isOver()) break;
+
+          // AM-5664 — refused before, and only the host has not written it down. Never decoded again: that may fail in another way by now.
+          if (entry.lastError == _refusedTooLarge) {
+            if (await _refuseForGood(entry, isOver)) continue;
+            reached = entries.indexOf(entry);
+            _maybeHasWork = _waitsForTick = true;
+            break;
+          }
 
           // AM-2066 — read the retain gate ONCE per event and carry the
           // answer, instead of letting the pipe and the subscriber each
@@ -1763,6 +1785,14 @@ class InboundPipe {
             'rejected inbound event (quarantined): eventId=${entry.eventId} eventName=${entry.eventName} '
             'error=${rejection.runtimeType}',
           );
+          if (rejection.reason == DecodeRejectionReason.tooLarge) {
+            if (isOver()) break;
+            if (await _refuseForGood(entry, isOver)) continue;
+            // A store that cannot write now: stop here, as for one that cannot claim.
+            reached = entries.indexOf(entry);
+            _maybeHasWork = _waitsForTick = true;
+            break;
+          }
           // PRD-235 IT-2a — a genuine protocol rejection will never decode; keep
           // it quarantined (TTL-swept) for forensics instead of hard-deleting.
           await _store.markQuarantined(entry.eventId, lastError: 'decode-rejected: ${rejection.reason}');
@@ -1777,6 +1807,13 @@ class InboundPipe {
           // PRD-235 IT-2a — an unexpected (non-decrypt) error: retry a bounded
           // number of times, then quarantine. Never hard-delete a live message.
           if (isOver()) break;
+          if (entry.lastError == _refusedTooLarge) {
+            // AM-5664 — a store that failed on the way changes nothing about it.
+            if (await _keepRefused(entry, isOver, attempts: entry.attempts)) continue;
+            reached = entries.indexOf(entry);
+            _maybeHasWork = _waitsForTick = true;
+            break;
+          }
           await _retryOrQuarantine(entry, isOver, reason: 'error: $error');
         }
       }
@@ -2302,6 +2339,89 @@ class InboundPipe {
           _ackTerminalHole(entry);
         }
     }
+  }
+
+  static const String _tooLarge = 'decode-rejected: too large';
+
+  /// What a row says from the moment it is refused until the host has written it down.
+  static const String _refusedTooLarge = 'refused: $_tooLarge';
+
+  /// AM-5664 — refused events the store took no word about, with the tries so far. Their rows are still `processing`, which no pass reads,
+  /// so without this they would wait for the next [start], and one without its mark would be decoded again then.
+  final Map<String, (InboundEntry, int)> _refusedNotKept = <String, (InboundEntry, int)>{};
+
+  /// AM-5664 — [entry] was read and is over the size limit: the host is told once that it is lost for good, it is set aside, and the server
+  /// need not send it again. That it is final is written on its row before the host is asked, so no later decode decides about it. While the
+  /// host cannot write it down, the row stays; after [_maxInboundAttempts] tries and [_quarantineTtlMs] it is set aside all the same.
+  /// False when the store takes no word about it now ([_refusedNotKept]).
+  Future<bool> _refuseForGood(InboundEntry entry, bool Function() isOver) async {
+    final bool isMarked = entry.lastError == _refusedTooLarge;
+    // The tries before were of another kind.
+    int attempts = isMarked ? entry.attempts : 0;
+    final QuarantinedInboundEvent hole = QuarantinedInboundEvent(
+      eventId: entry.eventId,
+      senderAddr: entry.senderAddr,
+      eventName: entry.eventName,
+      reason: _tooLarge,
+      timestamp: entry.timestamp,
+      cleartextChatId: entry.cleartextChatId,
+      isFinal: true,
+    );
+    try {
+      if (!isMarked) {
+        final int nowMs = (await _clock.now()).millisecondsSinceEpoch;
+        await _store.markRetryable(entry.eventId, attempts: attempts, nextAttemptAt: nowMs, lastError: _refusedTooLarge);
+        if (isOver() || !await _store.markProcessing(entry.eventId)) return true;
+      }
+      // Only this counts as a try: a store that fails before it uses up none.
+      attempts++;
+      final bool isWrittenDown = await _persistBeforeQuarantine(hole, isOver);
+      if (isOver()) return true;
+      if (!isWrittenDown) {
+        final int age = (await _clock.now()).millisecondsSinceEpoch - entry.timestamp;
+        if (isOver()) return true;
+        if (attempts < _maxInboundAttempts || age <= _quarantineTtlMs) {
+          return await _keepRefused(entry, isOver, attempts: attempts);
+        }
+      }
+      await _store.markQuarantined(entry.eventId, lastError: _tooLarge);
+    } catch (error) {
+      _log(LogLevel.warn, 'a refused event cannot be written down: eventId=${entry.eventId} error=${error.runtimeType}');
+      return await _keepRefused(entry, isOver, attempts: attempts);
+    }
+    // The store was cleared meanwhile, or the host clears it now: nobody is told or answered for the account before.
+    if (isOver()) return true;
+    _onQuarantined?.call(hole);
+    if (!isOver()) _ackTerminalHole(entry);
+    return true;
+  }
+
+  /// AM-5664 — puts [entry], which was refused, back for a later try. When the store doesn't take that either, it is remembered in
+  /// [_refusedNotKept], and the next pass begins with it.
+  Future<bool> _keepRefused(InboundEntry entry, bool Function() isOver, {required int attempts}) async {
+    try {
+      await _reschedule(entry, attempts: math.min(attempts, _maxInboundAttempts - 1), reason: _refusedTooLarge);
+      return true;
+    } catch (error) {
+      if (!isOver()) _refusedNotKept[entry.eventId] = (entry, attempts);
+      _log(
+        LogLevel.warn,
+        'a refused event stays `processing` until the store can write: eventId=${entry.eventId} error=${error.runtimeType}',
+      );
+      return false;
+    }
+  }
+
+  /// False as soon as the store doesn't take one of them.
+  Future<bool> _keepAllRefused() async {
+    for (final (InboundEntry entry, int attempts) in _refusedNotKept.values.toList()) {
+      // The store was cleared meanwhile: it belongs to nobody any more.
+      bool isForgotten() => !_refusedNotKept.containsKey(entry.eventId);
+      if (isForgotten()) continue;
+      if (!await _keepRefused(entry, isForgotten, attempts: attempts)) return false;
+      _refusedNotKept.remove(entry.eventId);
+    }
+    return true;
   }
 
   /// AM-2611 — runs [_beforeQuarantine] for [hole]; false when it threw, in

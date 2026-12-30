@@ -246,8 +246,13 @@ void main() {
     store.close();
   });
 
-  for (final bool isHalt in <bool>[true, false]) {
-    test('a claim that comes back after ${isHalt ? 'a halt for suspend' : 'a shutdown'} is not opened any more', () async {
+  for (final (bool isHalt, String? noted) in <(bool, String?)>[
+    (true, null),
+    (false, null),
+    (true, 'refused: decode-rejected: too large'),
+  ]) {
+    test('a claim that comes back after ${isHalt ? 'a halt for suspend' : 'a shutdown'} is not opened any more'
+        '${noted == null ? '' : ', and one that was refused stays so'}', () async {
       final _SlowClaims store = _SlowClaims();
       final _Codec codec = _Codec(hangs: false);
       final CodecRegistry codecs = CodecRegistry()..register(TestEventTypes.directMessage, codec);
@@ -273,13 +278,14 @@ void main() {
         transport.dispose();
       });
       await store.storeInbound(
-        const InboundEntry(
+        InboundEntry(
           eventId: 'e0',
           eventName: 'direct_message',
           rawData: '{"text":"0"}',
           senderAddr: 's1',
           timestamp: 1,
           status: InboundEntryStatus.pending,
+          lastError: noted,
         ),
       );
 
@@ -298,6 +304,7 @@ void main() {
       // After a halt it's as if never touched; after a shutdown the store may be closed, and the next start takes it back.
       expect(left.status, isHalt ? InboundEntryStatus.pending : InboundEntryStatus.processing);
       expect(left.attempts, 0);
+      if (isHalt) expect(left.lastError, noted ?? 'halted-for-suspend');
     });
   }
 
