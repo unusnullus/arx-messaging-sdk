@@ -1063,7 +1063,6 @@ class InboundPipe {
   /// that one (AM-2711).
   void _observeReconnectEdge() {
     final bool isRealtimeConnected = _transport.isConnected;
-    if (!isRealtimeConnected && _wasRealtimeConnected) _cancelOwedFetch();
     if (isRealtimeConnected && !_wasRealtimeConnected && !_stopping) {
       unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
     }
@@ -1083,10 +1082,7 @@ class InboundPipe {
     switch (state) {
       case InboundTransportConnectionState.connecting:
       case InboundTransportConnectionState.disconnected:
-        if (_realtimeEstablished) {
-          _realtimeInterrupted = true;
-          _cancelOwedFetch();
-        }
+        if (_realtimeEstablished) _realtimeInterrupted = true;
         // Its return asks.
         _cancelRepeat();
       case InboundTransportConnectionState.connected:

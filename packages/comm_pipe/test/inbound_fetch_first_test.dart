@@ -199,10 +199,76 @@ void main() {
     });
   });
 
+  test('a queued fetch survives a connection change seen only by polling', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 2);
+      unawaited(pipe.drainPending());
+      async.flushMicrotasks();
+      server.waiting.add(_text('later', 1));
+      unawaited(pipe.drainPending());
+
+      socket.setConnected(false);
+      async.elapse(const Duration(milliseconds: 300));
+      socket.setConnected(true);
+      async.elapse(const Duration(seconds: 4));
+      expect(server.asked, 4);
+      expect(shown, <String>['later']);
+    });
+  });
+
+  test('a queued fetch returns its count while the socket tries to connect again', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 1);
+      unawaited(pipe.drainPending());
+      async.flushMicrotasks();
+
+      socket.setConnected(false);
+      socket.emitConnectionEvent(InboundTransportConnectionState.disconnected);
+      async.elapse(const Duration(milliseconds: 300));
+      server.waiting.add(_text('later', 1));
+      int? count;
+      unawaited(pipe.drainPending().then((int value) => count = value));
+      socket.emitConnectionEvent(InboundTransportConnectionState.connecting);
+      async.elapse(const Duration(seconds: 2));
+      expect(count, 1);
+      expect(server.asked, 4);
+      expect(shown, <String>['later']);
+    });
+  });
+
+  test('a queued fetch brings the remaining page after the first reaches its limit', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server
+        ..answerAfter = const Duration(seconds: 5)
+        ..pageSize = 1
+        ..waiting.addAll(<RawInboundEvent>[_text('first', 1), _text('rest', 2)]);
+      int? first;
+      unawaited(pipe.drainPending().then((int value) => first = value));
+      async.flushMicrotasks();
+      server
+        ..answerAfter = const Duration(milliseconds: 20)
+        ..pageSize = null;
+      int? next;
+      unawaited(pipe.drainPending().then((int value) => next = value));
+
+      socket.emitConnectionEvent(InboundTransportConnectionState.disconnected);
+      async.elapse(const Duration(seconds: 6));
+      expect(first, 1);
+      expect(next, 1);
+      expect(shown, <String>['first', 'rest']);
+      expect(server.asked, 4);
+    });
+  });
+
   for (final (String action, void Function(InboundPipe) cancel) in <(String, void Function(InboundPipe))>[
     ('a stop', (InboundPipe pipe) => pipe.stop()),
     ('a suspend', (InboundPipe pipe) => pipe.haltForSuspend()),
-    ('a lost connection', (InboundPipe _) => socket.emitConnectionEvent(InboundTransportConnectionState.disconnected)),
   ]) {
     test('$action cancels a following fetch', () {
       withPipe((FakeAsync async, InboundPipe pipe) {
@@ -525,6 +591,7 @@ class _Server implements FetchInboundTransport {
   int asked = 0;
   void Function()? onAsked;
   int failures = 0;
+  int? pageSize;
 
   /// The acks are late: the next answer holds the same texts again.
   bool keeps = false;
@@ -543,8 +610,9 @@ class _Server implements FetchInboundTransport {
     }
     final bool fails = failures > 0;
     if (fails) failures--;
-    final List<RawInboundEvent> answer = List<RawInboundEvent>.of(waiting);
-    if (!fails && !keeps) waiting.clear();
+    final List<RawInboundEvent> answer = waiting.take(pageSize ?? waiting.length).toList();
+    final bool hasMore = answer.length < waiting.length;
+    if (!fails && !keeps) waiting.removeRange(0, answer.length);
     await Future<void>.delayed(answerAfter);
     if (fails) return const FetchDrainResult(outcome: FetchDrainOutcome.transportError);
     for (final RawInboundEvent event in answer) {
@@ -552,9 +620,10 @@ class _Server implements FetchInboundTransport {
       _events.add(event);
     }
     return FetchDrainResult(
-      outcome: answer.isEmpty ? FetchDrainOutcome.empty : FetchDrainOutcome.drained,
+      outcome: hasMore ? FetchDrainOutcome.timedOut : (answer.isEmpty ? FetchDrainOutcome.empty : FetchDrainOutcome.drained),
       emitted: answer.length,
       available: answer.length,
+      errorKind: hasMore ? 'overallLimit' : null,
     );
   }
 
