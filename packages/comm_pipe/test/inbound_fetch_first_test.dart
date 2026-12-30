@@ -218,6 +218,32 @@ void main() {
     });
   });
 
+  test('reconnects seen by polling share one fetch after the request already sent', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 2);
+
+      void reconnect() {
+        socket.setConnected(false);
+        async.elapse(const Duration(milliseconds: 200));
+        socket.setConnected(true);
+        async.elapse(const Duration(milliseconds: 200));
+      }
+
+      reconnect();
+      expect(server.asked, 3);
+      server.waiting.add(_text('later', 1));
+      reconnect();
+      reconnect();
+      expect(server.asked, 3);
+
+      async.elapse(const Duration(seconds: 5));
+      expect(server.asked, 4);
+      expect(shown, <String>['later']);
+    });
+  });
+
   test('a queued fetch returns its count while the socket tries to connect again', () {
     withPipe((FakeAsync async, InboundPipe pipe) {
       socket.subscribed.complete();

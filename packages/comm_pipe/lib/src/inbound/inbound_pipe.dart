@@ -1064,7 +1064,7 @@ class InboundPipe {
   void _observeReconnectEdge() {
     final bool isRealtimeConnected = _transport.isConnected;
     if (isRealtimeConnected && !_wasRealtimeConnected && !_stopping) {
-      unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+      unawaited(_fetchAnew(reason: 'reconnect'));
     }
     _wasRealtimeConnected = isRealtimeConnected;
   }
