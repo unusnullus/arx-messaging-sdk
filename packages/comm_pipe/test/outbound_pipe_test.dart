@@ -7,6 +7,7 @@ import 'fixtures/test_event_types.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';
+import 'own_time.dart';
 
 void main() {
   group('OutboundPipe', () {
@@ -23,7 +24,7 @@ void main() {
       transport = MockOutboundTransport();
       codecs = CodecRegistry();
       tracker = StatusTracker();
-      clock = SystemClock();
+      clock = OwnClock();
       logs = <String>[];
       pipe = OutboundPipe(
         store: store,
@@ -118,7 +119,7 @@ void main() {
       expect(store.outbound.first.metadata['isGroup'], true);
     });
 
-    test('flush sends batch and advances status to sent', () async {
+    testOnOwnTime('flush sends batch and advances status to sent', () async {
       final tickets = await pipe.enqueue(type: TestEventTypes.directMessage, payload: {'text': 'flush me'}, recipients: ['r1']);
       final ticket = tickets['r1']!;
 
@@ -138,7 +139,7 @@ void main() {
       expect(transport.sentBatches, isEmpty);
     });
 
-    test('flush marks offline recipients as sent (server accepted and queued)', () async {
+    testOnOwnTime('flush marks offline recipients as sent (server accepted and queued)', () async {
       transport.resultBuilder = (events) => BatchResult(
         serverTimestamp: 1000,
         recipientResults: events.map((e) => RecipientResult(recipientAddr: e.recipientAddr, isOnline: false)).toList(),
@@ -157,7 +158,7 @@ void main() {
       expect(statuses, contains(EventStatus.sent));
     });
 
-    test('transient batch failure re-queues the ticket (does not mark failed)', () async {
+    testOnOwnTime('transient batch failure re-queues the ticket (does not mark failed)', () async {
       transport.resultBuilder = (_) => const BatchResult(serverTimestamp: 0, recipientResults: [], success: false, error: 'server error');
 
       final tickets = await pipe.enqueue(type: TestEventTypes.directMessage, payload: {'text': 'fail'}, recipients: ['r1']);
@@ -177,7 +178,7 @@ void main() {
       expect(ticket.currentStatus, EventStatus.queued);
     });
 
-    test('flush updates statuses per recipient without cross-recipient sent', () async {
+    testOnOwnTime('flush updates statuses per recipient without cross-recipient sent', () async {
       transport.resultBuilder = (events) => BatchResult(
         serverTimestamp: 1000,
         recipientResults: events.map((e) => RecipientResult(recipientAddr: e.recipientAddr, isOnline: e.recipientAddr == 'r1')).toList(),
@@ -201,7 +202,7 @@ void main() {
       expect(r2Entry.status, EventStatus.sent);
     });
 
-    test('batch failure affects only recipients in current batch', () async {
+    testOnOwnTime('batch failure affects only recipients in current batch', () async {
       final limitedPipe = OutboundPipe(
         store: store,
         transport: transport,
@@ -236,7 +237,7 @@ void main() {
       limitedPipe.dispose();
     });
 
-    test('noAck events transition to deliveredNoAck and are removed', () async {
+    testOnOwnTime('noAck events transition to deliveredNoAck and are removed', () async {
       final tickets = await pipe.enqueue(
         type: EventType.commPipeAck,
         payload: const <String, dynamic>{
@@ -264,7 +265,7 @@ void main() {
     // promotes it to `delivered` and clears the row. Mirrors the
     // pre-existing `directMessage` coverage but locks the call-channel
     // contract independently so a future ack-flag drift fails here.
-    test('PRD-125: end_call ticket stays at sent until onDelivered, then becomes delivered', () async {
+    testOnOwnTime('PRD-125: end_call ticket stays at sent until onDelivered, then becomes delivered', () async {
       final Map<String, SendTicket> tickets = await pipe.enqueue(
         type: TestEventTypes.endCall,
         payload: const <String, dynamic>{'call_message_id': 'call-PRD125-end'},
@@ -298,7 +299,7 @@ void main() {
       expect(store.outbound.where((OutboundEntry e) => e.eventId == ticket.eventId), isEmpty);
     });
 
-    test('PRD-125: reject_call ticket stays at sent until onDelivered, then becomes delivered', () async {
+    testOnOwnTime('PRD-125: reject_call ticket stays at sent until onDelivered, then becomes delivered', () async {
       final Map<String, SendTicket> tickets = await pipe.enqueue(
         type: TestEventTypes.rejectCall,
         payload: const <String, dynamic>{'call_message_id': 'call-PRD125-reject', 'reason': 'user_decline'},
@@ -342,7 +343,7 @@ void main() {
       expect(transport.sentBatches.length, 1);
     });
 
-    test('onDelivered advances tracker and removes from store', () async {
+    testOnOwnTime('onDelivered advances tracker and removes from store', () async {
       final tickets = await pipe.enqueue(type: TestEventTypes.directMessage, payload: {'text': 'deliver'}, recipients: ['r1']);
       final ticket = tickets['r1']!;
 
@@ -355,7 +356,7 @@ void main() {
       expect(store.outbound.where((e) => e.eventId == ticket.eventId), isEmpty);
     });
 
-    test('cancelled queued ticket is not sent on flush', () async {
+    testOnOwnTime('cancelled queued ticket is not sent on flush', () async {
       final tickets = await pipe.enqueue(type: TestEventTypes.directMessage, payload: {'text': 'cancel me'}, recipients: ['r1']);
       final ticket = tickets['r1']!;
 
@@ -368,7 +369,7 @@ void main() {
       expect(store.outbound.where((e) => e.eventId == ticket.eventId), isEmpty);
     });
 
-    test('cancelling one recipient does not cancel others', () async {
+    testOnOwnTime('cancelling one recipient does not cancel others', () async {
       final tickets = await pipe.enqueue(type: TestEventTypes.directMessage, payload: {'text': 'cancel-one'}, recipients: ['r1', 'r2']);
       final r1Ticket = tickets['r1']!;
       final r2Ticket = tickets['r2']!;
@@ -418,7 +419,7 @@ void main() {
         expect(store.outbound, hasLength(1));
       });
 
-      test('does not recall an entry already built into an in-flight batch', () async {
+      testOnOwnTime('does not recall an entry already built into an in-flight batch', () async {
         transport.sendDelay = const Duration(milliseconds: 200);
 
         await pipe.enqueue(
@@ -630,7 +631,7 @@ void main() {
         expect(third['r1']!.currentStatus, EventStatus.queued);
       });
 
-      test('replacement inherits the earliest createdAt (FIFO position)', () async {
+      testOnOwnTime('replacement inherits the earliest createdAt (FIFO position)', () async {
         await pipe.enqueue(
           type: TestEventTypes.directMessage,
           payload: <String, dynamic>{'text': 'first'},
@@ -659,7 +660,7 @@ void main() {
         expect(store.outbound, hasLength(2));
       });
 
-      test('in-flight row is not superseded while flush transport is pending', () async {
+      testOnOwnTime('in-flight row is not superseded while flush transport is pending', () async {
         transport.sendDelay = const Duration(milliseconds: 200);
 
         await pipe.enqueue(
@@ -920,7 +921,7 @@ void main() {
       expect(callbackResult!.responseData!['r1'], isTrue);
     });
 
-    test('eventResults are passed through to onPostFlush', () async {
+    testOnOwnTime('eventResults are passed through to onPostFlush', () async {
       transport.resultBuilder = (List<OutboundEnvelope> events) => BatchResult(
         serverTimestamp: 1000,
         recipientResults: events.map((OutboundEnvelope e) => RecipientResult(recipientAddr: e.recipientAddr, isOnline: true)).toList(),
@@ -943,7 +944,7 @@ void main() {
       expect(callbackResult!.eventResults.first.disposition, EventDisposition.accepted);
     });
 
-    test('rejected disposition removes event from store and marks failed', () async {
+    testOnOwnTime('rejected disposition removes event from store and marks failed', () async {
       transport.resultBuilder = (List<OutboundEnvelope> events) => BatchResult(
         serverTimestamp: 1000,
         recipientResults: events.map((OutboundEnvelope e) => RecipientResult(recipientAddr: e.recipientAddr, isOnline: true)).toList(),
@@ -964,7 +965,7 @@ void main() {
       expect(store.outbound.where((e) => e.eventId == ticket.eventId), isEmpty);
     });
 
-    test('AM-3697: deferred events stay queued without an attempt and go out on the next flush', () async {
+    testOnOwnTime('AM-3697: deferred events stay queued without an attempt and go out on the next flush', () async {
       int call = 0;
       transport.resultBuilder = (List<OutboundEnvelope> events) {
         call++;
@@ -1002,7 +1003,7 @@ void main() {
       expect(tickets['r2']!.currentStatus, EventStatus.sent);
     });
 
-    test('AM-3697: deferred events on a failed batch do not spend an attempt', () async {
+    testOnOwnTime('AM-3697: deferred events on a failed batch do not spend an attempt', () async {
       transport.resultBuilder = (List<OutboundEnvelope> events) => BatchResult(
         serverTimestamp: 0,
         recipientResults: const <RecipientResult>[],
@@ -1059,7 +1060,7 @@ void main() {
       expect(await seen, <EventStatus>[EventStatus.sending, EventStatus.failed]);
     });
 
-    test('events with no disposition are marked sent (server accepted implicitly)', () async {
+    testOnOwnTime('events with no disposition are marked sent (server accepted implicitly)', () async {
       transport.resultBuilder = (List<OutboundEnvelope> events) => BatchResult(
         serverTimestamp: 1000,
         recipientResults: events.map((OutboundEnvelope e) => RecipientResult(recipientAddr: e.recipientAddr, isOnline: true)).toList(),
@@ -1079,7 +1080,7 @@ void main() {
       expect(r2Entry.status, EventStatus.sent);
     });
 
-    test('start/stop: stop prevents pending flush from firing', () async {
+    testOnOwnTime('start/stop: stop prevents pending flush from firing', () async {
       final timedPipe = OutboundPipe(
         store: store,
         transport: transport,
@@ -1352,7 +1353,7 @@ void main() {
       transport = MockOutboundTransport();
       codecs = CodecRegistry();
       tracker = StatusTracker();
-      clock = SystemClock();
+      clock = OwnClock();
     });
 
     OutboundPipe makePipe({int maxAttempts = 5}) {
@@ -1368,7 +1369,7 @@ void main() {
       );
     }
 
-    test('transient failure leaves row in store, bumps send_attempts, re-queues ticket', () async {
+    testOnOwnTime('transient failure leaves row in store, bumps send_attempts, re-queues ticket', () async {
       transport.resultBuilder = (_) =>
           const BatchResult(serverTimestamp: 0, recipientResults: <RecipientResult>[], success: false, error: 'boom');
       final OutboundPipe pipe = makePipe(maxAttempts: 5);
@@ -1421,7 +1422,7 @@ void main() {
       expect(transport.sentBatches.length, batchesBefore, reason: 'budget exhausted; nothing more to send');
     });
 
-    test('successful send before exhaustion does not bump attempts', () async {
+    testOnOwnTime('successful send before exhaustion does not bump attempts', () async {
       bool failNext = true;
       transport.resultBuilder = (List<OutboundEnvelope> events) {
         if (failNext) {
@@ -1455,7 +1456,7 @@ void main() {
       expect(tickets['r1']!.currentStatus, EventStatus.sent);
     });
 
-    test('maxAttempts == 1 fails permanently on the first failure', () async {
+    testOnOwnTime('maxAttempts == 1 fails permanently on the first failure', () async {
       transport.resultBuilder = (_) =>
           const BatchResult(serverTimestamp: 0, recipientResults: <RecipientResult>[], success: false, error: 'boom');
       final OutboundPipe pipe = makePipe(maxAttempts: 1);
@@ -1474,7 +1475,7 @@ void main() {
       expect(tickets['r1']!.currentStatus, EventStatus.failed);
     });
 
-    test('permanent failure emits failed exactly once', () async {
+    testOnOwnTime('permanent failure emits failed exactly once', () async {
       transport.resultBuilder = (_) =>
           const BatchResult(serverTimestamp: 0, recipientResults: <RecipientResult>[], success: false, error: 'boom');
       final OutboundPipe pipe = makePipe(maxAttempts: 2);
@@ -1499,7 +1500,7 @@ void main() {
       expect(tickets['r1']!.currentStatus, EventStatus.failed);
     });
 
-    test('per-recipient counters are independent', () async {
+    testOnOwnTime('per-recipient counters are independent', () async {
       // r1 always fails, r2 always succeeds.
       transport.resultBuilder = (List<OutboundEnvelope> events) {
         final List<EventResult> eventResults = events
@@ -1560,7 +1561,7 @@ void main() {
 
       tearDown(() => gatedPipe.dispose());
 
-      test('idle ticks after drain perform no store reads', () async {
+      testOnOwnTime('idle ticks after drain perform no store reads', () async {
         gatedPipe.start();
 
         // ~7 ticks elapse. The first consumes the start() wake signal (one
@@ -1572,7 +1573,7 @@ void main() {
         expect(countingStore.hasPendingOutboundCalls, 1);
       });
 
-      test('enqueue re-arms the tick, the batch is sent, then the tick quiesces again', () async {
+      testOnOwnTime('enqueue re-arms the tick, the batch is sent, then the tick quiesces again', () async {
         gatedPipe.start();
         await Future<void>.delayed(const Duration(milliseconds: 150));
 
@@ -1592,7 +1593,7 @@ void main() {
         expect(countingStore.dequeueReadyCalls, readsAfterSend);
       });
 
-      test('transient transport failure keeps the tick polling — retries are not stranded', () async {
+      testOnOwnTime('transient transport failure keeps the tick polling — retries are not stranded', () async {
         // Model the sqlite store's retry cooldown: an attempted row stays in
         // the store but is not returned by dequeueReady until the cooldown
         // elapses (never, within this test).

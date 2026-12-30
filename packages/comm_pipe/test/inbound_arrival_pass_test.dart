@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import 'fixtures/test_event_types.dart';
 import 'helpers.dart';
+import 'own_time.dart';
 
 /// AM-5355 — what arrives is handled at once, not at the next tick. In most of these tests the tick is an hour away.
 void main() {
@@ -60,7 +61,7 @@ void main() {
         transport: MockOutboundTransport(),
         codecs: codecs,
         statusTracker: StatusTracker(),
-        clock: SystemClock(),
+        clock: clock,
         registry: kTestEventTypeRegistry,
       ),
       clock: clock,
@@ -72,7 +73,7 @@ void main() {
       drainBudget: drainBudget,
       arrivalGap: gap,
       handOverGrace: grace,
-    );
+    )..debugUptime = OwnStopwatch();
     pipes.add(pipe);
     return pipe;
   }
@@ -90,14 +91,14 @@ void main() {
     return it;
   }
 
-  test('an event that arrives is handed over without a tick', () async {
+  testOnOwnTime('an event that arrives is handed over without a tick', () async {
     await started();
     transport.emit(event('e1'));
     await wait(60);
     expect(received, <String>['e1']);
   });
 
-  test('many at once: the first starts at once, the rest goes together', () async {
+  testOnOwnTime('many at once: the first starts at once, the rest goes together', () async {
     await started();
     final int before = store.passes;
     for (int i = 0; i < 60; i++) {
@@ -110,7 +111,7 @@ void main() {
     expect(store.passes - before, lessThanOrEqualTo(12));
   });
 
-  test('who is online or typing waits for the tick, and goes along with a message', () async {
+  testOnOwnTime('who is online or typing waits for the tick, and goes along with a message', () async {
     await started();
     final int before = store.passes;
     const RawInboundEvent online = RawInboundEvent(id: 'p1', name: 'user_online', data: '{}', senderAddr: 's2', timestamp: 900);
@@ -123,7 +124,7 @@ void main() {
     expect(store.inbound.map((InboundEntry e) => e.status), everyElement(isNot(InboundEntryStatus.pending)));
   });
 
-  test('a later one that is stored first waits for the one before it', () async {
+  testOnOwnTime('a later one that is stored first waits for the one before it', () async {
     final Completer<void> slow = store.holdStoring['e1'] = Completer<void>();
     await started();
     transport.emit(event('e1'));
@@ -136,7 +137,7 @@ void main() {
     expect(received, <String>['e1', 'e2']);
   });
 
-  test('one that is never stored holds up the others until the tick only', () async {
+  testOnOwnTime('one that is never stored holds up the others until the tick only', () async {
     store.holdStoring['stuck'] = Completer<void>();
     await started(tick: const Duration(milliseconds: 400));
     transport.emit(event('stuck'));
@@ -145,7 +146,7 @@ void main() {
     expect(received, <String>['e2']);
   });
 
-  test('what arrives during a pass gets its own pass after it', () async {
+  testOnOwnTime('what arrives during a pass gets its own pass after it', () async {
     await started();
     final Completer<void> slow = store.holdNextClaim = Completer<void>();
     transport.emit(event('e1'));
@@ -159,7 +160,7 @@ void main() {
   });
 
   group('a handed-over row that nobody confirms', () {
-    test('is never deleted by a pass that an arrival started', () async {
+    testOnOwnTime('is never deleted by a pass that an arrival started', () async {
       await started(
         pipe: build(grace: Duration.zero, gap: Duration.zero),
       );
@@ -172,7 +173,7 @@ void main() {
     });
 
     for (final Duration jump in const <Duration>[Duration.zero, Duration(hours: 1), Duration(hours: -1)]) {
-      test('stays for its time while others arrive, then goes with a tick (the clock jumps by ${jump.inHours} h)', () async {
+      testOnOwnTime('stays for its time while others arrive, then goes with a tick (the clock jumps by ${jump.inHours} h)', () async {
         await started(
           tick: const Duration(milliseconds: 100),
           pipe: build(grace: const Duration(milliseconds: 500)),
@@ -191,7 +192,7 @@ void main() {
       });
     }
 
-    test('from before the start goes as soon as its time is over', () async {
+    testOnOwnTime('from before the start goes as soon as its time is over', () async {
       for (int i = 0; i < 5; i++) {
         await store.storeInbound(
           InboundEntry(eventId: 'old$i', eventName: 'direct_message', rawData: '{}', senderAddr: 's1', timestamp: i),
@@ -207,7 +208,7 @@ void main() {
       expect(store.inbound, isEmpty);
     });
 
-    test('stays while nothing else arrives, far beyond its time, until the pass every thirty ticks', () async {
+    testOnOwnTime('stays while nothing else arrives, far beyond its time, until the pass every thirty ticks', () async {
       await started(
         tick: const Duration(milliseconds: 50),
         pipe: build(grace: const Duration(milliseconds: 100)),
@@ -219,7 +220,7 @@ void main() {
       expect(store.inbound, isEmpty);
     });
 
-    test('is not lost when the process ends after four seconds and its handler needs five', () async {
+    testOnOwnTime('is not lost when the process ends after four seconds and its handler needs five', () async {
       final InboundPipe pipe = await started(
         tick: const Duration(seconds: 1),
         pipe: build(gap: const Duration(milliseconds: 250)),
@@ -232,7 +233,7 @@ void main() {
       expect(received, <String>['e1', 'e1']);
     });
 
-    test('stays after a single pass without ticks, as in the background, until the next start hands it over again', () async {
+    testOnOwnTime('stays after a single pass without ticks, as in the background, until the next start hands it over again', () async {
       final InboundPipe background = build();
       await store.storeInbound(
         const InboundEntry(eventId: 'e1', eventName: 'direct_message', rawData: '{}', senderAddr: 's1', timestamp: 1000),
@@ -244,7 +245,7 @@ void main() {
       expect(received, <String>['e1', 'e1']);
     });
 
-    test('is handed over again after a restart, and then has its whole time again', () async {
+    testOnOwnTime('is handed over again after a restart, and then has its whole time again', () async {
       final InboundPipe pipe = await started();
       transport.emit(event('e1'));
       await wait(60);
@@ -261,7 +262,7 @@ void main() {
     late EventStoreSqlite file;
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('comm_pipe_arrival_');
-      file = await EventStoreSqlite.open(dbPath: '${dir.path}/s', clock: SystemClock(), registry: kTestEventTypeRegistry);
+      file = await EventStoreSqlite.open(dbPath: '${dir.path}/s', clock: clock, registry: kTestEventTypeRegistry);
     });
     tearDown(() async {
       for (final InboundPipe pipe in pipes) {
@@ -274,7 +275,7 @@ void main() {
 
     // The app ticks once a second, and the grace is a second: these are openings of 3 and of 10 s.
     for (final (int second, int open) in const <(int, int)>[(300, 3), (100, 10)]) {
-      test('what waited at the start is handed over once, however often the app is opened for $open s', () async {
+      testOnOwnTime('what waited at the start is handed over once, however often the app is opened for $open s', () async {
         for (int i = 0; i < 50; i++) {
           await file.storeInboundRecordingProcessed(
             InboundEntry(eventId: 'e$i', eventName: 'direct_message', rawData: '{"text":"x"}', senderAddr: 's1', timestamp: i),
@@ -298,7 +299,7 @@ void main() {
       });
     }
 
-    test('a parked one that nothing confirms has its time as well, and comes again only when it is given back', () async {
+    testOnOwnTime('a parked one that nothing confirms has its time as well, and comes again only when it is given back', () async {
       await file.parkDecodedInbound(<ParkedInboundEntry>[
         const ParkedInboundEntry(
           eventId: 'p1',
@@ -314,9 +315,10 @@ void main() {
       Envelope? parked;
       handedOver = (Envelope e) => parked ??= e;
       await pipe.start(processInterval: const Duration(milliseconds: 100));
+      int sent = 0;
       Future<void> others(int count) async {
         for (int i = 0; i < count; i++) {
-          transport.emit(event('e${DateTime.now().microsecondsSinceEpoch}'));
+          transport.emit(event('e${sent++}'));
           await wait(50);
         }
       }
@@ -333,7 +335,7 @@ void main() {
       expect(await file.getParkedInboundById('p1'), isNull);
     });
 
-    test('a parked one that cannot be read is tried again by the tick only, however many arrive', () async {
+    testOnOwnTime('a parked one that cannot be read is tried again by the tick only, however many arrive', () async {
       await file.parkDecodedInbound(<ParkedInboundEntry>[
         const ParkedInboundEntry(
           eventId: 'p1',
@@ -364,7 +366,7 @@ void main() {
       expect(received, hasLength(21));
     });
 
-    test('one that nothing confirms and the host failed with is told once and does not come again', () async {
+    testOnOwnTime('one that nothing confirms and the host failed with is told once and does not come again', () async {
       final List<String> holes = <String>[];
       final InboundPipe pipe = await started(
         pipe: build(on: file, onQuarantined: (QuarantinedInboundEvent hole) => holes.add(hole.eventId)),
@@ -382,7 +384,7 @@ void main() {
     });
   });
 
-  test('one the host has to confirm goes on the confirmation only', () async {
+  testOnOwnTime('one the host has to confirm goes on the confirmation only', () async {
     final InboundPipe pipe = await started(
       tick: const Duration(milliseconds: 20),
       pipe: build(grace: Duration.zero, awaitInboundCommit: (_) => true),
@@ -395,7 +397,7 @@ void main() {
     expect(store.inbound, isEmpty);
   });
 
-  test('while a pass hangs, the ticks line none up behind it', () async {
+  testOnOwnTime('while a pass hangs, the ticks line none up behind it', () async {
     // The test ticks itself, so no tick can come between the end of the hang and the count.
     const Duration interval = Duration(milliseconds: 20);
     late void Function() tick;
@@ -430,7 +432,7 @@ void main() {
     expect(received, <String>[for (int i = 1; i < 12; i++) 'e$i']);
   });
 
-  test('one whose receipt is never confirmed to the transport does not slow down the others', () async {
+  testOnOwnTime('one whose receipt is never confirmed to the transport does not slow down the others', () async {
     await started();
     transport.holdConfirmation = 'e1';
     transport.emit(event('e1'));
@@ -441,7 +443,7 @@ void main() {
   });
 
   group('starts nothing', () {
-    test('before the start has stored what the server kept', () async {
+    testOnOwnTime('before the start has stored what the server kept', () async {
       final MockFetchInboundTransport fetch = MockFetchInboundTransport()
         ..delay = const Duration(milliseconds: 250)
         ..enqueueBatch(<RawInboundEvent>[event('old', at: 1)]);
@@ -456,7 +458,7 @@ void main() {
       expect(received, <String>['old', 'new']);
     });
 
-    test('while a later fetch is under way, and then hands over in order', () async {
+    testOnOwnTime('while a later fetch is under way, and then hands over in order', () async {
       final MockFetchInboundTransport fetch = MockFetchInboundTransport();
       addTearDown(fetch.dispose);
       final InboundPipe pipe = await started(pipe: build(fetch: fetch));
@@ -472,7 +474,7 @@ void main() {
       expect(received, <String>['old', 'new']);
     });
 
-    test('from a lost connection until the fetch after it is done', () async {
+    testOnOwnTime('from a lost connection until the fetch after it is done', () async {
       final MockFetchInboundTransport fetch = MockFetchInboundTransport();
       addTearDown(fetch.dispose);
       await started(pipe: build(fetch: fetch));
@@ -490,7 +492,7 @@ void main() {
       expect(received, <String>['missed', 'new']);
     });
 
-    test('after a pass that used up its time, or that the store failed: the tick goes on', () async {
+    testOnOwnTime('after a pass that used up its time, or that the store failed: the tick goes on', () async {
       await started(
         pipe: build(drainBudget: Duration.zero, gap: Duration.zero),
       );
@@ -521,7 +523,7 @@ void main() {
       expect(received, containsAll(<String>['e3', 'e4']));
     });
 
-    test('after rows of an earlier session could not be taken back: the tick tries again', () async {
+    testOnOwnTime('after rows of an earlier session could not be taken back: the tick tries again', () async {
       store.failRecovery = true;
       await started(tick: const Duration(milliseconds: 200));
       final int before = store.recoveries;
@@ -535,7 +537,7 @@ void main() {
       expect(received, hasLength(20));
     });
 
-    test('while the other process has the lease: it asks once and leaves the rest to the tick', () async {
+    testOnOwnTime('while the other process has the lease: it asks once and leaves the rest to the tick', () async {
       int asked = 0;
       bool isFree = false;
       await started(
@@ -562,7 +564,7 @@ void main() {
       expect(received.last, 'later', reason: 'with the lease back, arrivals start passes again');
     });
 
-    test('while halted for a suspend, nor after a stop or a shutdown', () async {
+    testOnOwnTime('while halted for a suspend, nor after a stop or a shutdown', () async {
       final InboundPipe pipe = await started();
       pipe.haltForSuspend();
       transport.emit(event('e1'));
@@ -586,7 +588,7 @@ void main() {
     });
   });
 
-  test('one that failed waits its time, however many arrive', () async {
+  testOnOwnTime('one that failed waits its time, however many arrive', () async {
     await started();
     store.inbound.add(
       InboundEntry(
@@ -596,7 +598,7 @@ void main() {
         senderAddr: 's1',
         timestamp: 1,
         attempts: 1,
-        nextAttemptAt: DateTime.now().millisecondsSinceEpoch + 60000,
+        nextAttemptAt: (await clock.now()).millisecondsSinceEpoch + 60000,
       ),
     );
     transport.emit(event('e1'));
@@ -660,9 +662,9 @@ class _Transport extends MockInboundTransport {
       event.id == holdConfirmation ? Completer<void>().future : super.confirmAccepted(event);
 }
 
-class _JumpingClock implements Clock {
+class _JumpingClock extends OwnClock {
   Duration jumped = Duration.zero;
 
   @override
-  Future<DateTime> now() async => DateTime.now().add(jumped);
+  Future<DateTime> now() async => (await super.now()).add(jumped);
 }

@@ -6,6 +6,7 @@ import '../codec/codec_registry.dart';
 import '../codec/decode_rejected_exception.dart';
 import '../codec/event_codec.dart';
 import 'package:comm_pipe/src/inbound/inbound_queue_settlement.dart';
+import 'package:meta/meta.dart';
 import 'package:pipe_log/pipe_log.dart';
 import 'package:uuid/uuid.dart';
 
@@ -972,7 +973,11 @@ class InboundPipe {
   }
 
   /// Only runs forward, whatever happens to the device's clock.
-  final Stopwatch _uptime = Stopwatch()..start();
+  Stopwatch _uptime = Stopwatch()..start();
+
+  /// Lets a test go through the waits measured by it without waiting.
+  @visibleForTesting
+  set debugUptime(Stopwatch uptime) => _uptime = uptime;
   Duration? _passEndedAt;
 
   /// AM-3856 — how many sessions a parked envelope is handed over again before
