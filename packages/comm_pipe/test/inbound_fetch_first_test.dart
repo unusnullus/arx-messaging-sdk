@@ -345,17 +345,20 @@ void main() {
       });
     });
 
-    test('a caller whose fetch brought nothing, or failed, starts no further one', () {
+    test('a caller whose fetch brought nothing, or failed, starts no further one at once (AM-5699)', () {
       started((FakeAsync async, InboundPipe pipe) {
         timed.answers.addAll(<(Duration, int, String?)>[
           (const Duration(seconds: 3), 0, 'overallLimit'),
           (const Duration(seconds: 1), 50, 'repeatedPlace'),
         ]);
         unawaited(pipe.drainPending());
+        async.elapse(const Duration(milliseconds: 3900));
+        expect(timed.limits, <Duration>[const Duration(seconds: 5)]);
         async.elapse(const Duration(seconds: 20));
+        expect(timed.limits, <Duration>[const Duration(seconds: 5), const Duration(minutes: 2)]);
         unawaited(pipe.drainPending());
         async.elapse(const Duration(seconds: 20));
-        expect(timed.limits, <Duration>[const Duration(seconds: 5), const Duration(seconds: 5)]);
+        expect(timed.limits, hasLength(3), reason: 'a place that comes again is not asked for again');
       });
     });
 
