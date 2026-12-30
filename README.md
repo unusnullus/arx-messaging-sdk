@@ -1,5 +1,43 @@
 # ARX Messaging SDK
 
+## How ARX protects your private messages
+
+The ARX Messaging SDK is the open-source software that ARX uses to encrypt
+and deliver messages. Here’s what happens when you tap **Send**.
+
+**End-to-end encryption.** In a private one-to-one chat, ARX uses the Signal
+Protocol to encrypt your text on your device. The recipient’s device decrypts
+it. The servers that deliver the message can’t read what you wrote.
+
+**Keys on your device.** Your device generates and stores the private keys
+used to protect your conversations. The SDK manages encrypted sessions and
+also supports file encryption.
+
+**Delivery when you reconnect.** If your connection drops, the SDK keeps
+pending messages in a queue and retries delivery when you’re back online.
+It recognizes duplicates so a retry doesn’t show the same message twice.
+
+## What can you verify yourself?
+
+In ARX, open **Settings → About** to see the exact version of the messaging
+code used by your app. Expand **What can I verify?** to copy the full version
+identifier or open the step-by-step guide.
+
+- **Read the code.** Explore how ARX [encrypts messages](packages/signal_crypto/doc/ARCHITECTURE.md)
+  and [handles delivery](packages/comm_pipe/doc/ARCHITECTURE.md).
+- **Find your build.** When a report is available for your version and
+  platform, open **Build verification report** in About to see what ARX checked.
+- **Run your own checks.** With a supported original download, you can check
+  the file and its Signal components. Recent reports also let you compare
+  the published source code of all five SDK packages with the inputs recorded
+  during the build.
+
+[Build reports](https://github.com/unusnullus/arx-messaging-sdk/releases) ·
+[Verification guide](VERIFICATION.md) ·
+[Privacy policy](https://www.arx.pro/privacy)
+
+## Technical overview
+
 The SDK provides encrypted messaging and durable event delivery for Dart and
 Flutter applications. It runs Signal's libsignal **v0.110.0** through a Rust
 bridge on native platforms and WebAssembly in browsers.
