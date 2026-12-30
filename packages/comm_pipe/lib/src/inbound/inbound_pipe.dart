@@ -136,6 +136,7 @@ class InboundPipe {
     _momentarySeen.clear();
     _parkedInHand.clear();
     _knownTaken.clear();
+    _refusedNotKept.clear();
     _unansweredParked.clear();
     _parkedAwaitingSweep.clear();
     _handedOverAt.clear();
@@ -186,6 +187,29 @@ class InboundPipe {
 
   /// AM-2711 — upper bound on that wait; see [_armReconnectDrain].
   final Duration _reconnectDrainFallback;
+
+  /// AM-5699 — from a connection until its channel delivers, also when [_reconnectDrainFallback] is over: what the fetch then brings can be without
+  /// something that was sent after it and before the channel delivered. So the first frame asks once more.
+  bool _awaitsChannel = false;
+
+  /// AM-5699 — the same for the channel's confirmation: a frame of the connection before can still be on its way and look like the first one.
+  bool _awaitsConfirmation = false;
+  static const String _kConfirmation = 'pusher:subscription_succeeded';
+
+  /// AM-5699 — one more fetch is due after the one under way; see [_fetchAnew].
+  bool _owesFetch = false;
+
+  /// AM-5699 — the waits before a fetch that failed is repeated, each up to half shorter or longer: when the server fails, it fails for all
+  /// at once, and they must not all be back in the same second.
+  static const List<Duration> _kRepeatWaits = <Duration>[Duration(seconds: 2), Duration(seconds: 10)];
+  static final math.Random _random = math.Random();
+  Timer? _repeatTimer;
+
+  /// Repeats since the last fetch that was asked for.
+  int _repeats = 0;
+
+  /// AM-5699 — [start] found no connection: the first one that comes later is caught up on like a reconnect.
+  bool _startedWithoutConnection = false;
 
   // PRD-CP-38 — re-entrancy guard for [_maybeDrainFetchTransport].
   // The fetch transport itself coalesces concurrent calls, but this
@@ -476,7 +500,7 @@ class InboundPipe {
     _realtimeSub = _transport.events.listen((RawInboundEvent event) {
       _heartbeat?.recordActivity();
       // AM-2711 — the first frame after a reconnect: the channel delivers again.
-      _fireReconnectDrain();
+      _channelDelivers(isConfirmation: event.name == _kConfirmation);
       _onRawEvent(event);
     });
     // PRD-CP-38 — fetch-transport stream funnels through the same
@@ -504,6 +528,7 @@ class InboundPipe {
     _cancelReconnectDrain();
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
+    _startedWithoutConnection = false;
     _connectionEventsSub = _transport.connectionEvents.listen(_onTransportConnectionEvent);
     _dedup.startEvictionTimer();
 
@@ -581,6 +606,7 @@ class InboundPipe {
       );
     } catch (error) {
       _log(LogLevel.error, 'transport.connect() failed: ${error.runtimeType}');
+      if (!isOver()) _startedWithoutConnection = true;
       unawaited(
         early.whenComplete(() {
           _endFirstFetches(initialFetchSub);
@@ -619,9 +645,11 @@ class InboundPipe {
     // A connected socket precedes its private-channel subscription. Fetching
     // before that confirmation leaves a gap: messages sent after the GET but
     // before subscription stay on the server until the next reconnect.
+    bool isDelivering = true;
     try {
       await _transport.waitForConnection(timeout: _reconnectDrainFallback).timeout(_reconnectDrainFallback);
     } catch (error) {
+      isDelivering = false;
       // HTTP catch-up still works if realtime cannot subscribe. Bound even a
       // transport that ignores its timeout, without delaying start() itself.
       _log(LogLevel.warn, 'initial subscription not confirmed; attempting HTTP catch-up (${error.runtimeType})');
@@ -629,6 +657,7 @@ class InboundPipe {
     // A late confirmation from a retired session must not drain the server
     // into a new session (or into a cancelled fetch listener).
     if (_stopping || !identical(_fetchSub, ingest)) return 0;
+    if (!isDelivering) _awaitsChannel = _awaitsConfirmation = true;
     // What the first answer brought is still on the server until its acks are there: asking now would bring it all once more.
     await early.timeout(_reconnectDrainFallback, onTimeout: () {});
     // A fetch under way may have been answered before the subscription: never join it here.
@@ -684,9 +713,11 @@ class InboundPipe {
     _connectionEventsSub?.cancel();
     _connectionEventsSub = null;
     _cancelReconnectDrain();
+    _cancelRepeat();
     _wasRealtimeConnected = false;
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
+    _startedWithoutConnection = false;
     _dedup.stopEvictionTimer();
     _processTimer?.cancel();
     _processTimer = null;
@@ -780,9 +811,11 @@ class InboundPipe {
     await _connectionEventsSub?.cancel();
     _connectionEventsSub = null;
     _cancelReconnectDrain();
+    _cancelRepeat();
     _wasRealtimeConnected = false;
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
+    _startedWithoutConnection = false;
     try {
       await _fetchTransport?.dispose();
     } catch (_) {}
@@ -873,6 +906,8 @@ class InboundPipe {
   /// [start]'s crash recovery. When the store cannot write just then, the next pass tries again before it does anything else.
   Future<bool> _recover() async {
     try {
+      // AM-5664 — before its row is pending again, or nothing would say that it was refused.
+      if (_refusedNotKept.isNotEmpty && !await _keepAllRefused()) return false;
       final int requeued = await _store.requeueInFlight();
       _isRecovered = true;
       // AM-5355 — pending again. A parked one is still in the host's hand, so its time goes on.
@@ -1050,10 +1085,13 @@ class InboundPipe {
       case InboundTransportConnectionState.connecting:
       case InboundTransportConnectionState.disconnected:
         if (_realtimeEstablished) _realtimeInterrupted = true;
+        // Its return asks.
+        _cancelRepeat();
       case InboundTransportConnectionState.connected:
-        final bool reconnected = _realtimeInterrupted;
+        final bool reconnected = _realtimeInterrupted || _startedWithoutConnection;
         _realtimeEstablished = true;
         _realtimeInterrupted = false;
+        _startedWithoutConnection = false;
         if (!reconnected) return;
         // If a tick saw the socket read `false`, its rising edge is this same
         // reconnect: consume it, or it would fire a second round trip once this
@@ -1070,24 +1108,58 @@ class InboundPipe {
   /// its response and `subscription_succeeded`: Pusher drops it for want of a
   /// subscriber, and nothing fetches it until some later drain. The first
   /// realtime frame after the reconnect (for Pusher, `subscription_succeeded`
-  /// itself) fires it; [_reconnectDrainFallback] bounds the wait for a channel
-  /// that never confirms.
+  /// itself) fires it. [_reconnectDrainFallback] bounds the wait for a channel
+  /// that never confirms; one that confirms later is drained once more then.
   void _armReconnectDrain() {
+    _awaitsChannel = _awaitsConfirmation = true;
     _reconnectDrainTimer?.cancel();
-    _reconnectDrainTimer = Timer(_reconnectDrainFallback, _fireReconnectDrain);
+    _reconnectDrainTimer = Timer(_reconnectDrainFallback, () {
+      _reconnectDrainTimer = null;
+      if (!_stopping) _fetchAnew(reason: 'reconnect');
+    });
   }
 
-  /// AM-2711 — fires an armed reconnect drain; a no-op when none is armed.
-  void _fireReconnectDrain() {
-    if (_reconnectDrainTimer == null) return;
+  /// AM-2711 — the channel delivers: runs the drain that waited for it; a no-op when none did.
+  void _channelDelivers({required bool isConfirmation}) {
+    if (!_awaitsChannel && !(isConfirmation && _awaitsConfirmation)) return;
+    final bool isUnconfirmed = _awaitsConfirmation && !isConfirmation;
     _cancelReconnectDrain();
-    if (_stopping) return;
-    unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+    _awaitsConfirmation = isUnconfirmed;
+    if (!_stopping) _fetchAnew(reason: 'reconnect');
   }
 
   void _cancelReconnectDrain() {
     _reconnectDrainTimer?.cancel();
     _reconnectDrainTimer = null;
+    _awaitsChannel = _awaitsConfirmation = false;
+    _owesFetch = false;
+  }
+
+  /// AM-5699 — [result] was a failure: asks again by itself, unless another fetch comes before that or the pipe stops.
+  void _repeatLater(FetchDrainResult result) {
+    if (!result.canBeRepeated || _repeats == _kRepeatWaits.length || _stopping) return;
+    _repeatTimer = Timer(_kRepeatWaits[_repeats++] * (0.5 + _random.nextDouble()), () {
+      _repeatTimer = null;
+      // A connection that is gone asks when it is back.
+      if (_haltedForSuspend || _realtimeInterrupted || !_transport.isConnected) return;
+      unawaited(_maybeDrainFetchTransport(reason: 'again', isRepeat: true));
+    });
+  }
+
+  void _cancelRepeat() {
+    _repeatTimer?.cancel();
+    _repeatTimer = null;
+    _repeats = 0;
+  }
+
+  /// [_maybeDrainFetchTransport] for what may be newer than the answer to a fetch under way: it does not join that one but follows it, once
+  /// however often it is asked for meanwhile.
+  void _fetchAnew({required String reason}) {
+    if (_drainInFlight != null) {
+      _owesFetch = true;
+      return;
+    }
+    unawaited(_maybeDrainFetchTransport(reason: reason));
   }
 
   /// PRD-229 B2 — gated periodic tick. Skips the store pass (and its
@@ -1305,6 +1377,12 @@ class InboundPipe {
         return 0;
       }
 
+      // AM-5664 — first the refused events the store took no word about. When it still takes none, the next tick tries again.
+      if (_refusedNotKept.isNotEmpty && !await _keepAllRefused()) {
+        _maybeHasWork = _waitsForTick = true;
+        return 0;
+      }
+
       // PRD-224 C2 — sweep dispatched rows. Running the sweep at pass start
       // serializes it against the loop below by the processing lock. A crash
       // before it leaves the row in the store for [requeueInFlight] to
@@ -1462,7 +1540,12 @@ class InboundPipe {
         if (_haltedForSuspend) {
           _log(LogLevel.info, 'inbound pass halted after a claim for suspend: eventId=${entry.eventId} back to pending');
           try {
-            await _store.markRetryable(entry.eventId, attempts: entry.attempts, nextAttemptAt: nowMs, lastError: 'halted-for-suspend');
+            await _store.markRetryable(
+              entry.eventId,
+              attempts: entry.attempts,
+              nextAttemptAt: nowMs,
+              lastError: entry.lastError == _refusedTooLarge ? _refusedTooLarge : 'halted-for-suspend',
+            );
           } catch (error) {
             _log(LogLevel.warn, 'could not release a halted claim (stays processing): eventId=${entry.eventId} error=${error.runtimeType}');
           }
@@ -1536,6 +1619,14 @@ class InboundPipe {
 
           // Its key would be used, and nobody would get it.
           if (isOver()) break;
+
+          // AM-5664 — refused before, and only the host has not written it down. Never decoded again: that may fail in another way by now.
+          if (entry.lastError == _refusedTooLarge) {
+            if (await _refuseForGood(entry, isOver)) continue;
+            reached = entries.indexOf(entry);
+            _maybeHasWork = _waitsForTick = true;
+            break;
+          }
 
           // AM-2066 — read the retain gate ONCE per event and carry the
           // answer, instead of letting the pipe and the subscriber each
@@ -1694,6 +1785,14 @@ class InboundPipe {
             'rejected inbound event (quarantined): eventId=${entry.eventId} eventName=${entry.eventName} '
             'error=${rejection.runtimeType}',
           );
+          if (rejection.reason == DecodeRejectionReason.tooLarge) {
+            if (isOver()) break;
+            if (await _refuseForGood(entry, isOver)) continue;
+            // A store that cannot write now: stop here, as for one that cannot claim.
+            reached = entries.indexOf(entry);
+            _maybeHasWork = _waitsForTick = true;
+            break;
+          }
           // PRD-235 IT-2a — a genuine protocol rejection will never decode; keep
           // it quarantined (TTL-swept) for forensics instead of hard-deleting.
           await _store.markQuarantined(entry.eventId, lastError: 'decode-rejected: ${rejection.reason}');
@@ -1708,6 +1807,13 @@ class InboundPipe {
           // PRD-235 IT-2a — an unexpected (non-decrypt) error: retry a bounded
           // number of times, then quarantine. Never hard-delete a live message.
           if (isOver()) break;
+          if (entry.lastError == _refusedTooLarge) {
+            // AM-5664 — a store that failed on the way changes nothing about it.
+            if (await _keepRefused(entry, isOver, attempts: entry.attempts)) continue;
+            reached = entries.indexOf(entry);
+            _maybeHasWork = _waitsForTick = true;
+            break;
+          }
           await _retryOrQuarantine(entry, isOver, reason: 'error: $error');
         }
       }
@@ -2233,6 +2339,89 @@ class InboundPipe {
           _ackTerminalHole(entry);
         }
     }
+  }
+
+  static const String _tooLarge = 'decode-rejected: too large';
+
+  /// What a row says from the moment it is refused until the host has written it down.
+  static const String _refusedTooLarge = 'refused: $_tooLarge';
+
+  /// AM-5664 — refused events the store took no word about, with the tries so far. Their rows are still `processing`, which no pass reads,
+  /// so without this they would wait for the next [start], and one without its mark would be decoded again then.
+  final Map<String, (InboundEntry, int)> _refusedNotKept = <String, (InboundEntry, int)>{};
+
+  /// AM-5664 — [entry] was read and is over the size limit: the host is told once that it is lost for good, it is set aside, and the server
+  /// need not send it again. That it is final is written on its row before the host is asked, so no later decode decides about it. While the
+  /// host cannot write it down, the row stays; after [_maxInboundAttempts] tries and [_quarantineTtlMs] it is set aside all the same.
+  /// False when the store takes no word about it now ([_refusedNotKept]).
+  Future<bool> _refuseForGood(InboundEntry entry, bool Function() isOver) async {
+    final bool isMarked = entry.lastError == _refusedTooLarge;
+    // The tries before were of another kind.
+    int attempts = isMarked ? entry.attempts : 0;
+    final QuarantinedInboundEvent hole = QuarantinedInboundEvent(
+      eventId: entry.eventId,
+      senderAddr: entry.senderAddr,
+      eventName: entry.eventName,
+      reason: _tooLarge,
+      timestamp: entry.timestamp,
+      cleartextChatId: entry.cleartextChatId,
+      isFinal: true,
+    );
+    try {
+      if (!isMarked) {
+        final int nowMs = (await _clock.now()).millisecondsSinceEpoch;
+        await _store.markRetryable(entry.eventId, attempts: attempts, nextAttemptAt: nowMs, lastError: _refusedTooLarge);
+        if (isOver() || !await _store.markProcessing(entry.eventId)) return true;
+      }
+      // Only this counts as a try: a store that fails before it uses up none.
+      attempts++;
+      final bool isWrittenDown = await _persistBeforeQuarantine(hole, isOver);
+      if (isOver()) return true;
+      if (!isWrittenDown) {
+        final int age = (await _clock.now()).millisecondsSinceEpoch - entry.timestamp;
+        if (isOver()) return true;
+        if (attempts < _maxInboundAttempts || age <= _quarantineTtlMs) {
+          return await _keepRefused(entry, isOver, attempts: attempts);
+        }
+      }
+      await _store.markQuarantined(entry.eventId, lastError: _tooLarge);
+    } catch (error) {
+      _log(LogLevel.warn, 'a refused event cannot be written down: eventId=${entry.eventId} error=${error.runtimeType}');
+      return await _keepRefused(entry, isOver, attempts: attempts);
+    }
+    // The store was cleared meanwhile, or the host clears it now: nobody is told or answered for the account before.
+    if (isOver()) return true;
+    _onQuarantined?.call(hole);
+    if (!isOver()) _ackTerminalHole(entry);
+    return true;
+  }
+
+  /// AM-5664 — puts [entry], which was refused, back for a later try. When the store doesn't take that either, it is remembered in
+  /// [_refusedNotKept], and the next pass begins with it.
+  Future<bool> _keepRefused(InboundEntry entry, bool Function() isOver, {required int attempts}) async {
+    try {
+      await _reschedule(entry, attempts: math.min(attempts, _maxInboundAttempts - 1), reason: _refusedTooLarge);
+      return true;
+    } catch (error) {
+      if (!isOver()) _refusedNotKept[entry.eventId] = (entry, attempts);
+      _log(
+        LogLevel.warn,
+        'a refused event stays `processing` until the store can write: eventId=${entry.eventId} error=${error.runtimeType}',
+      );
+      return false;
+    }
+  }
+
+  /// False as soon as the store doesn't take one of them.
+  Future<bool> _keepAllRefused() async {
+    for (final (InboundEntry entry, int attempts) in _refusedNotKept.values.toList()) {
+      // The store was cleared meanwhile: it belongs to nobody any more.
+      bool isForgotten() => !_refusedNotKept.containsKey(entry.eventId);
+      if (isForgotten()) continue;
+      if (!await _keepRefused(entry, isForgotten, attempts: attempts)) return false;
+      _refusedNotKept.remove(entry.eventId);
+    }
+    return true;
   }
 
   /// AM-2611 — runs [_beforeQuarantine] for [hole]; false when it threw, in
@@ -3139,7 +3328,7 @@ class InboundPipe {
   /// AM-3269 — [reason] now also reaches the host metric sink as a
   /// dimension. Keep it a LOW-CARDINALITY label: never interpolate a call
   /// uuid, event id, chat id or any other per-occurrence value into it.
-  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit}) {
+  Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit, bool isRepeat = false}) {
     const FetchDrainResult notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
     final FetchInboundTransport? fetch = _fetchTransport;
     if (fetch == null) return Future<FetchDrainResult>.value(notAttempted);
@@ -3160,12 +3349,21 @@ class InboundPipe {
       _log(LogLevel.debug, 'fetch drain coalesced (in-flight): reason=$reason');
       return pending;
     }
+    if (!isRepeat) _cancelRepeat();
     final Future<FetchDrainResult> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
     _drainInFlight = started;
-    started.whenComplete(() {
-      if (identical(_drainInFlight, started)) _drainInFlight = null;
-      _passSoon();
-    });
+    unawaited(
+      started.then((FetchDrainResult result) {
+        if (identical(_drainInFlight, started)) _drainInFlight = null;
+        if (_owesFetch && _drainInFlight == null) {
+          _owesFetch = false;
+          unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+        } else {
+          _repeatLater(result);
+        }
+        _passSoon();
+      }),
+    );
     return started;
   }
 

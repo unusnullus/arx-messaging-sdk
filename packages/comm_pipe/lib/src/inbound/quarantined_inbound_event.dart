@@ -44,6 +44,10 @@ class QuarantinedInboundEvent {
   /// instead of losing the hole in a phantom 1:1.
   final String? cleartextChatId;
 
+  /// AM-5664: the event was read and refused, and would be refused again. The host
+  /// shows it as lost and doesn't ask its sender for it.
+  final bool isFinal;
+
   const QuarantinedInboundEvent({
     required this.eventId,
     required this.senderAddr,
@@ -52,5 +56,6 @@ class QuarantinedInboundEvent {
     required this.timestamp,
     this.groupId,
     this.cleartextChatId,
+    this.isFinal = false,
   });
 }

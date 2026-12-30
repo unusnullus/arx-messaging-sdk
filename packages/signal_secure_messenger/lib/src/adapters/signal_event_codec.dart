@@ -151,6 +151,8 @@ class SignalEventCodec implements StoringEventCodec {
         return DecodeRejectionReason.plaintextOnEncryptedType;
       case signal_crypto.DecodeRejectionReason.malformedPlaintext:
         return DecodeRejectionReason.malformedPlaintext;
+      case signal_crypto.DecodeRejectionReason.tooLarge:
+        return DecodeRejectionReason.tooLarge;
     }
   }
 }

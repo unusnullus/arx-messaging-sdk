@@ -1306,8 +1306,9 @@
       "source_path": "packages/comm_pipe/lib/src/codec/decode_rejected_exception.dart",
       "path": "packages/comm_pipe/lib/src/codec/decode_rejected_exception.dart",
       "source_sha256": "c6eb8215e73824a660e3d3d55a94dca6aaa522a12349929ae59373bc29d69512",
-      "candidate_sha256": "c6eb8215e73824a660e3d3d55a94dca6aaa522a12349929ae59373bc29d69512",
-      "adaptation": null
+      "candidate_sha256": "5cd1ff5e55441bdec5d11272509be203770bada4c3f3185456864f8adf1043ee",
+      "adaptation": null,
+      "sdk_change": "AM-5664: A reason for a payload over the size limit."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/codec/event_codec.dart",
@@ -1369,10 +1370,10 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/inbound/inbound_pipe.dart",
       "source_sha256": "80facb0730355af85c814e8458e6a4f64097892a7f7f56a3007a6303a70c1a56",
-      "candidate_sha256": "59cd01a2ef1ee04949105875c2722943eb146a2156a482abf44c53128b0a24e3",
+      "candidate_sha256": "23d60a6d88e67642d0157d932727e3c27e6ddb652fb826d671a2af78fe507385",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook. AM-5355: An arrival starts a pass at once, 250 ms after the pass before it at the earliest. What was handed over with nothing to confirm it stays in hand for a second at least, and only other passes than those of an arrival take it out. AM-5356: A start asks the server for what waits beside the connection, and once more after the subscription. AM-5356: The host is asked what its push handler took when a pass takes events up, once for the batch and not while they are stored; it can get ready before each one. AM-5518: Events of a type marked momentary (EventType.momentary) stay in memory: sent at most once behind the stored ones, handed over in their place among the stored ones, never written. AM-5356: The pipe's own fetches may take two minutes; a caller who joins one waits ten seconds."
+      "sdk_change": "AM-4509: optional wasHandledElsewhere probe (an event the host's push handler already took is retired undecoded, its ACK re-sent) and optional acquireDecodeLease (the host's lease around a decode pass; a pass without it is skipped, never run without it). AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5288: Claim an inbound event when its turn comes. A claim that fails ends the batch and leaves the rows before it settled; shutdown and suspend are asked again after a claim; nothing is processed until the start has recovered. AM-5301: Park durable content the host lets be kept before the key that decoded it is settled; count only the oldest parked envelope per process. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5290: Keep the delays only when the heartbeat rebuilds. Look a parked entry up again after the host was asked about its hole, ask for a refused decode lease again at the next tick, parked entries first, and write nothing later while the pipe is stopped. AM-5372: Fail a wait on a stopped pipe instead of connecting. AM-5372: End a start that a stop or a newer start overtook. AM-5355: An arrival starts a pass at once, 250 ms after the pass before it at the earliest. What was handed over with nothing to confirm it stays in hand for a second at least, and only other passes than those of an arrival take it out. AM-5356: A start asks the server for what waits beside the connection, and once more after the subscription. AM-5356: The host is asked what its push handler took when a pass takes events up, once for the batch and not while they are stored; it can get ready before each one. AM-5518: Events of a type marked momentary (EventType.momentary) stay in memory: sent at most once behind the stored ones, handed over in their place among the stored ones, never written. AM-5356: The pipe's own fetches may take two minutes; a caller who joins one waits ten seconds. AM-5699: What was sent before the channel delivers is fetched: a sign-in later than the wait asks once more, and a fetch asked for beside a running one follows it. AM-5699: A fetch that failed without an answer or with a 5xx is repeated twice at most, after about 2 s and 10 s, spread; another fetch, a stop or a lost connection ends that. AM-5664: An event over the size limit is reported to the host once as final, set aside and acknowledged, also when the store fails at any step of it."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/inbound_queue_settlement.dart",
@@ -1393,8 +1394,9 @@
       "source_path": "packages/comm_pipe/lib/src/inbound/quarantined_inbound_event.dart",
       "path": "packages/comm_pipe/lib/src/inbound/quarantined_inbound_event.dart",
       "source_sha256": "5c62ff732bd4bfbb84dfdfe640c9d69b0dd65f0ca90085146b68e80d14e7e6a6",
-      "candidate_sha256": "5c62ff732bd4bfbb84dfdfe640c9d69b0dd65f0ca90085146b68e80d14e7e6a6",
-      "adaptation": null
+      "candidate_sha256": "8d6b1a54e4841a5deebc3cd629c0708c91de0d56fc7b51bab8e2d3efc35f61e7",
+      "adaptation": null,
+      "sdk_change": "AM-5664: Whether a lost event is final."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/inbound/receive_context_binding.dart",
@@ -1505,9 +1507,9 @@
       "source_path": "packages/comm_pipe/lib/src/transport/fetch_drain_result.dart",
       "path": "packages/comm_pipe/lib/src/transport/fetch_drain_result.dart",
       "source_sha256": "9bd65358ad61045e77f1584ac2513d46438749b0d2c49d0ebc580cc013734f57",
-      "candidate_sha256": "2e25089949c9e8d59565d78be8edddefe5d5974d3c226cec11be97988afcc45a",
+      "candidate_sha256": "34507456713f11bcdf5f7c502385e6d220e60cc873fa05ae6559c1f3436847d8",
       "adaptation": null,
-      "sdk_change": "AM-5356: Name the ends of a fetch by its time limit and by a repeated place."
+      "sdk_change": "AM-5356: Name the ends of a fetch by its time limit and by a repeated place. AM-5699: A fetch that failed without an answer or with a 5xx is repeated twice at most, after about 2 s and 10 s, spread; another fetch, a stop or a lost connection ends that."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/transport/fetch_inbound_transport.dart",
@@ -1951,10 +1953,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "ae7bd8b51987aa2915dd924b33d39a79857b6e275f9ccf95a5ddb028eafdb9a4",
+      "candidate_sha256": "c01246ac9b5ceb6f9d5cb4b666dcf0d24af2e4e02c296f4ba1467bd025b535aa",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5356: A start fetches twice: beside the connection and after the subscription."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5356: A start fetches twice: beside the connection and after the subscription. AM-5664: Cover an event over the size limit."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -2507,8 +2509,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/event_decode_rejected.dart",
       "path": "packages/signal_crypto/lib/src/codec/event_decode_rejected.dart",
       "source_sha256": "2bf7e40af4e0792ecb508585636ce1de2910eb9a3b52e29760c13c79c4b42d58",
-      "candidate_sha256": "2bf7e40af4e0792ecb508585636ce1de2910eb9a3b52e29760c13c79c4b42d58",
-      "adaptation": null
+      "candidate_sha256": "298037be6adca79accbac1c483bb3e0b8e2cf79675e2f595a75de103d91514ed",
+      "adaptation": null,
+      "sdk_change": "AM-5664: A reason for a payload over the size limit."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/group_message_frame.dart",
@@ -2536,8 +2539,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode_io.dart",
       "path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode_io.dart",
       "source_sha256": "5d9465a67c27ff962c7994155e72583cefe34ef4cfebee6924e72d25df73aef7",
-      "candidate_sha256": "5d9465a67c27ff962c7994155e72583cefe34ef4cfebee6924e72d25df73aef7",
-      "adaptation": null
+      "candidate_sha256": "2f90e6d9b79dc0e406f4c264c4612d1f31a5a6d6e8f78511c3153ccc6137cc76",
+      "adaptation": null,
+      "sdk_change": "AM-5664: Decompress through the native gzip arm, which holds the size limit."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/payload_decode/compressed_json_decode_web.dart",
@@ -2558,9 +2562,9 @@
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "183c995e5fba59fcab19d6118939126124055cb931f410f25d6ac324e18aa47c",
+      "candidate_sha256": "61acb47ce3d2ba4a485dba2c0181cca178ed5afcb78150a8f3591c6dcb428927",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5664: Refuse a payload over the size limit."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/codec/signal_message_type.dart",
@@ -2938,8 +2942,9 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/compression_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/compression_service.dart",
       "source_sha256": "d7511aee60d70707e96e10b590da70cf6886696dae2ab769fc20cacde9fb072b",
-      "candidate_sha256": "d7511aee60d70707e96e10b590da70cf6886696dae2ab769fc20cacde9fb072b",
-      "adaptation": null
+      "candidate_sha256": "3e0cc685c13b7cad2f948bbc5e2cba645dc871dae46578efa7841648e74052be",
+      "adaptation": null,
+      "sdk_change": "AM-5664: Export the size limit."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/decrypt_failure_classifier.dart",
@@ -2997,15 +3002,17 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/gzip/gzip_platform_io.dart",
       "path": "packages/signal_crypto/lib/src/protocol/gzip/gzip_platform_io.dart",
       "source_sha256": "d9defc7e093fd54bb3811b8095968315ce8c0a9d0728106cbbcdf2cc30de5436",
-      "candidate_sha256": "d9defc7e093fd54bb3811b8095968315ce8c0a9d0728106cbbcdf2cc30de5436",
-      "adaptation": null
+      "candidate_sha256": "93b8dcceadaa664d62f2666f45c89555a35595f769807fe8ec7ef698f7c01cfb",
+      "adaptation": null,
+      "sdk_change": "AM-5664: Decompress in pieces, up to the size limit."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/gzip/gzip_platform_web.dart",
       "path": "packages/signal_crypto/lib/src/protocol/gzip/gzip_platform_web.dart",
       "source_sha256": "2329612ed47bf2670a0f7bca69ea91f16d136833c7b0728f79328fd5c2d0f4ee",
-      "candidate_sha256": "2329612ed47bf2670a0f7bca69ea91f16d136833c7b0728f79328fd5c2d0f4ee",
-      "adaptation": null
+      "candidate_sha256": "5d43301e6a785eeeed1129e412b14bf8cee6add3c35176e51e63a69c661b82b8",
+      "adaptation": null,
+      "sdk_change": "AM-5664: Decompress up to the size limit shared with the native arm."
     },
     {
       "source_path": "packages/signal_crypto/lib/src/protocol/rust_signal_engine.dart",
@@ -3671,8 +3678,9 @@
       "source_path": "packages/signal_crypto/test/protocol/gzip_platform_test.dart",
       "path": "packages/signal_crypto/test/protocol/gzip_platform_test.dart",
       "source_sha256": "2bf5fc74eb033dccc6bbb064ec1d1ee42b9a7c8409100f0442f455047fe60e83",
-      "candidate_sha256": "2bf5fc74eb033dccc6bbb064ec1d1ee42b9a7c8409100f0442f455047fe60e83",
-      "adaptation": null
+      "candidate_sha256": "94e27516bab34157ac29d7a9b909da2a06faa1e6f05aa3da82ea00b1f11cd1c1",
+      "adaptation": null,
+      "sdk_change": "AM-5664: The shared size limit instead of the web arm's own."
     },
     {
       "source_path": "packages/signal_crypto/test/protocol/per_key_mutex_test.dart",
@@ -3960,9 +3968,9 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/signal_event_codec.dart",
       "source_sha256": "098c4c014dc09ab1d688a733a38170df85fe4e7e55d10e724555f0dce2b6e6b6",
-      "candidate_sha256": "d5c1b01ec17ea19883380bafd2057ca2de9d37d72b35e014e6a21bf73f6c8124",
+      "candidate_sha256": "4ce9eb2c673a0f84a030539179452834c100064052b032f608c105eca94ce490",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5301: Let durable content be stored before the one-time key that decoded it is settled."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5664: Map the reason for a payload over the size limit."
     },
     {
       "source_path": "packages/signal_secure_messenger/lib/src/di/secure_messenger_di.dart",
@@ -4183,9 +4191,9 @@
       "source_path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "path": "packages/signal_secure_messenger/test/adapters/signal_event_codec_test.dart",
       "source_sha256": "a85425b49c934513a8d08dec5f6314b1414868b049c6d4a900e37b99350759c6",
-      "candidate_sha256": "aaef39f220b50f3a47ed4362a97ffa25460ecf6e8797f3ab1882003ddd405b40",
+      "candidate_sha256": "b51de98c31a1de7341fea5b737fc0f28f7a8fbbaa8d2c82fba22ae0470f4791a",
       "adaptation": null,
-      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5076: peers publish Kyber prekeys; new sessions without one are refused."
+      "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5076: peers publish Kyber prekeys; new sessions without one are refused. AM-5664: Cover a payload over the size limit."
     },
     {
       "source_path": "packages/signal_secure_messenger/test/di/comm_pipe_config_passthrough_test.dart",

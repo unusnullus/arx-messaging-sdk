@@ -1,7 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
+
+import '../../protocol/gzip/gzip_platform_io.dart';
 
 /// PRD-141 Phase D2 — compressed-payload size (bytes) at/above which the
 /// post-decrypt `gunzip → utf8 → jsonDecode` runs on a worker isolate instead
@@ -15,7 +16,7 @@ const int _kOffIsolateDecodeThresholdBytes = 16 * 1024;
 /// followed by utf8 + JSON decode. Kept top-level (capturing only its
 /// argument) so it is safe to hand to [Isolate.run].
 Map<String, dynamic> _decompressAndDecodeJson(Uint8List compressed) {
-  final List<int> decompressed = gzip.decode(compressed);
+  final Uint8List decompressed = gzipDecodeBytes(compressed);
   final String jsonString = utf8.decode(decompressed);
   return jsonDecode(jsonString) as Map<String, dynamic>;
 }

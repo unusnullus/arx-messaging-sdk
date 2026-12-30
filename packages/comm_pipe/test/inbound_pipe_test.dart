@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:comm_pipe/comm_pipe.dart';
 import 'fixtures/test_event_types.dart';
@@ -1921,6 +1922,398 @@ void main() {
       });
     });
 
+    group('AM-5664 — an event over the size limit is refused for good', () {
+      InboundPipe build(
+        List<QuarantinedInboundEvent> before,
+        List<QuarantinedInboundEvent> reported, {
+        bool Function()? isFailing,
+        void Function()? onReported,
+      }) => InboundPipe(
+        transport: transport,
+        store: store,
+        codecs: codecs,
+        dispatcher: dispatcher,
+        ackOutbound: ackOutbound,
+        clock: clock,
+        registry: kTestEventTypeRegistry,
+        ackAfterDecode: () => true,
+        awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
+        wasContentCommitted: (String _) async => false,
+        beforeQuarantine: (QuarantinedInboundEvent e) async {
+          before.add(e);
+          if (isFailing?.call() ?? false) throw StateError('placeholder write failed');
+        },
+        onQuarantined: (QuarantinedInboundEvent e) {
+          reported.add(e);
+          onReported?.call();
+        },
+      );
+      InboundEntry event(String id, {String data = 'large', int attempts = 0}) => InboundEntry(
+        eventId: id,
+        eventName: 'direct_message',
+        rawData: data,
+        senderAddr: 'peer::d1',
+        timestamp: clock.nowMs,
+        attempts: attempts,
+        cleartextChatId: 'c1',
+      );
+      InboundEntry row(String id) => store.inbound.singleWhere((InboundEntry e) => e.eventId == id);
+      List<String> acked() => <String>[
+        for (final batch in ackTransport.sentBatches)
+          for (final ack in batch)
+            if (ack.type == EventType.commPipeAck.wireValue) ack.encodedPayload,
+      ];
+
+      test('it is reported once as final, set aside and acknowledged, and what follows it is handed over', () async {
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        final List<String> received = <String>[];
+        dispatcher.subscribe(EventChannel.message).listen((Envelope e) => received.add(e.id));
+        final InboundPipe pipe2 = build(before, reported);
+        store.inbound.addAll(<InboundEntry>[event('big'), event('next', data: '{"text":"ok"}')]);
+
+        await pipe2.processQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        for (final List<QuarantinedInboundEvent> told in <List<QuarantinedInboundEvent>>[before, reported]) {
+          expect(told.single.eventId, 'big');
+          expect(told.single.isFinal, isTrue);
+          expect(told.single.cleartextChatId, 'c1');
+        }
+        expect(row('big').status, InboundEntryStatus.failed);
+        expect(row('big').attempts, 0, reason: 'never tried again');
+        expect(received, <String>['next']);
+        expect(acked().join(), contains('big'), reason: 'the server need not send it again');
+
+        clock.advance(const Duration(hours: 1));
+        await pipe2.processQueue();
+        expect(before, hasLength(1));
+        pipe2.dispose();
+      });
+
+      test('a host that cannot write yet is asked again, nothing is acknowledged before, and what follows is handed over', () async {
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        bool failing = true;
+        final InboundPipe pipe2 = build(before, reported, isFailing: () => failing);
+        final List<String> received = <String>[];
+        dispatcher.subscribe(EventChannel.message).listen((Envelope e) => received.add(e.id));
+        store.inbound.addAll(<InboundEntry>[event('big'), event('next', data: '{"text":"ok"}')]);
+
+        for (int pass = 0; pass < 12; pass++) {
+          await pipe2.processQueue();
+          expect(row('big').status, InboundEntryStatus.pending, reason: 'kept while the host fails, pass $pass');
+          clock.advance(const Duration(hours: 1));
+        }
+        expect(reported, isEmpty);
+        expect(received, <String>['next']);
+        expect(acked().join(), isNot(contains('big')));
+
+        failing = false;
+        await pipe2.processQueue();
+        expect(before, hasLength(13));
+        expect(before.every((QuarantinedInboundEvent e) => e.isFinal), isTrue);
+        expect(reported.single.isFinal, isTrue);
+        expect(row('big').status, InboundEntryStatus.failed);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(acked().join(), contains('big'));
+        pipe2.dispose();
+      });
+
+      test('one that waited long for another reason gets its own tries', () async {
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(before, <QuarantinedInboundEvent>[], isFailing: () => true);
+        store.inbound.add(event('big', attempts: 7));
+        clock.advance(const Duration(days: 8));
+
+        for (int tries = 1; tries <= 7; tries++) {
+          await pipe2.processQueue();
+          expect(before, hasLength(tries));
+          expect(row('big').status, InboundEntryStatus.pending, reason: 'try $tries');
+          clock.advance(const Duration(hours: 1));
+        }
+        await pipe2.processQueue();
+        expect(before, hasLength(8));
+        expect(row('big').status, InboundEntryStatus.failed);
+        pipe2.dispose();
+      });
+
+      test('that it is refused is on its row before the host is asked, and the next pipe asks without a decode', () async {
+        final _TooLargeCodec codec = _TooLargeCodec();
+        codecs.register(TestEventTypes.directMessage, codec);
+        store.inbound.add(event('big'));
+        final Completer<String?> asked = Completer<String?>();
+        final InboundPipe ended = build(
+          <QuarantinedInboundEvent>[],
+          <QuarantinedInboundEvent>[],
+          isFailing: () {
+            asked.complete(row('big').lastError);
+            return true;
+          },
+        );
+        await ended.processQueue();
+        expect(await asked.future, contains('refused'));
+        ended.dispose();
+        clock.advance(const Duration(hours: 1));
+
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(before, <QuarantinedInboundEvent>[]);
+        await pipe2.processQueue();
+        expect(before.single.isFinal, isTrue);
+        expect(codec.decodes, 1);
+        pipe2.dispose();
+      });
+
+      test('a store that fails as it is set aside changes nothing: it stays refused, and is final when it works again', () async {
+        final _FailingQuarantine failing = store = _FailingQuarantine();
+        final _TooLargeCodec codec = _TooLargeCodec();
+        codecs.register(TestEventTypes.directMessage, codec);
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        bool isHostFailing = true;
+        final InboundPipe pipe2 = build(before, reported, isFailing: () => isHostFailing);
+        store.inbound.add(event('big'));
+        await pipe2.processQueue();
+        isHostFailing = false;
+        for (int pass = 0; pass < 10; pass++) {
+          clock.advance(const Duration(hours: 1));
+          await pipe2.processQueue();
+          expect(row('big').status, InboundEntryStatus.pending, reason: 'pass $pass');
+        }
+        failing.isFailing = false;
+        clock.advance(const Duration(hours: 1));
+        await pipe2.processQueue();
+        expect(codec.decodes, 1);
+        expect(before.every((QuarantinedInboundEvent e) => e.isFinal), isTrue);
+        expect(reported.single.isFinal, isTrue);
+        expect(row('big').status, InboundEntryStatus.failed);
+        pipe2.dispose();
+      });
+
+      for (final (String span, int failures) in <(String, int)>[('for one write', 1), ('for a while', 1 << 30)]) {
+        test('a store that fails $span at the very first refusal: it goes on when the store works again, without a restart', () async {
+          final _FailingWrites failing = store = _FailingWrites();
+          final _TooLargeCodec codec = _TooLargeCodec();
+          codecs.register(TestEventTypes.directMessage, codec);
+          final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+          final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+          final List<String> received = <String>[];
+          dispatcher.subscribe(EventChannel.message).listen((Envelope e) => received.add(e.id));
+          final InboundPipe pipe2 = build(before, reported);
+          store.inbound.addAll(<InboundEntry>[event('big'), event('next', data: '{"text":"ok"}')]);
+
+          failing.failures = failures;
+          for (int pass = 0; pass < 3; pass++) {
+            await pipe2.processQueue();
+            clock.advance(const Duration(hours: 1));
+          }
+          if (failures > 3) {
+            expect(before, isEmpty, reason: 'nobody is told before it is on its row');
+            expect(acked().join(), isNot(contains('big')));
+            failing.failures = 0;
+            for (int pass = 0; pass < 2; pass++) {
+              await pipe2.processQueue();
+              clock.advance(const Duration(hours: 1));
+            }
+          }
+
+          expect(codec.decodes, 1, reason: 'never opened again');
+          expect(before.single.isFinal, isTrue);
+          expect(reported.single.isFinal, isTrue);
+          expect(row('big').status, InboundEntryStatus.failed);
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(received, <String>['next']);
+          expect(acked().join(), contains('big'));
+          pipe2.dispose();
+        });
+      }
+
+      test('a pipe that is started again before the store took a word about it does not open it again', () async {
+        final _FailingWrites failing = store = _FailingWrites()..failures = 1 << 30;
+        final _TooLargeCodec codec = _TooLargeCodec();
+        codecs.register(TestEventTypes.directMessage, codec);
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(<QuarantinedInboundEvent>[], reported);
+        store.inbound.add(event('big'));
+        await pipe2.processQueue();
+
+        // The store still fails at the start, and works a moment later.
+        await pipe2.start();
+        await pipe2.processQueue();
+        expect(codec.decodes, 1);
+        failing.failures = 0;
+        for (int pass = 0; pass < 2; pass++) {
+          await pipe2.processQueue();
+          clock.advance(const Duration(hours: 1));
+        }
+        await pipe2.processQueue();
+        expect(codec.decodes, 1, reason: 'never opened again');
+        expect(reported.single.isFinal, isTrue);
+        expect(row('big').status, InboundEntryStatus.failed);
+        pipe2.dispose();
+      });
+
+      test('one the store took no word about is forgotten when the store is cleared', () async {
+        final _FailingWrites failing = store = _FailingWrites()..failures = 1 << 30;
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final InboundPipe pipe2 = build(<QuarantinedInboundEvent>[], <QuarantinedInboundEvent>[]);
+        store.inbound.add(event('big'));
+        await pipe2.processQueue();
+        expect(failing.asked, contains('big'));
+
+        // Once in the middle of a try that fails, and nothing of it comes back.
+        final Future<void> pass = pipe2.processQueue();
+        failing.onAsked = pipe2.discardRunning;
+        await pass;
+        failing
+          ..onAsked = null
+          ..asked.clear();
+        await pipe2.processQueue();
+        expect(failing.asked, isEmpty, reason: 'it belongs to nobody any more');
+        pipe2.dispose();
+      });
+
+      test('one whose store is cleared as it is set aside is told to nobody and not acknowledged', () async {
+        final _FailingWrites clearing = store = _FailingWrites();
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(<QuarantinedInboundEvent>[], reported);
+        store.inbound.add(event('big'));
+        // The second write is the one that sets it aside.
+        clearing.onAsked = () {
+          if (clearing.asked.length == 2) pipe2.discardRunning();
+        };
+
+        await pipe2.processQueue();
+        await ackOutbound.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(clearing.asked, hasLength(2));
+        expect(reported, isEmpty);
+        expect(acked(), isEmpty);
+        pipe2.dispose();
+      });
+
+      test('one whose store is cleared while the host writes it down is not written, told or acknowledged', () async {
+        for (final bool isFailing in <bool>[false, true]) {
+          final _FailingWrites watched = store = _FailingWrites();
+          codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+          final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+          late final InboundPipe pipe2;
+          pipe2 = build(
+            <QuarantinedInboundEvent>[],
+            reported,
+            isFailing: () {
+              pipe2.discardRunning();
+              return isFailing;
+            },
+          );
+          store.inbound.add(event('big'));
+
+          await pipe2.processQueue();
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(watched.asked, hasLength(1), reason: 'only that it is refused, before the host was asked');
+          expect(reported, isEmpty);
+          expect(acked(), isEmpty);
+          pipe2.dispose();
+        }
+      });
+
+      test('a host that clears the store when it is told gets no acknowledgement sent', () async {
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        late final InboundPipe pipe2;
+        pipe2 = build(<QuarantinedInboundEvent>[], reported, onReported: () => pipe2.discardRunning());
+        store.inbound.add(event('big'));
+
+        await pipe2.processQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(reported, hasLength(1));
+        expect(acked(), isEmpty);
+        pipe2.dispose();
+      });
+
+      test('a store that fails before the host is asked uses up none of its tries', () async {
+        store = _FailingWrites()..failures = 2;
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(before, <QuarantinedInboundEvent>[], isFailing: () => true);
+        store.inbound.add(event('big'));
+        clock.advance(const Duration(days: 8));
+        for (int pass = 0; pass < 12; pass++) {
+          await pipe2.processQueue();
+          clock.advance(const Duration(hours: 1));
+        }
+        expect(before, hasLength(8));
+        expect(store.inbound, isEmpty, reason: 'set aside, and older than what is kept');
+        pipe2.dispose();
+      });
+
+      test('a store that fails altogether at a later try: it goes on when the store works again, without a restart', () async {
+        final _FailingWrites failing = store = _FailingWrites();
+        final _TooLargeCodec codec = _TooLargeCodec();
+        codecs.register(TestEventTypes.directMessage, codec);
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        bool isHostFailing = true;
+        final InboundPipe pipe2 = build(before, reported, isFailing: () => isHostFailing);
+        store.inbound.add(event('big'));
+        await pipe2.processQueue();
+        expect(row('big').lastError, contains('refused'));
+
+        isHostFailing = false;
+        failing.failures = 1 << 30;
+        for (int pass = 0; pass < 3; pass++) {
+          clock.advance(const Duration(hours: 1));
+          await pipe2.processQueue();
+        }
+        expect(reported, isEmpty);
+        failing.failures = 0;
+        for (int pass = 0; pass < 2; pass++) {
+          clock.advance(const Duration(hours: 1));
+          await pipe2.processQueue();
+        }
+        expect(codec.decodes, 1);
+        expect(reported.single.isFinal, isTrue);
+        expect(row('big').status, InboundEntryStatus.failed);
+        pipe2.dispose();
+      });
+
+      test('a host that never can is not asked for ever: after seven days it is set aside', () async {
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(before, <QuarantinedInboundEvent>[], isFailing: () => true);
+        store.inbound.add(event('big'));
+
+        for (int pass = 0; pass < 10; pass++) {
+          await pipe2.processQueue();
+          clock.advance(const Duration(hours: 1));
+        }
+        expect(before, hasLength(10));
+        expect(row('big').status, InboundEntryStatus.pending);
+
+        clock.advance(const Duration(days: 7));
+        await pipe2.processQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(before, hasLength(11));
+        expect(row('big').status, InboundEntryStatus.failed);
+        expect(acked().join(), contains('big'));
+        pipe2.dispose();
+      });
+
+      test('any other lost event is not final', () async {
+        codecs.register(TestEventTypes.directMessage, _QuarantineCodec());
+        final List<QuarantinedInboundEvent> before = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(before, <QuarantinedInboundEvent>[]);
+        store.inbound.add(event('lost'));
+        await pipe2.processQueue();
+        expect(before.single.isFinal, isFalse);
+        pipe2.dispose();
+      });
+    });
+
     group('PRD-235 IT-8 — onQuarantined callback', () {
       test('fires for a decrypt-quarantine, carrying the event id + sender + timestamp', () async {
         final List<QuarantinedInboundEvent> quarantined = <QuarantinedInboundEvent>[];
@@ -3239,6 +3632,66 @@ class _GroupDuplicateCodec implements EventCodec {
   }) async => throw CodecDecryptFailure(retryClass: InboundRetryClass.duplicate, reason: 'group-dup', groupId: groupId);
 }
 
+/// Refuses `large` as too large each time. Anything else is JSON.
+final class _FailingQuarantine extends InMemoryEventStore {
+  bool isFailing = true;
+
+  @override
+  Future<void> markQuarantined(String eventId, {required String lastError}) async {
+    if (isFailing) throw StateError('the store cannot write');
+    return super.markQuarantined(eventId, lastError: lastError);
+  }
+}
+
+/// Claims an event and then takes no word about it, [failures] times.
+final class _FailingWrites extends InMemoryEventStore {
+  int failures = 0;
+
+  final List<String> asked = <String>[];
+  void Function()? onAsked;
+
+  void _fail(String eventId) {
+    asked.add(eventId);
+    onAsked?.call();
+    if (failures > 0) {
+      failures--;
+      throw StateError('the store cannot write');
+    }
+  }
+
+  @override
+  Future<void> markRetryable(String eventId, {required int attempts, required int nextAttemptAt, required String lastError}) async {
+    _fail(eventId);
+    return super.markRetryable(eventId, attempts: attempts, nextAttemptAt: nextAttemptAt, lastError: lastError);
+  }
+
+  @override
+  Future<void> markQuarantined(String eventId, {required String lastError}) async {
+    _fail(eventId);
+    return super.markQuarantined(eventId, lastError: lastError);
+  }
+}
+
+/// Its key is used by the first decode, as on a store without transactions.
+class _TooLargeCodec implements EventCodec {
+  int decodes = 0;
+
+  @override
+  Future<String> encode(Map<String, dynamic> payload, {required String recipientId, required EventType type}) async => '{}';
+
+  @override
+  Future<Map<String, dynamic>> decode(
+    String encodedPayload, {
+    required String senderId,
+    required EventType type,
+    String? encryptionType,
+  }) async {
+    if (encodedPayload != 'large') return jsonDecode(encodedPayload) as Map<String, dynamic>;
+    if (++decodes > 1) throw const CodecDecryptFailure(retryClass: InboundRetryClass.duplicate, reason: 'decrypted before');
+    throw DecodeRejectedException(reason: DecodeRejectionReason.tooLarge, eventType: type.wireValue);
+  }
+}
+
 class _RejectionCodec implements EventCodec {
   @override
   Future<String> encode(Map<String, dynamic> payload, {required String recipientId, required EventType type}) async => '{}';
@@ -3260,6 +3713,8 @@ final class _MutableClock implements Clock {
   DateTime _now;
 
   void advance(Duration d) => _now = _now.add(d);
+
+  int get nowMs => _now.millisecondsSinceEpoch;
 
   @override
   Future<DateTime> now() async => _now;

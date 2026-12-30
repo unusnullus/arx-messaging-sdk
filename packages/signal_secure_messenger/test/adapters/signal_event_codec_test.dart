@@ -250,6 +250,19 @@ void main() {
       );
     });
 
+    test('AM-5664: a payload over the size limit reaches the pipe as its own rejection', () async {
+      final String encoded = await pair.aliceEventCodec.encode(
+        <String, dynamic>{'msg': 'a' * kMaxUnpackedBytes},
+        recipientId: _kBobPeerId,
+        type: TestEventTypes.directMessage,
+      );
+
+      await expectLater(
+        pair.bobEventCodec.decode(encoded, senderId: _kAlicePeerId, type: TestEventTypes.directMessage),
+        throwsA(isA<DecodeRejectedException>().having((DecodeRejectedException e) => e.reason.name, 'reason', 'tooLarge')),
+      );
+    });
+
     test('plaintext event types pass through without Signal encryption', () async {
       // Build a fresh pair whose policy treats `low_prekeys_count` as
       // plaintext. This pins that `EncryptionPolicy.shouldEncrypt`
