@@ -174,6 +174,31 @@ void main() {
     });
   });
 
+  test('a reconnect shares the long limit of a queued fetch', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 1);
+      unawaited(pipe.drainPending());
+      async.elapse(const Duration(milliseconds: 100));
+
+      socket.emitConnectionEvent(InboundTransportConnectionState.connecting);
+      socket.emitConnectionEvent(InboundTransportConnectionState.connected);
+      async.flushMicrotasks();
+      server
+        ..answerAfter = const Duration(seconds: 7)
+        ..waiting.add(_text('later', 1));
+      int? count;
+      unawaited(pipe.drainPending().then((int value) => count = value));
+      socket.emit(const RawInboundEvent(id: 'ok', name: 'pusher:subscription_succeeded', data: '{}', senderAddr: 'server', timestamp: 1));
+
+      async.elapse(const Duration(seconds: 8));
+      expect(shown, <String>['later']);
+      expect(count, 1);
+      expect(server.asked, 4);
+    });
+  });
+
   for (final (String action, void Function(InboundPipe) cancel) in <(String, void Function(InboundPipe))>[
     ('a stop', (InboundPipe pipe) => pipe.stop()),
     ('a suspend', (InboundPipe pipe) => pipe.haltForSuspend()),
@@ -444,7 +469,7 @@ void main() {
         expect(count, isNull);
         async.elapse(const Duration(milliseconds: 200));
         expect(count, 0);
-        expect(timed.limits, <Duration>[const Duration(minutes: 2), const Duration(seconds: 5)]);
+        expect(timed.limits, <Duration>[const Duration(minutes: 2), const Duration(minutes: 2)]);
       });
     });
   });
@@ -512,6 +537,10 @@ class _Server implements FetchInboundTransport {
   Future<FetchDrainResult> drainPending({Duration timeout = const Duration(seconds: 10)}) async {
     asked++;
     onAsked?.call();
+    if (answerAfter > timeout) {
+      await Future<void>.delayed(timeout);
+      return const FetchDrainResult(outcome: FetchDrainOutcome.timedOut, errorKind: 'overallLimit');
+    }
     final bool fails = failures > 0;
     if (fails) failures--;
     final List<RawInboundEvent> answer = List<RawInboundEvent>.of(waiting);

@@ -197,7 +197,7 @@ class InboundPipe {
   static const String _kConfirmation = 'pusher:subscription_succeeded';
 
   /// AM-5699 — one more fetch is due after the one under way; see [_fetchAnew].
-  ({Completer<FetchDrainResult> completion, String reason, Duration timeout})? _owesFetch;
+  ({Completer<FetchDrainResult> completion, String reason})? _owesFetch;
 
   /// AM-5699 — the waits before a fetch that failed is repeated, each up to half shorter or longer: when the server fails, it fails for all
   /// at once, and they must not all be back in the same second.
@@ -1161,8 +1161,8 @@ class InboundPipe {
   /// [_maybeDrainFetchTransport] for what may be newer than the answer to a fetch under way: it does not join that one but follows it, once
   /// however often it is asked for meanwhile.
   Future<FetchDrainResult> _fetchAnew({required String reason, Duration timeout = kOwnFetchLimit}) {
-    if (_drainInFlight != null && _drainSent && _fetchSub != null && !_stopping && !_haltedForSuspend) {
-      return (_owesFetch ??= (completion: Completer<FetchDrainResult>(), reason: reason, timeout: timeout)).completion.future;
+    if (_drainInFlight != null && _drainSent && _fetchSub != null && !_stopping) {
+      return (_owesFetch ??= (completion: Completer<FetchDrainResult>(), reason: reason)).completion.future;
     }
     return _maybeDrainFetchTransport(reason: reason, timeout: timeout);
   }
@@ -3330,7 +3330,7 @@ class InboundPipe {
   /// uuid, event id, chat id or any other per-occurrence value into it.
   Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit, bool isRepeat = false}) {
     final FetchInboundTransport? fetch = _fetchTransport;
-    if (fetch == null || _stopping || _haltedForSuspend) return Future<FetchDrainResult>.value(_notAttempted);
+    if (fetch == null || _stopping) return Future<FetchDrainResult>.value(_notAttempted);
     // AM-4279 — the GET is destructive on read and `fetch.events` is a
     // broadcast stream: with no ingest subscription every fetched event is
     // dropped, and the server will not offer it again. [start] clears
@@ -3352,7 +3352,7 @@ class InboundPipe {
     // Calls made together can share the same request before it goes out.
     _drainSent = false;
     final Future<FetchDrainResult> started = Future<FetchDrainResult>.microtask(() {
-      if (_stopping || _haltedForSuspend || !identical(_fetchSub, ingest)) return _notAttempted;
+      if (_stopping || !identical(_fetchSub, ingest)) return _notAttempted;
       _drainSent = true;
       return _runDrain(fetch: fetch, reason: reason, timeout: timeout);
     });
@@ -3363,7 +3363,7 @@ class InboundPipe {
         final owed = _owesFetch;
         if (owed != null && _drainInFlight == null) {
           _owesFetch = null;
-          owed.completion.complete(_maybeDrainFetchTransport(reason: owed.reason, timeout: owed.timeout));
+          owed.completion.complete(_maybeDrainFetchTransport(reason: owed.reason));
         } else if (reason == 'forced' && result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) {
           unawaited(_maybeDrainFetchTransport(reason: 'rest'));
         } else {
