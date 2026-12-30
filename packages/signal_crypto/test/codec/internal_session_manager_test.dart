@@ -87,13 +87,23 @@ class _FailingPreKeyProvider implements PreKeyProvider {
   }
 }
 
+class _AliceStore extends InMemoryProtocolStore {
+  _AliceStore({required super.identityKeyPair, required super.localAddressId});
+
+  bool failSessionWrites = false;
+
+  @override
+  Future<void> storeSession(SignalProtocolAddress address, SessionRecord record) =>
+      failSessionWrites ? Future<void>.error(StateError('disk full')) : super.storeSession(address, record);
+}
+
 void main() {
   setUpAll(ensureSignalRustLoaded);
   const int signedPreKeyId = 22;
   const int oneTimePreKeyId = 31337;
   const String bobPeerId = 'bob';
 
-  late InMemoryProtocolStore aliceStore;
+  late _AliceStore aliceStore;
   late InMemoryProtocolStore bobStore;
   late IdentityKeyPair bobIdentity;
   late ECKeyPair bobSignedPreKeyPair;
@@ -106,7 +116,7 @@ void main() {
   late SignalCryptoEventStreamImpl eventStream;
 
   setUp(() async {
-    aliceStore = InMemoryProtocolStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: generateRegistrationId(false));
+    aliceStore = _AliceStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: generateRegistrationId(false));
 
     bobIdentity = generateIdentityKeyPair();
     bobSignedPreKeyPair = Curve.generateKeyPair();
@@ -131,6 +141,13 @@ void main() {
   tearDown(() {
     eventStream.dispose();
   });
+
+  _FakePreKeyProvider buildProvider() => _FakePreKeyProvider(
+    identity: bobIdentity,
+    signedPreKeyPair: bobSignedPreKeyPair,
+    signedPreKeySignature: bobSignedPreKeySignature,
+    oneTimePreKeyPair: bobOneTimePreKeyPair,
+  );
 
   InternalSessionManager buildManager({PreKeyProvider? provider}) {
     return InternalSessionManager(
@@ -662,6 +679,83 @@ void main() {
       await manager.deleteSession(siblingA);
       expect(await sessionService.hasSession(addressParser.parse(siblingA)), isFalse);
       expect(await sessionService.hasSession(addressParser.parse(siblingB)), isTrue);
+    });
+
+    group('restartUnansweredSession', () {
+      final SignalProtocolAddress bobAddr = SignalAddressParser().parse(bobPeerId);
+      final SignalProtocolAddress aliceAddr = SignalAddressParser().parse('alice');
+
+      Future<Uint8List> toBob(int n) =>
+          SignalEncryptionService(protocolStore: aliceStore).encryptBytes(Uint8List.fromList(<int>[n]), bobAddr);
+      Future<Uint8List?> record() => aliceStore.loadSessionBytes(bobAddr);
+
+      test('an unanswered session is started again once for calls at the same time; the peer reads the new one', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: _DelayedPreKeyProvider(inner: provider));
+        await manager.ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+
+        await Future.wait(<Future<void>>[manager.restartUnansweredSession(bobPeerId), manager.restartUnansweredSession(bobPeerId)]);
+
+        expect(provider.fetchCount, 2);
+        expect(await record(), isNot(before));
+        final DecryptionResult read = await SignalDecryptionService(protocolStore: bobStore).decryptBytes(await toBob(1), aliceAddr);
+        expect(read.bytes, <int>[1]);
+      });
+
+      test('an answered session and no session are left alone', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: provider);
+        await manager.restartUnansweredSession(bobPeerId);
+        expect(await record(), isNull);
+
+        await manager.ensureSession(bobPeerId);
+        await SignalDecryptionService(protocolStore: bobStore).decryptBytes(await toBob(1), aliceAddr);
+        final Uint8List answer = await SignalEncryptionService(
+          protocolStore: bobStore,
+        ).encryptBytes(Uint8List.fromList(<int>[2]), aliceAddr);
+        await SignalDecryptionService(protocolStore: aliceStore).decryptBytes(answer, bobAddr);
+        final Uint8List? before = await record();
+        await manager.restartUnansweredSession(bobPeerId);
+        expect(await record(), before);
+        expect(provider.fetchCount, 1);
+      });
+
+      test('ensureSession waits for a restart, also for one that fails', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: _DelayedPreKeyProvider(inner: provider));
+        await manager.ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+        unawaited(manager.restartUnansweredSession(bobPeerId));
+        await manager.ensureSession(bobPeerId);
+        final Uint8List? restarted = await record();
+        expect(restarted, isNot(before));
+
+        final InternalSessionManager failing = buildManager(provider: _FailingPreKeyProvider());
+        final Future<void> failed = expectLater(failing.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+        await failing.ensureSession(bobPeerId);
+        await failed;
+        expect(await record(), restarted);
+      });
+
+      test('a failed key fetch or a failed write keeps the session, and the next call tries again', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        await buildManager(provider: provider).ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+        await expectLater(
+          buildManager(provider: _FailingPreKeyProvider()).restartUnansweredSession(bobPeerId),
+          throwsA(isA<SessionNotEstablished>()),
+        );
+        expect(await record(), before);
+
+        final InternalSessionManager manager = buildManager(provider: provider);
+        aliceStore.failSessionWrites = true;
+        await expectLater(manager.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+        expect(await record(), before);
+        aliceStore.failSessionWrites = false;
+        await manager.restartUnansweredSession(bobPeerId);
+        expect(await record(), isNot(before));
+      });
     });
   });
 }

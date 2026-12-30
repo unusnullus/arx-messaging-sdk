@@ -70,11 +70,13 @@ class SessionState {
         bytes,
         bytesFields: const <int>{_localIdentity, _remoteIdentity, _senderChain},
       ),
-      _hasSenderChain = _hasField(bytes, _senderChain);
+      _hasSenderChain = _hasField(bytes, _senderChain),
+      isUnanswered = _hasField(bytes, _pendingPreKey);
 
   static const int _localIdentity = 2;
   static const int _remoteIdentity = 3;
   static const int _senderChain = 6;
+  static const int _pendingPreKey = 9;
 
   final ProtoFields _fields;
   final bool _hasSenderChain;
@@ -91,6 +93,9 @@ class SessionState {
   }
 
   bool hasSenderChain() => _hasSenderChain;
+
+  /// True while this device started the session and the peer never answered on it.
+  final bool isUnanswered;
 
   /// The sending chain's ratchet public key (`Chain.senderRatchetKey`).
   ECPublicKey getSenderRatchetKey() => Curve.decodePoint(

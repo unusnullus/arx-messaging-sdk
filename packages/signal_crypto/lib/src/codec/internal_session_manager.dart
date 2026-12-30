@@ -27,6 +27,9 @@ class InternalSessionManager {
   /// Every bundle fetch spends one of the peer's one-time prekeys.
   static const Duration missingKyberRetryInterval = Duration(minutes: 10);
 
+  /// The restarts of [restartUnansweredSession] that are running.
+  final Map<String, Future<void>> _restarts = <String, Future<void>>{};
+
   final Map<String, DateTime> _missingKyberUntil = <String, DateTime>{};
 
   /// How long a peer whose identity key the host refused is not asked again,
@@ -75,6 +78,8 @@ class InternalSessionManager {
   /// unless the host remembers refusals itself.
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
+    // Nothing is written on a session that is being replaced. Without a new one, the old one is still there.
+    await _restarts[peerId]?.catchError((Object _) {});
     if (await _sessionService.hasUsableSession(address)) {
       _onLog?.call(LogLevel.debug, 'ensureSession: session already exists');
       return;
@@ -161,6 +166,22 @@ class InternalSessionManager {
     }
     _eventSink.add(PeerSecureChannelReset(peerId));
     _onLog?.call(LogLevel.info, 'rebuildSession: success');
+  }
+
+  /// Starts again ([rebuildSession]) when the session with [peerId] was started here and never answered: when the peer
+  /// starts one too, libsignal keeps the one with the higher id. One restart at a time per peer, and [ensureSession]
+  /// waits for it. If this throws, the session is as before.
+  Future<void> restartUnansweredSession(String peerId) async {
+    final SignalProtocolAddress address = _addressParser.parse(peerId);
+    await (_restarts[peerId] ??= _restart(address, peerId));
+  }
+
+  Future<void> _restart(SignalProtocolAddress address, String peerId) async {
+    try {
+      if (await _sessionService.isUnanswered(address)) await rebuildSession(peerId);
+    } finally {
+      _restarts.remove(peerId);
+    }
   }
 
   /// Establishes a session for [peerId] from an already-fetched [bundle]

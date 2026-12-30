@@ -400,6 +400,8 @@ class SignalCodec {
     return _sessionManager.rebuildSession(peerId);
   }
 
+  Future<void> restartUnansweredSession(String peerId) => _sessionManager.restartUnansweredSession(peerId);
+
   /// PRD-153D — proactively establish a session for [peerId] from an already
   /// fetched [bundle] (a sibling device's `signal_identities` entry). Idempotent
   /// (no-op if a session exists). See [InternalSessionManager.ensureSessionWithBundle].

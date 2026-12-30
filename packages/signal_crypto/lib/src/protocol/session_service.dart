@@ -180,6 +180,12 @@ class SignalSessionService {
     return info.canEncrypt;
   }
 
+  /// Whether the session used to write to [address] was started here and never answered.
+  Future<bool> isUnanswered(SignalProtocolAddress address) async {
+    final Uint8List? record = await _protocolStore.loadSessionBytes(address);
+    return record != null && SessionRecord.fromSerialized(record).sessionState.isUnanswered;
+  }
+
   /// State of the session with [address], or null when there is none.
   Future<SignalSessionInfo?> sessionInfo(SignalProtocolAddress address) => _engine.sessionInfo(_protocolStore, address);
 
