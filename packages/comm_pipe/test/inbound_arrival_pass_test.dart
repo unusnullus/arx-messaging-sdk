@@ -44,6 +44,8 @@ void main() {
     bool Function(EventType)? awaitInboundCommit,
     void Function(QuarantinedInboundEvent)? onQuarantined,
     Duration drainBudget = const Duration(seconds: 3),
+    Duration? perEvent,
+    bool isOnOwnTime = true,
   }) {
     final Dispatcher dispatcher = Dispatcher();
     dispatcher.subscribe(EventChannel.message).listen((Envelope e) {
@@ -73,7 +75,10 @@ void main() {
       drainBudget: drainBudget,
       arrivalGap: gap,
       handOverGrace: grace,
-    )..debugUptime = OwnStopwatch();
+      // Opening an event takes this long.
+      beforeDecode: perEvent == null ? null : (String _) => Future<bool>.delayed(perEvent, () => false),
+    );
+    if (isOnOwnTime) pipe.debugUptime = OwnStopwatch();
     pipes.add(pipe);
     return pipe;
   }
@@ -208,6 +213,18 @@ void main() {
       expect(store.inbound, isEmpty);
     });
 
+    test('goes by the clock the pipe has itself too', () async {
+      final InboundPipe pipe = build(grace: const Duration(milliseconds: 1), isOnOwnTime: false);
+      await store.storeInbound(
+        const InboundEntry(eventId: 'old', eventName: 'direct_message', rawData: '{}', senderAddr: 's1', timestamp: 1),
+      );
+      await pipe.start(processInterval: const Duration(milliseconds: 5));
+      while (store.inbound.isNotEmpty) {
+        await wait(5);
+      }
+      expect(received, <String>['old']);
+    });
+
     testOnOwnTime('stays while nothing else arrives, far beyond its time, until the pass every thirty ticks', () async {
       await started(
         tick: const Duration(milliseconds: 50),
@@ -284,6 +301,7 @@ void main() {
         final InboundPipe pipe = build(
           on: file,
           grace: Duration(milliseconds: second),
+          perEvent: const Duration(milliseconds: 1),
         );
         for (int n = 0; n < 7; n++) {
           await pipe.start(processInterval: Duration(milliseconds: second));
@@ -421,7 +439,7 @@ void main() {
     await store.claimHeld.future;
     for (int i = 2; i < 12; i++) {
       transport.emit(event('e$i', at: 1000 + i));
-      await pumpEventQueue();
+      await wait(40);
       tick();
     }
     final int before = store.passes;
@@ -494,13 +512,13 @@ void main() {
 
     testOnOwnTime('after a pass that used up its time, or that the store failed: the tick goes on', () async {
       await started(
-        pipe: build(drainBudget: Duration.zero, gap: Duration.zero),
+        pipe: build(drainBudget: Duration.zero, gap: Duration.zero, perEvent: const Duration(milliseconds: 1)),
       );
       for (int i = 0; i < 100; i++) {
         store.inbound.add(InboundEntry(eventId: 'b$i', eventName: 'direct_message', rawData: '{}', senderAddr: 's1', timestamp: i));
       }
       transport.emit(event('e1')); // a full batch, and with it the time is over
-      await wait(60);
+      await wait(200);
       expect(received, hasLength(100));
       transport.emit(event('e2', at: 1001));
       await wait(100);

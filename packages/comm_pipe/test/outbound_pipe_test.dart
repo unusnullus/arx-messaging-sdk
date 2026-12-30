@@ -1104,7 +1104,7 @@ void main() {
 
     // ── PRD-CP-41 §A8 — shutdown blocks on in-flight flush ──────────
 
-    test('PRD-CP-41 A8: shutdown blocks until in-flight flush completes', () async {
+    testOnOwnTime('PRD-CP-41 A8: shutdown blocks until in-flight flush completes', () async {
       // The test holds the request itself: shutdown may only be through
       // once the request is.
       final Completer<void> request = transport.gate = Completer<void>();
@@ -1116,7 +1116,7 @@ void main() {
 
       bool isDown = false;
       final Future<void> shutdown = pipe.shutdown().whenComplete(() => isDown = true);
-      await pumpEventQueue();
+      await Future<void>.delayed(const Duration(seconds: 4));
       expect(isDown, isFalse, reason: 'the request is still under way');
 
       request.complete();

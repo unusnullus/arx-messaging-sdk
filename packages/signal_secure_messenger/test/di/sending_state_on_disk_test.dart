@@ -121,6 +121,11 @@ void main() {
     expect(held.checkpointed, isFalse);
   });
 
+  test('a pause gives up soon on a writer that is busy', () {
+    // The tests around this one prove that the pause is through first, not how long it took.
+    expect(SignalKeyDatabase.writerTimeout, lessThanOrEqualTo(const Duration(seconds: 1)));
+  });
+
   for (final bool isInCall in <bool>[false, true]) {
     test('a pause does not wait behind a key store somebody else holds${isInCall ? ', in a call neither' : ''}', () async {
       final SignalKeyDatabase keys = await SignalKeyDatabase.open('${dir.path}/signal_keys.db');
