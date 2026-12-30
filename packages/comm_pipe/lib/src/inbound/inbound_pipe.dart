@@ -197,7 +197,7 @@ class InboundPipe {
   static const String _kConfirmation = 'pusher:subscription_succeeded';
 
   /// AM-5699 — one more fetch is due after the one under way; see [_fetchAnew].
-  bool _owesFetch = false;
+  ({Completer<FetchDrainResult> completion, String reason, Duration timeout})? _owesFetch;
 
   /// AM-5699 — the waits before a fetch that failed is repeated, each up to half shorter or longer: when the server fails, it fails for all
   /// at once, and they must not all be back in the same second.
@@ -211,24 +211,15 @@ class InboundPipe {
   /// AM-5699 — [start] found no connection: the first one that comes later is caught up on like a reconnect.
   bool _startedWithoutConnection = false;
 
-  // PRD-CP-38 — re-entrancy guard for [_maybeDrainFetchTransport].
-  // The fetch transport itself coalesces concurrent calls, but this
-  // belt-and-braces field prevents an in-flight drain from being
-  // re-queued while it is still running (e.g. when the auto-trigger
-  // fires both on first-connect and on the next [processQueue] tick).
-  //
-  // PRD-125 §9.2.1 — promoted from `bool` to `Future<int>?` so the
-  // public [drainPending] API can coalesce a concurrent forced caller
-  // onto the in-flight drain and return the same emitted count rather
-  // than a no-op `0`. Existing internal callers continue to use
-  // `unawaited(...)` and observe identical behaviour.
   Future<FetchDrainResult>? _drainInFlight;
+  Future<FetchDrainResult>? _lastDrain;
+  bool _drainSent = false;
+  static const FetchDrainResult _notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
 
   /// AM-5356 — the time for a fetch the pipe asks for itself: a long queue on a slow line.
   static const Duration kOwnFetchLimit = Duration(minutes: 2);
 
-  /// AM-5356 — how long a caller of [drainPending] waits for a fetch that runs already. As long as one page may take, so that a fetch
-  /// that hangs has failed by then, and the caller's next one is new.
+  /// AM-5356 — how long [drainPending] waits when a fetch is already running.
   static const Duration _kJoinedWait = Duration(seconds: 10);
 
   /// PRD-235 IT-2b — when this returns true, a `needsAck` event is ACKed only
@@ -526,6 +517,7 @@ class InboundPipe {
     // (and recorded as the first, not as a reconnect).
     unawaited(_connectionEventsSub?.cancel());
     _cancelReconnectDrain();
+    _cancelOwedFetch();
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
     _startedWithoutConnection = false;
@@ -658,13 +650,16 @@ class InboundPipe {
     // into a new session (or into a cancelled fetch listener).
     if (_stopping || !identical(_fetchSub, ingest)) return 0;
     if (!isDelivering) _awaitsChannel = _awaitsConfirmation = true;
+    final Future<FetchDrainResult>? beforeSubscription = _lastDrain;
     // What the first answer brought is still on the server until its acks are there: asking now would bring it all once more.
     await early.timeout(_reconnectDrainFallback, onTimeout: () {});
-    // A fetch under way may have been answered before the subscription: never join it here.
-    while (_drainInFlight != null) {
+    while (identical(_lastDrain, beforeSubscription) && _drainInFlight != null) {
       await _drainInFlight;
     }
     if (_stopping || !identical(_fetchSub, ingest)) return 0;
+    // A fetch sent after subscription can also serve as the catch-up fetch.
+    final Future<FetchDrainResult>? latest = _lastDrain;
+    if (latest != null && !identical(latest, beforeSubscription)) return (await latest).emitted;
     return (await _maybeDrainFetchTransport(reason: 'first-connect')).emitted;
   }
 
@@ -701,6 +696,7 @@ class InboundPipe {
 
   void _beginStop() {
     _stopping = true;
+    _cancelOwedFetch();
     _clearMomentary();
     _releaseStartCatchUp(); // AM-2666 — a held start-time drain never runs after stop
     _heartbeat?.stop(); // PRD-CP-43
@@ -738,6 +734,7 @@ class InboundPipe {
   /// than for the rest of the batch.
   void haltForSuspend() {
     _haltedForSuspend = true;
+    _cancelOwedFetch();
     _clearMomentary();
   }
 
@@ -796,6 +793,7 @@ class InboundPipe {
   /// when [grace] elapsed first.
   Future<bool> shutdown({Duration grace = kDefaultShutdownGrace}) async {
     _stopping = true;
+    _cancelOwedFetch();
     _clearMomentary();
     _releaseStartCatchUp(); // AM-2666
     _heartbeat?.stop(); // PRD-CP-43
@@ -1065,6 +1063,7 @@ class InboundPipe {
   /// that one (AM-2711).
   void _observeReconnectEdge() {
     final bool isRealtimeConnected = _transport.isConnected;
+    if (!isRealtimeConnected && _wasRealtimeConnected) _cancelOwedFetch();
     if (isRealtimeConnected && !_wasRealtimeConnected && !_stopping) {
       unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
     }
@@ -1084,7 +1083,10 @@ class InboundPipe {
     switch (state) {
       case InboundTransportConnectionState.connecting:
       case InboundTransportConnectionState.disconnected:
-        if (_realtimeEstablished) _realtimeInterrupted = true;
+        if (_realtimeEstablished) {
+          _realtimeInterrupted = true;
+          _cancelOwedFetch();
+        }
         // Its return asks.
         _cancelRepeat();
       case InboundTransportConnectionState.connected:
@@ -1115,7 +1117,7 @@ class InboundPipe {
     _reconnectDrainTimer?.cancel();
     _reconnectDrainTimer = Timer(_reconnectDrainFallback, () {
       _reconnectDrainTimer = null;
-      if (!_stopping) _fetchAnew(reason: 'reconnect');
+      if (!_stopping) unawaited(_fetchAnew(reason: 'reconnect'));
     });
   }
 
@@ -1125,14 +1127,18 @@ class InboundPipe {
     final bool isUnconfirmed = _awaitsConfirmation && !isConfirmation;
     _cancelReconnectDrain();
     _awaitsConfirmation = isUnconfirmed;
-    if (!_stopping) _fetchAnew(reason: 'reconnect');
+    if (!_stopping) unawaited(_fetchAnew(reason: 'reconnect'));
   }
 
   void _cancelReconnectDrain() {
     _reconnectDrainTimer?.cancel();
     _reconnectDrainTimer = null;
     _awaitsChannel = _awaitsConfirmation = false;
-    _owesFetch = false;
+  }
+
+  void _cancelOwedFetch() {
+    _owesFetch?.completion.complete(_notAttempted);
+    _owesFetch = null;
   }
 
   /// AM-5699 — [result] was a failure: asks again by itself, unless another fetch comes before that or the pipe stops.
@@ -1154,12 +1160,11 @@ class InboundPipe {
 
   /// [_maybeDrainFetchTransport] for what may be newer than the answer to a fetch under way: it does not join that one but follows it, once
   /// however often it is asked for meanwhile.
-  void _fetchAnew({required String reason}) {
-    if (_drainInFlight != null) {
-      _owesFetch = true;
-      return;
+  Future<FetchDrainResult> _fetchAnew({required String reason, Duration timeout = kOwnFetchLimit}) {
+    if (_drainInFlight != null && _drainSent && _fetchSub != null && !_stopping && !_haltedForSuspend) {
+      return (_owesFetch ??= (completion: Completer<FetchDrainResult>(), reason: reason, timeout: timeout)).completion.future;
     }
-    unawaited(_maybeDrainFetchTransport(reason: reason));
+    return _maybeDrainFetchTransport(reason: reason, timeout: timeout);
   }
 
   /// PRD-229 B2 — gated periodic tick. Skips the store pass (and its
@@ -3302,17 +3307,12 @@ class InboundPipe {
   /// AM-4279), or the underlying `GET /api/v3/events` request failed /
   /// timed out.
   ///
-  /// Idempotent: a concurrent forced or auto-trigger drain is
-  /// coalesced onto the in-flight Future via [_drainInFlight], so
-  /// two near-simultaneous callers (e.g. CallKit ring + lifecycle
-  /// resume in the same wake) issue a single HTTP roundtrip.
+  /// Calls before a request is sent share its result. Calls after it is
+  /// sent share one following fetch and wait up to [_kJoinedWait].
   Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) async {
     final bool joins = _drainInFlight != null;
-    final Future<FetchDrainResult> drain = _maybeDrainFetchTransport(reason: 'forced', timeout: timeout);
-    if (joins) return drain.then((FetchDrainResult result) => result.emitted).timeout(_kJoinedWait, onTimeout: () => 0);
-    final FetchDrainResult result = await drain;
-    // The caller's time was over in the middle of a long queue: the rest doesn't wait for the next occasion.
-    if (result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) unawaited(_maybeDrainFetchTransport(reason: 'rest'));
+    final Future<FetchDrainResult> drain = _fetchAnew(reason: 'forced', timeout: timeout);
+    final FetchDrainResult result = await (joins ? drain.timeout(_kJoinedWait, onTimeout: () => _notAttempted) : drain);
     return result.emitted;
   }
 
@@ -3329,10 +3329,8 @@ class InboundPipe {
   /// dimension. Keep it a LOW-CARDINALITY label: never interpolate a call
   /// uuid, event id, chat id or any other per-occurrence value into it.
   Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit, bool isRepeat = false}) {
-    const FetchDrainResult notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
     final FetchInboundTransport? fetch = _fetchTransport;
-    if (fetch == null) return Future<FetchDrainResult>.value(notAttempted);
-    if (_stopping) return Future<FetchDrainResult>.value(notAttempted);
+    if (fetch == null || _stopping || _haltedForSuspend) return Future<FetchDrainResult>.value(_notAttempted);
     // AM-4279 — the GET is destructive on read and `fetch.events` is a
     // broadcast stream: with no ingest subscription every fetched event is
     // dropped, and the server will not offer it again. [start] clears
@@ -3340,9 +3338,10 @@ class InboundPipe {
     // after it, and a pipe never started has `_stopping` false too, so the
     // stop check alone let a drain through in both. What the server holds
     // stays there for [start]'s first-connect drain or the next one asked.
-    if (_fetchSub == null) {
+    final StreamSubscription<RawInboundEvent>? ingest = _fetchSub;
+    if (ingest == null) {
       _log(LogLevel.info, 'fetch drain skipped (fetch stream not listened to yet): reason=$reason');
-      return Future<FetchDrainResult>.value(notAttempted);
+      return Future<FetchDrainResult>.value(_notAttempted);
     }
     final Future<FetchDrainResult>? pending = _drainInFlight;
     if (pending != null) {
@@ -3350,14 +3349,23 @@ class InboundPipe {
       return pending;
     }
     if (!isRepeat) _cancelRepeat();
-    final Future<FetchDrainResult> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
-    _drainInFlight = started;
+    // Calls made together can share the same request before it goes out.
+    _drainSent = false;
+    final Future<FetchDrainResult> started = Future<FetchDrainResult>.microtask(() {
+      if (_stopping || _haltedForSuspend || !identical(_fetchSub, ingest)) return _notAttempted;
+      _drainSent = true;
+      return _runDrain(fetch: fetch, reason: reason, timeout: timeout);
+    });
+    _lastDrain = _drainInFlight = started;
     unawaited(
       started.then((FetchDrainResult result) {
         if (identical(_drainInFlight, started)) _drainInFlight = null;
-        if (_owesFetch && _drainInFlight == null) {
-          _owesFetch = false;
-          unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+        final owed = _owesFetch;
+        if (owed != null && _drainInFlight == null) {
+          _owesFetch = null;
+          owed.completion.complete(_maybeDrainFetchTransport(reason: owed.reason, timeout: owed.timeout));
+        } else if (reason == 'forced' && result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) {
+          unawaited(_maybeDrainFetchTransport(reason: 'rest'));
         } else {
           _repeatLater(result);
         }

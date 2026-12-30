@@ -132,18 +132,71 @@ void main() {
       server.answerAfter = const Duration(seconds: 1);
       unawaited(pipe.start(processInterval: const Duration(milliseconds: 200)));
       async.flushMicrotasks();
-      unawaited(pipe.drainPending());
+      int? count;
+      unawaited(pipe.drainPending().then((int value) => count = value));
       async.elapse(const Duration(milliseconds: 500));
-      expect(server.asked, 1, reason: 'what the app asks right after a start joins the early one');
+      expect(server.asked, 1);
       server.waiting.add(_text('gap', 1));
       socket.subscribed.complete();
       async.elapse(const Duration(milliseconds: 400));
       expect(server.asked, 1);
       async.elapse(const Duration(seconds: 3));
       expect(server.asked, 2);
+      expect(count, 1);
       expect(shown, <String>['gap']);
     });
   });
+
+  test('requests after an answer was selected share one following fetch', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      expect(server.asked, 2);
+
+      server
+        ..answerAfter = const Duration(seconds: 1)
+        ..waiting.add(_text('first', 1));
+      unawaited(pipe.drainPending());
+      async.elapse(const Duration(milliseconds: 100));
+      expect(server.waiting, isEmpty);
+      server.waiting.addAll(<RawInboundEvent>[_text('later-a', 2), _text('later-b', 3)]);
+      final List<int> counts = <int>[];
+      unawaited(pipe.drainPending().then(counts.add));
+      unawaited(pipe.drainPending().then(counts.add));
+
+      async.elapse(const Duration(seconds: 1));
+      expect(counts, isEmpty);
+      expect(server.asked, 4);
+      async.elapse(const Duration(seconds: 2));
+      expect(counts, <int>[2, 2]);
+      expect(shown, <String>['first', 'later-a', 'later-b']);
+      expect(server.asked, 4);
+    });
+  });
+
+  for (final (String action, void Function(InboundPipe) cancel) in <(String, void Function(InboundPipe))>[
+    ('a stop', (InboundPipe pipe) => pipe.stop()),
+    ('a suspend', (InboundPipe pipe) => pipe.haltForSuspend()),
+    ('a lost connection', (InboundPipe _) => socket.emitConnectionEvent(InboundTransportConnectionState.disconnected)),
+  ]) {
+    test('$action cancels a following fetch', () {
+      withPipe((FakeAsync async, InboundPipe pipe) {
+        socket.subscribed.complete();
+        start(async, pipe);
+        server.answerAfter = const Duration(seconds: 1);
+        unawaited(pipe.drainPending());
+        async.elapse(const Duration(milliseconds: 100));
+        int? count;
+        unawaited(pipe.drainPending().then((int value) => count = value));
+
+        cancel(pipe);
+        async.flushMicrotasks();
+        expect(count, 0);
+        async.elapse(const Duration(seconds: 2));
+        expect(server.asked, 3);
+      });
+    });
+  }
 
   test('the same text in both answers is shown once', () {
     withPipe((FakeAsync async, InboundPipe pipe) {
@@ -377,16 +430,20 @@ void main() {
       });
     });
 
-    test('after a network change: the first call joins a fetch that hangs, the second one is new', () {
+    test('the joined wait covers both the earlier fetch and the following one', () {
       started((FakeAsync async, InboundPipe pipe) {
-        timed.answers.add((const Duration(seconds: 10), 0, null));
+        timed.answers.addAll(<(Duration, int, String?)>[
+          (const Duration(seconds: 8), 0, null),
+          (const Duration(seconds: 3), 1, null),
+        ]);
         unawaited(pipe.drainPending(timeout: const Duration(minutes: 2)));
         async.elapse(const Duration(milliseconds: 100));
-        unawaited(() async {
-          await pipe.drainPending();
-          await pipe.drainPending();
-        }());
-        async.elapse(const Duration(seconds: 11));
+        int? count;
+        unawaited(pipe.drainPending().then((int value) => count = value));
+        async.elapse(const Duration(milliseconds: 9900));
+        expect(count, isNull);
+        async.elapse(const Duration(milliseconds: 200));
+        expect(count, 0);
         expect(timed.limits, <Duration>[const Duration(minutes: 2), const Duration(seconds: 5)]);
       });
     });

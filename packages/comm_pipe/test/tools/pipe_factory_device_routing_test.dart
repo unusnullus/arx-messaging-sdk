@@ -22,6 +22,9 @@ class _Server {
   final StreamController<Map<String, dynamic>> batches = StreamController<Map<String, dynamic>>.broadcast();
   final Completer<String> subscribed = Completer<String>();
   final Completer<Map<String, String>> authorized = Completer<Map<String, String>>();
+  final Completer<void> secondFetch = Completer<void>();
+  int fetches = 0;
+  Duration secondFetchDelay = Duration.zero;
   bool rejectAuth = false;
 
   String get base => 'http://127.0.0.1:${http.port}/api';
@@ -65,6 +68,10 @@ class _Server {
     } else if (request.uri.path == '/api/v3/events') {
       final List<Map<String, dynamic>> events = List<Map<String, dynamic>>.of(pending);
       pending.clear();
+      if (++fetches == 2) {
+        secondFetch.complete();
+        if (secondFetchDelay > Duration.zero) await Future<void>.delayed(secondFetchDelay);
+      }
       request.response.write(
         jsonEncode(<String, dynamic>{
           'data': <String, dynamic>{'events': events},
@@ -208,6 +215,23 @@ void main() {
       await active.pipe.flush();
       await tickets[recipient]!.waitFor(cp.EventStatus.sent, timeout: _timeout);
       expect((await sent)['to'], recipient);
+    });
+
+    test('actual bootstrap fetches after a delayed answer (${device ? 'device' : 'legacy'})', () async {
+      server.secondFetchDelay = const Duration(milliseconds: 1000);
+      final PipeBootstrap active = await start(device: device);
+      await server.secondFetch.future.timeout(_timeout);
+
+      final Completer<cp.Envelope> received = Completer<cp.Envelope>();
+      final StreamSubscription<cp.Envelope> subscription = active.pipe.on(cp.EventChannel.message).take(1).listen(received.complete);
+      addTearDown(subscription.cancel);
+      server.pending.add(server.event('later', device: device, fetch: true));
+
+      expect(await active.pipe.drainPending(), 1);
+      final cp.Envelope envelope = await received.future.timeout(_timeout);
+      expect(envelope.id, 'later');
+      expect(envelope.sender, device ? 'sender::sender-device' : 'sender');
+      expect(server.fetches, 3);
     });
   }
 
