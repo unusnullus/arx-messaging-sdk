@@ -2306,9 +2306,12 @@ class InboundPipe {
       }
       // Only this counts as a try: a store that fails before it uses up none.
       attempts++;
-      if (!await _persistBeforeQuarantine(hole, isOver)) {
+      final bool isWrittenDown = await _persistBeforeQuarantine(hole, isOver);
+      if (isOver()) return true;
+      if (!isWrittenDown) {
         final int age = (await _clock.now()).millisecondsSinceEpoch - entry.timestamp;
-        if (isOver() || attempts < _maxInboundAttempts || age <= _quarantineTtlMs) {
+        if (isOver()) return true;
+        if (attempts < _maxInboundAttempts || age <= _quarantineTtlMs) {
           return await _keepRefused(entry, isOver, attempts: attempts);
         }
       }
@@ -2317,8 +2320,10 @@ class InboundPipe {
       _log(LogLevel.warn, 'a refused event cannot be written down: eventId=${entry.eventId} error=${error.runtimeType}');
       return await _keepRefused(entry, isOver, attempts: attempts);
     }
+    // The store was cleared meanwhile, or the host clears it now: nobody is told or answered for the account before.
+    if (isOver()) return true;
     _onQuarantined?.call(hole);
-    _ackTerminalHole(entry);
+    if (!isOver()) _ackTerminalHole(entry);
     return true;
   }
 

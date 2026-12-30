@@ -1923,24 +1923,31 @@ void main() {
     });
 
     group('AM-5664 — an event over the size limit is refused for good', () {
-      InboundPipe build(List<QuarantinedInboundEvent> before, List<QuarantinedInboundEvent> reported, {bool Function()? isFailing}) =>
-          InboundPipe(
-            transport: transport,
-            store: store,
-            codecs: codecs,
-            dispatcher: dispatcher,
-            ackOutbound: ackOutbound,
-            clock: clock,
-            registry: kTestEventTypeRegistry,
-            ackAfterDecode: () => true,
-            awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
-            wasContentCommitted: (String _) async => false,
-            beforeQuarantine: (QuarantinedInboundEvent e) async {
-              before.add(e);
-              if (isFailing?.call() ?? false) throw StateError('placeholder write failed');
-            },
-            onQuarantined: reported.add,
-          );
+      InboundPipe build(
+        List<QuarantinedInboundEvent> before,
+        List<QuarantinedInboundEvent> reported, {
+        bool Function()? isFailing,
+        void Function()? onReported,
+      }) => InboundPipe(
+        transport: transport,
+        store: store,
+        codecs: codecs,
+        dispatcher: dispatcher,
+        ackOutbound: ackOutbound,
+        clock: clock,
+        registry: kTestEventTypeRegistry,
+        ackAfterDecode: () => true,
+        awaitInboundCommit: (EventType t) => t == TestEventTypes.directMessage,
+        wasContentCommitted: (String _) async => false,
+        beforeQuarantine: (QuarantinedInboundEvent e) async {
+          before.add(e);
+          if (isFailing?.call() ?? false) throw StateError('placeholder write failed');
+        },
+        onQuarantined: (QuarantinedInboundEvent e) {
+          reported.add(e);
+          onReported?.call();
+        },
+      );
       InboundEntry event(String id, {String data = 'large', int attempts = 0}) => InboundEntry(
         eventId: id,
         eventName: 'direct_message',
@@ -2166,6 +2173,65 @@ void main() {
           ..asked.clear();
         await pipe2.processQueue();
         expect(failing.asked, isEmpty, reason: 'it belongs to nobody any more');
+        pipe2.dispose();
+      });
+
+      test('one whose store is cleared as it is set aside is told to nobody and not acknowledged', () async {
+        final _FailingWrites clearing = store = _FailingWrites();
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        final InboundPipe pipe2 = build(<QuarantinedInboundEvent>[], reported);
+        store.inbound.add(event('big'));
+        // The second write is the one that sets it aside.
+        clearing.onAsked = () {
+          if (clearing.asked.length == 2) pipe2.discardRunning();
+        };
+
+        await pipe2.processQueue();
+        await ackOutbound.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(clearing.asked, hasLength(2));
+        expect(reported, isEmpty);
+        expect(acked(), isEmpty);
+        pipe2.dispose();
+      });
+
+      test('one whose store is cleared while the host writes it down is not written, told or acknowledged', () async {
+        for (final bool isFailing in <bool>[false, true]) {
+          final _FailingWrites watched = store = _FailingWrites();
+          codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+          final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+          late final InboundPipe pipe2;
+          pipe2 = build(
+            <QuarantinedInboundEvent>[],
+            reported,
+            isFailing: () {
+              pipe2.discardRunning();
+              return isFailing;
+            },
+          );
+          store.inbound.add(event('big'));
+
+          await pipe2.processQueue();
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          expect(watched.asked, hasLength(1), reason: 'only that it is refused, before the host was asked');
+          expect(reported, isEmpty);
+          expect(acked(), isEmpty);
+          pipe2.dispose();
+        }
+      });
+
+      test('a host that clears the store when it is told gets no acknowledgement sent', () async {
+        codecs.register(TestEventTypes.directMessage, _TooLargeCodec());
+        final List<QuarantinedInboundEvent> reported = <QuarantinedInboundEvent>[];
+        late final InboundPipe pipe2;
+        pipe2 = build(<QuarantinedInboundEvent>[], reported, onReported: () => pipe2.discardRunning());
+        store.inbound.add(event('big'));
+
+        await pipe2.processQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(reported, hasLength(1));
+        expect(acked(), isEmpty);
         pipe2.dispose();
       });
 
