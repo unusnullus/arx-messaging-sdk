@@ -97,6 +97,15 @@ class FetchDrainResult {
   /// server held may still be missing locally.
   bool get isComplete => outcome == FetchDrainOutcome.drained || outcome == FetchDrainOutcome.empty;
 
+  /// AM-5699 — whether the same request can go well a little later: there was no answer, the line broke or the server is in trouble. Not when
+  /// the server refused it or asks for patience (4xx), and not when it answered with something that cannot be used.
+  bool get canBeRepeated => switch (outcome) {
+    FetchDrainOutcome.timedOut => true,
+    FetchDrainOutcome.httpError => statusCode == 0 || (statusCode ?? 0) >= 500,
+    FetchDrainOutcome.transportError => !const <String>{'notJson', 'notObject', 'repeatedPlace'}.contains(errorKind),
+    FetchDrainOutcome.drained || FetchDrainOutcome.empty || FetchDrainOutcome.truncated || FetchDrainOutcome.notAttempted => false,
+  };
+
   /// Context map for a host metric. See the class doc for what is deliberately
   /// absent.
   Map<String, Object?> toMetricContext() => <String, Object?>{
