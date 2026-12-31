@@ -1953,10 +1953,10 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "c01246ac9b5ceb6f9d5cb4b666dcf0d24af2e4e02c296f4ba1467bd025b535aa",
+      "candidate_sha256": "c55ae85af6d6e986fa56354c29b159365d3c29df91d500a5fd8076dc46a1d7ad",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5356: A start fetches twice: beside the connection and after the subscription. AM-5664: Cover an event over the size limit."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5356: A start fetches twice: beside the connection and after the subscription. AM-5664: Cover an event over the size limit. AM-5988: The test of the forced pass waits for it, not for a fixed time."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",
@@ -2123,9 +2123,9 @@
       "source_path": "packages/comm_pipe/test/transport/impl/fetch_inbound_transport_test.dart",
       "path": "packages/comm_pipe/test/transport/impl/fetch_inbound_transport_test.dart",
       "source_sha256": "24b0137ad7dc6deb5a8a4d4482b2fa8041aa603c7ce703a932378dc312d286cd",
-      "candidate_sha256": "78b84aa3ea6a4778d0c253e93e5c0974d94e6e759f801d251384cd2909dfb082",
+      "candidate_sha256": "4e48c726a828e6b8b3ac509aaa00560ca2b86c60eaeb4eef8a3a7ee573fa5e40",
       "adaptation": null,
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5356: Cover the pages of a fetch. AM-5356: Cover the overall limit and a repeated place."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5356: Cover the pages of a fetch. AM-5356: Cover the overall limit and a repeated place. AM-5988: The overall limit is far more than the pages need, so a slow machine keeps it."
     },
     {
       "source_path": "packages/comm_pipe/test/transport/impl/pusher_additional_channels_test.dart",

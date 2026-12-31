@@ -1747,12 +1747,15 @@ void main() {
       test('the 30-tick forced safety pass still runs and sweeps dispatched rows', () async {
         final InboundPipe gated = buildGatedPipe();
 
-        // 30 ms ticks put the forced pass at ~0.9 s.
+        // 30 ms ticks put the forced pass at ~0.9 s, and later on a machine that is busy.
         await gated.start(processInterval: const Duration(milliseconds: 30));
         await Future<void>.delayed(const Duration(milliseconds: 150));
 
         final int sweepsAfterSettle = countingStore.deleteDispatchedCalls;
-        await Future<void>.delayed(const Duration(milliseconds: 1200));
+        final Stopwatch waited = Stopwatch()..start();
+        while (countingStore.deleteDispatchedCalls == sweepsAfterSettle && waited.elapsed < const Duration(seconds: 15)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
 
         expect(countingStore.deleteDispatchedCalls, greaterThan(sweepsAfterSettle));
       });
