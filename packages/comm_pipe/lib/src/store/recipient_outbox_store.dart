@@ -9,3 +9,13 @@ abstract interface class RecipientOutboxStore {
   /// ciphertext. Null means absent, never an acknowledgement or send grant.
   Future<OutboundEntry?> findOutboundDelivery(String eventId, String recipientAddr);
 }
+
+typedef SentRecord = ({String chatId, String messageId});
+
+abstract interface class SentRecordStore {
+  int get clearGeneration;
+
+  Future<void> acknowledgeOutbound(String storedId, {required int generation, String? recipientAddr});
+
+  Future<int> deleteExpiredSentRecords({required int limit, bool Function()? canWrite});
+}

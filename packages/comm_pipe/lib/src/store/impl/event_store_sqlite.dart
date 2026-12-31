@@ -91,6 +91,7 @@ class EventStoreSqlite
     implements
         EventStore,
         RecipientOutboxStore,
+        SentRecordStore,
         AtomicInboundQueueSettlementStore,
         DurableInboundQueueSettlementStore,
         DecodedInboundParkingStore,
@@ -172,6 +173,7 @@ class EventStoreSqlite
   final String dbPath;
 
   static const String _outboundTable = EventStoreSqliteSchema.outboundTable;
+  static const String _sentRecordTable = 'cp_sent_records';
   static const String _inboundTable = EventStoreSqliteSchema.inboundTable;
   static const String _processedTable = EventStoreSqliteSchema.processedTable;
   static const String _seqnoTable = EventStoreSqliteSchema.seqnoTable;
@@ -286,6 +288,17 @@ class EventStoreSqlite
 
     try {
       EventStoreSqliteSchema.ensureInitialized(database);
+      store._exec('''
+        CREATE TABLE IF NOT EXISTS $_sentRecordTable (
+          event_id TEXT NOT NULL,
+          recipient_registration_id TEXT NOT NULL,
+          chat_id TEXT NOT NULL,
+          message_id TEXT NOT NULL,
+          acknowledged_at INTEGER NOT NULL,
+          PRIMARY KEY (event_id, recipient_registration_id)
+        );
+        ''');
+      store._exec('CREATE INDEX IF NOT EXISTS idx_cp_sent_records_age ON $_sentRecordTable(acknowledged_at);');
       if (checkpointOnOpen) {
         try {
           await store.checkpoint(truncate: true);
@@ -322,6 +335,9 @@ class EventStoreSqlite
 
   /// AM-5301 — how often the store was cleared: what waited for something since before that is not written any more.
   int _clears = 0;
+
+  @override
+  int get clearGeneration => _clears;
 
   /// AM-5301 — whether the write-ahead file can hold decoded content: what this store parks, and what is left of another process, so
   /// it is so at first. It keeps what the store itself has long overwritten, until it is truncated. Any change of a parked row writes
@@ -365,6 +381,7 @@ class EventStoreSqlite
     _exec('BEGIN IMMEDIATE;');
     try {
       _exec('DELETE FROM $_outboundTable;');
+      _exec('DELETE FROM $_sentRecordTable;');
       _exec('DELETE FROM $_inboundTable;');
       _exec('DELETE FROM $_processedTable;');
       _exec('DELETE FROM $_seqnoTable;');
@@ -690,6 +707,96 @@ class EventStoreSqlite
       WHERE event_id IN (${_placeholders(eventIds.length)})
       ''', eventIds);
     });
+  }
+
+  static const Duration _sentRecordRetention = Duration(days: 7);
+  static const String _hasSentRecordMetadata = '''
+    type IN ('direct_message', 'file_metadata', 'file_group')
+    AND CASE WHEN json_valid(metadata_json) THEN
+      json_type(metadata_json, '\$.chatId') IS 'text' AND json_type(metadata_json, '\$.messageId') IS 'text'
+    ELSE 0 END
+    ''';
+
+  @override
+  Future<void> acknowledgeOutbound(String storedId, {required int generation, String? recipientAddr}) async {
+    await _withWrite(() async {
+      if (generation != _clears) return;
+      final int acknowledgedAt = DateTime.timestamp().millisecondsSinceEpoch;
+      _exec('BEGIN IMMEDIATE;');
+      try {
+        _exec(
+          '''
+          INSERT INTO $_sentRecordTable (event_id, recipient_registration_id, chat_id, message_id, acknowledged_at)
+          SELECT COALESCE(logical_event_id, event_id), recipient_registration_id,
+                 json_extract(metadata_json, '\$.chatId'), json_extract(metadata_json, '\$.messageId'), ?
+          FROM $_outboundTable
+          WHERE event_id = ? AND (? IS NULL OR recipient_registration_id = ?)
+          GROUP BY event_id
+          HAVING COUNT(*) = 1 AND $_hasSentRecordMetadata
+          ON CONFLICT(event_id, recipient_registration_id) DO UPDATE SET
+            chat_id = excluded.chat_id, message_id = excluded.message_id, acknowledged_at = excluded.acknowledged_at
+          ''',
+          <Object?>[acknowledgedAt, storedId, recipientAddr, recipientAddr],
+        );
+        _exec('DELETE FROM $_outboundTable WHERE event_id = ?', <Object?>[storedId]);
+        _exec('COMMIT;');
+      } catch (_) {
+        _exec('ROLLBACK;');
+        rethrow;
+      }
+    });
+  }
+
+  /// Looks up a sent message by its wire event ID and recipient.
+  SentRecord? findSent(String eventId, String recipientAddr) {
+    final sqlite.ResultSet rows = _select(
+      '''
+      WITH acknowledged AS (
+        SELECT chat_id, message_id FROM $_sentRecordTable
+        WHERE event_id = ? AND recipient_registration_id = ? AND acknowledged_at >= ?
+      )
+      SELECT chat_id, message_id FROM acknowledged
+      UNION ALL
+      SELECT json_extract(metadata_json, '\$.chatId') AS chat_id, json_extract(metadata_json, '\$.messageId') AS message_id
+      FROM $_outboundTable
+      WHERE (logical_event_id = ? OR (event_id = ? AND logical_event_id IS NULL))
+        AND recipient_registration_id = ? AND sent_at IS NOT NULL AND $_hasSentRecordMetadata
+        AND NOT EXISTS (SELECT 1 FROM acknowledged)
+      LIMIT 2
+      ''',
+      <Object?>[
+        eventId,
+        recipientAddr,
+        DateTime.timestamp().subtract(_sentRecordRetention).millisecondsSinceEpoch,
+        eventId,
+        eventId,
+        recipientAddr,
+      ],
+    );
+    if (rows.length != 1) return null;
+    final sqlite.Row row = rows.single;
+    return (chatId: row['chat_id'] as String, messageId: row['message_id'] as String);
+  }
+
+  @override
+  Future<int> deleteExpiredSentRecords({required int limit, bool Function()? canWrite}) async {
+    if (limit <= 0) return 0;
+    final int cutoff = DateTime.timestamp().subtract(_sentRecordRetention).millisecondsSinceEpoch;
+    if (_select('SELECT 1 FROM $_sentRecordTable WHERE acknowledged_at < ? LIMIT 1', <Object?>[cutoff]).isEmpty) return 0;
+    int removed = 0;
+    await _withWrite(() async {
+      if (canWrite?.call() == false) return;
+      _exec(
+        '''
+        DELETE FROM $_sentRecordTable WHERE rowid IN (
+          SELECT rowid FROM $_sentRecordTable WHERE acknowledged_at < ? ORDER BY acknowledged_at LIMIT ?
+        )
+        ''',
+        <Object?>[cutoff, limit],
+      );
+      removed = _db.updatedRows;
+    });
+    return removed;
   }
 
   /// AM-2326 — brackets a WAL-committing write so the host can hold an

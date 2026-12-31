@@ -1417,9 +1417,9 @@
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "path": "packages/comm_pipe/lib/src/outbound/outbound_pipe.dart",
       "source_sha256": "fc79d0e03f550830744a0a2aa4012860a579fb9dab426e2af8dc5f9a5c0d8398",
-      "candidate_sha256": "cba8609743f5d7124c896a193ad81332e680ecd039ce09a32443d0dc579b25d2",
+      "candidate_sha256": "24fcba764bf51083cddf5b788943a2c25fc8efe324a8052396a06c2bb1c17057",
       "adaptation": null,
-      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5438: an event that a newer one replaced during its request is not sent again when that request fails. AM-5518: Events of a type marked momentary (EventType.momentary) stay in memory: sent at most once behind the stored ones, handed over in their place among the stored ones, never written."
+      "sdk_change": "AM-497 (PRD-332 D9): acquireEncodeLease, the host lease around the encode of each encrypted event for one recipient. AM-5032: Exclude sensitive values from diagnostic logs. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5305: The state encrypted events were encoded with is written through to the storage device right after they are stored, and a batch waits for that; a pause starts none and waits for one that runs, and a cleared store discards what is in hand. AM-5373: a decision about one event holds when the request for the rest of its batch fails. AM-5405: an event cancelled during its request is not sent again when that request fails. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5438: an event that a newer one replaced during its request is not sent again when that request fails. AM-5518: Events of a type marked momentary (EventType.momentary) stay in memory: sent at most once behind the stored ones, handed over in their place among the stored ones, never written. AM-5940: Store and sweep acknowledgement records. Continue sent record cleanup after a full pass."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/outbound/outbound_stall.dart",
@@ -1462,9 +1462,9 @@
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite.dart",
       "source_sha256": "8f3c245e04925130365b06cf719c5d549fc8d52938da23ff352a19f757d7e935",
-      "candidate_sha256": "7020b1997e280e04943cec2bdd0b327e2dfc7e9c8929bffebfca1958fb490574",
+      "candidate_sha256": "4d892084267689379752944ca210bf7789b14ccf74bea90d1fd874b1c04e0b8e",
       "adaptation": null,
-      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5288: Try again, once, what an earlier version stopped trying. Inherited requeue counts start at zero, once per file; rows taken back are in the number requeueInFlight returns. AM-5301: Inherited redelivery counts of parked envelopes start at zero, once per file. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5356: The store names the events it still has something of (HeldInboundStore), so that a host keeps what it took of them in mind."
+      "sdk_change": "AM-5007 (PRD-336): the five encrypted 1:1 call types (call_e2e_offer, accept, renegotiate, keepalive, candidates) join the call types that tier 1 of the outbound dequeue serves first. AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5288: Try again, once, what an earlier version stopped trying. Inherited requeue counts start at zero, once per file; rows taken back are in the number requeueInFlight returns. AM-5301: Inherited redelivery counts of parked envelopes start at zero, once per file. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5288: A pass that runs while the pipe is started again takes nothing new; the host is asked before an event counts as started. AM-5418: a hang-up or a decline waits 5 seconds after each of its first two failed attempts, and these two retries come on top of the usual attempts. AM-5356: The store names the events it still has something of (HeldInboundStore), so that a host keeps what it took of them in mind. AM-5940: Keep message IDs for seven days after acknowledgement. Check for expired records before writing."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/store/impl/event_store_sqlite_schema.dart",
@@ -1486,8 +1486,9 @@
       "source_path": "packages/comm_pipe/lib/src/store/recipient_outbox_store.dart",
       "path": "packages/comm_pipe/lib/src/store/recipient_outbox_store.dart",
       "source_sha256": "05e4ae6aa63d0a4c6741af38ec5d1e023d794f335040f897b7e4a5872cb1f66d",
-      "candidate_sha256": "05e4ae6aa63d0a4c6741af38ec5d1e023d794f335040f897b7e4a5872cb1f66d",
-      "adaptation": null
+      "candidate_sha256": "aa09b0c32bbf54e4d7bde78d86960875186a85c10bccaf3eb51ea1d0548f81ba",
+      "adaptation": null,
+      "sdk_change": "AM-5940: Define the sent record and store capability. Allow the expiry sweep to check for shutdown before writing."
     },
     {
       "source_path": "packages/comm_pipe/lib/src/time/clock.dart",

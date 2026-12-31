@@ -239,6 +239,7 @@ class OutboundPipe {
   /// The tick does not await the sweep (a sweep must never delay a send), so
   /// without this a slow pass would be re-entered every 500 ms.
   bool _submittedSweepInFlight = false;
+  bool _continueSentRecordSweep = false;
 
   /// Wire event ids currently held in an in-memory flush batch: from
   /// [Batcher.buildBatch] to the end of [_flush], or until they are queued
@@ -465,9 +466,10 @@ class OutboundPipe {
   Future<void> _maybeSweepSubmitted() async {
     if (_submittedSweepInFlight) return;
     if (_lifecycle != OutboundPipeLifecycle.running) return;
-    // A non-positive retention disables the sweep outright, so a host that
-    // wants the old keep-forever behaviour has one knob and no edge cases.
-    if (_submittedRetention <= Duration.zero || _submittedSweepBatch <= 0) return;
+    final bool sweepSubmitted = _submittedRetention > Duration.zero && _submittedSweepBatch > 0;
+    final EventStore store = _store;
+    final SentRecordStore? sentRecords = store is SentRecordStore ? store as SentRecordStore : null;
+    if (!sweepSubmitted && sentRecords == null) return;
 
     _submittedSweepInFlight = true;
     try {
@@ -480,8 +482,9 @@ class OutboundPipe {
       if (_sweepGraceElapsed < _submittedSweepStartupGrace) return;
 
       final DateTime? last = _lastSubmittedSweepAt;
-      if (last != null && now.difference(last) < _submittedSweepInterval) return;
-      _lastSubmittedSweepAt = now;
+      final bool sweepDue = last == null || now.difference(last) >= _submittedSweepInterval;
+      if (!sweepDue && !_continueSentRecordSweep) return;
+      if (sweepDue) _lastSubmittedSweepAt = now;
 
       // AM-1724 — `_clock.now()` above is a suspension point, and shutdown only
       // waits on the in-flight SEND. Re-check HERE, before the DELETE: the
@@ -499,11 +502,17 @@ class OutboundPipe {
         return;
       }
 
-      final int removed = await _store.deleteSubmittedBefore(
-        now.subtract(_submittedRetention).millisecondsSinceEpoch,
-        limit: _submittedSweepBatch,
-      );
-      if (removed <= 0) return;
+      final int removed = sweepDue && sweepSubmitted
+          ? await store.deleteSubmittedBefore(now.subtract(_submittedRetention).millisecondsSinceEpoch, limit: _submittedSweepBatch)
+          : 0;
+      final int removedSentRecords = sentRecords != null && _lifecycle == OutboundPipeLifecycle.running
+          ? await sentRecords.deleteExpiredSentRecords(
+              limit: kDefaultSubmittedSweepBatch,
+              canWrite: () => _lifecycle == OutboundPipeLifecycle.running,
+            )
+          : 0;
+      _continueSentRecordSweep = removedSentRecords >= kDefaultSubmittedSweepBatch;
+      if (removed <= 0 && removedSentRecords <= 0) return;
 
       // And again after it: the delete is itself a suspension point, so
       // shutdown can land inside it. This one protects the checkpoint.
@@ -512,17 +521,19 @@ class OutboundPipe {
         return;
       }
 
-      _log(LogLevel.info, 'swept $removed submitted outbound row(s) older than ${_submittedRetention.inDays}d');
-      if (removed < _submittedSweepBatch) return;
+      if (removed > 0) _log(LogLevel.info, 'swept $removed submitted outbound row(s) older than ${_submittedRetention.inDays}d');
+      final bool submittedSweepFull = sweepSubmitted && removed >= _submittedSweepBatch;
+      if (!submittedSweepFull && !_continueSentRecordSweep) return;
 
       // The pass filled its budget, so more rows are almost certainly left.
       // Release the throttle so the next tick continues, and fold the WAL this
       // pass produced back into the main file first — a PASSIVE checkpoint,
       // which never waits on a reader and so cannot stall the tick. It also
       // reclaims nothing while a reader holds those frames; see the doc above.
-      _lastSubmittedSweepAt = null;
+      if (submittedSweepFull) _lastSubmittedSweepAt = null;
       await _store.checkpoint();
     } catch (error) {
+      _continueSentRecordSweep = false;
       _log(LogLevel.warn, 'submitted-row sweep failed (will retry): ${error.runtimeType}');
     } finally {
       _submittedSweepInFlight = false;
@@ -1292,6 +1303,8 @@ class OutboundPipe {
   /// A missing/foreign recipient can never settle a sibling delivery.
   Future<void> onDelivered(String eventId, {String? recipientAddr}) async {
     final EventStore store = _store;
+    final SentRecordStore? sentRecords = store is SentRecordStore ? store as SentRecordStore : null;
+    final int? generation = sentRecords?.clearGeneration;
     String storedId = eventId;
     if (store is RecipientOutboxStore && !await (store as RecipientOutboxStore).hasOrdinaryOutboundEvent(eventId)) {
       if (recipientAddr == null) return;
@@ -1300,8 +1313,13 @@ class OutboundPipe {
       storedId = row.eventId;
       await restoreRecipientTicket(eventId, recipientAddr);
     }
+    if (generation != sentRecords?.clearGeneration) return;
     _statusTracker.advance(storedId, EventStatus.delivered);
-    await store.removeCompleted(<String>[storedId]);
+    if (sentRecords != null) {
+      await sentRecords.acknowledgeOutbound(storedId, generation: generation!, recipientAddr: recipientAddr);
+    } else {
+      await store.removeCompleted(<String>[storedId]);
+    }
   }
 
   Future<bool> hasPersistedEvent(String eventId, {String? recipientAddr}) async {
