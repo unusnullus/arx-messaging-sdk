@@ -58,22 +58,37 @@ class SignalSessionService {
   ///    [UntrustedIdentityException] propagates. A decrypt failure is
   ///    attacker-triggerable, so it must never drive a pinned identity to a
   ///    freshly fetched one.
-  ///
-  /// [onlyIf] is asked under the lock and in the transaction of the write; when it says no, nothing is written.
   Future<void> buildSession(
     SignalProtocolAddress address,
     PreKeyBundle preKeyBundle, {
     bool allowIdentityRotation = true,
     PeerDeviceBinding? binding,
-    Future<bool> Function()? onlyIf,
+  }) => _build(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: binding);
+
+  /// As [buildSession] with identity rotation forbidden, but only while the session is still the one [unansweredStart]
+  /// named [start]: that is looked at under the lock and in the transaction of the write. False when it wrote nothing.
+  Future<bool> replaceUnansweredSession(
+    SignalProtocolAddress address,
+    PreKeyBundle preKeyBundle, {
+    required String start,
+    PeerDeviceBinding? binding,
+  }) => _build(address, preKeyBundle, allowIdentityRotation: false, binding: binding, start: start);
+
+  Future<bool> _build(
+    SignalProtocolAddress address,
+    PreKeyBundle preKeyBundle, {
+    required bool allowIdentityRotation,
+    PeerDeviceBinding? binding,
+    String? start,
   }) {
     if (preKeyBundle is! SignalPreKeyBundle || preKeyBundle.kyberPreKey == null) {
       _onLog?.call(LogLevel.warn, 'buildSession: refused, the bundle has no Kyber prekey');
-      return Future<void>.error(MissingKyberPreKeyException(address), StackTrace.current);
+      return Future<bool>.error(MissingKyberPreKeyException(address), StackTrace.current);
     }
-    Future<void> apply() async {
-      if (onlyIf != null && !await onlyIf()) return;
+    Future<bool> apply() async {
+      if (start != null && await unansweredStart(address) != start) return false;
       await _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+      return true;
     }
 
     final PeerIdentityGate? gate = _gate;

@@ -9,6 +9,8 @@ import 'package:signal_crypto/src/codec/internal_session_manager.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
+import '../support/fake_identity_verifier.dart';
+
 typedef _Kyber = ({Uint8List record, SignalKyberPreKey public});
 
 final Map<String, _Kyber> _kyberByIdentity = <String, _Kyber>{};
@@ -83,17 +85,16 @@ class _DelayedPreKeyProvider implements PreKeyProvider {
 /// Answers when the test does: each fetch waits in [fetches].
 class _ManualPreKeyProvider implements PreKeyProvider {
   final List<Completer<RemotePreKeyData>> fetches = <Completer<RemotePreKeyData>>[];
-  Completer<void> _asked = Completer<void>();
 
-  Future<void> asked() async {
-    await _asked.future;
-    _asked = Completer<void>();
+  Future<void> asked([int times = 1]) async {
+    while (fetches.length < times) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
   }
 
   @override
   Future<RemotePreKeyData> fetchPreKeys(String peerId) {
     fetches.add(Completer<RemotePreKeyData>());
-    _asked.complete();
     return fetches.last.future;
   }
 }
@@ -167,7 +168,7 @@ void main() {
     oneTimePreKeyPair: bobOneTimePreKeyPair,
   );
 
-  InternalSessionManager buildManager({PreKeyProvider? provider, Duration? restartLimit}) {
+  InternalSessionManager buildManager({PreKeyProvider? provider, Duration? restartWait}) {
     return InternalSessionManager(
       sessionService: sessionService,
       preKeyProvider:
@@ -183,7 +184,7 @@ void main() {
       bundleBuilder: bundleBuilder,
       addressParser: addressParser,
       eventSink: eventStream,
-      restartLimit: restartLimit ?? const Duration(seconds: 35),
+      restartWait: restartWait ?? const Duration(seconds: 35),
     );
   }
 
@@ -818,25 +819,46 @@ void main() {
         expect(await record(), isNot(before));
       });
 
-      test('keys that never come end the restart: the session stays, and a later restart works', () async {
+      test('a text waits only so long for a restart; the restart ends when its keys come', () async {
         await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
         final Uint8List? before = await record();
         final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
-        final InternalSessionManager manager = buildManager(provider: keys, restartLimit: const Duration(milliseconds: 200));
-        final Future<void> restart = expectLater(manager.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+        final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(milliseconds: 300));
+        final Future<void> restart = manager.restartUnansweredSession(bobPeerId);
         await manager.ensureSession(bobPeerId).timeout(const Duration(seconds: 5));
-        await restart;
-        await keys.asked();
-        // Keys that come too late change nothing.
-        keys.fetches.single.complete(await buildProvider().fetchPreKeys(bobPeerId));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
         expect(await record(), before);
+        // The next text doesn't wait once more.
+        await manager.ensureSession(bobPeerId).timeout(const Duration(milliseconds: 200));
+
+        keys.fetches.single.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await restart;
+        final Uint8List? restarted = await record();
+        expect(restarted, isNot(before));
 
         final Future<void> again = manager.restartUnansweredSession(bobPeerId);
-        await keys.asked();
+        await keys.asked(2);
         keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
         await again;
-        expect(await record(), isNot(before));
+        expect(await record(), isNot(restarted));
+      });
+
+      test('a session answered while the host judges the key is left alone', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final FakeIdentityVerifier verifier = FakeIdentityVerifier();
+        Uint8List? answered;
+        verifier.onJudge = (_) async {
+          await bobAnswers();
+          answered = await record();
+        };
+        final InternalSessionManager manager = InternalSessionManager(
+          sessionService: SignalSessionService(protocolStore: aliceStore, identityVerifier: verifier),
+          preKeyProvider: buildProvider(),
+          bundleBuilder: bundleBuilder,
+          addressParser: addressParser,
+          eventSink: eventStream,
+        );
+        await manager.restartUnansweredSession(bobPeerId);
+        expect(await record(), answered);
       });
 
       test('a failed key fetch or a failed write keeps the session, and the next call tries again', () async {
