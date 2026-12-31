@@ -75,10 +75,10 @@ void main() {
       drainBudget: drainBudget,
       arrivalGap: gap,
       handOverGrace: grace,
+      uptime: isOnOwnTime ? OwnStopwatch() : null,
       // Opening an event takes this long.
       beforeDecode: perEvent == null ? null : (String _) => Future<bool>.delayed(perEvent, () => false),
     );
-    if (isOnOwnTime) pipe.debugUptime = OwnStopwatch();
     pipes.add(pipe);
     return pipe;
   }

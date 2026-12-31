@@ -146,9 +146,18 @@ void main() {
 
       final Future<void> flush = messenger.flush();
       await store.writeBegan;
-      Future<SecureMessengerSuspendOutcome> pause() =>
-          messenger.quiesceForSuspend(stopTransports: !isInCall, drainTimeout: const Duration(milliseconds: 200));
-      final SecureMessengerSuspendOutcome held = await pause();
+      const Duration drainTimeout = Duration(milliseconds: 200);
+      Future<SecureMessengerSuspendOutcome> pause() => messenger.quiesceForSuspend(stopTransports: !isInCall, drainTimeout: drainTimeout);
+      final List<Duration> timers = <Duration>[];
+      final SecureMessengerSuspendOutcome held = await runZoned(
+        pause,
+        zoneSpecification: ZoneSpecification(
+          createTimer: (Zone self, ZoneDelegate parent, Zone zone, Duration duration, void Function() callback) {
+            timers.add(duration);
+            return parent.createTimer(zone, duration, callback);
+          },
+        ),
+      );
       expect(store.isWriting, isTrue, reason: 'the pause is through while the write of the batch still waits for the lock');
       expect(held.keyDbCheckpointed, isFalse);
       expect(await others.debugReadWalAutocheckpoint(), 0, reason: 'the other store is ready for the pause');
@@ -163,6 +172,7 @@ void main() {
       messenger.dispose();
       await keys.close();
       await others.close();
+      expect(timers, contains(drainTimeout), reason: 'the pipe uses the requested drain timeout');
     });
   }
 }

@@ -6,7 +6,6 @@ import '../codec/codec_registry.dart';
 import '../codec/decode_rejected_exception.dart';
 import '../codec/event_codec.dart';
 import 'package:comm_pipe/src/inbound/inbound_queue_settlement.dart';
-import 'package:meta/meta.dart';
 import 'package:pipe_log/pipe_log.dart';
 import 'package:uuid/uuid.dart';
 
@@ -388,6 +387,7 @@ class InboundPipe {
     Duration reconnectDrainFallback = const Duration(seconds: 5),
     Duration arrivalGap = const Duration(milliseconds: 250),
     Duration handOverGrace = const Duration(seconds: 1),
+    Stopwatch? uptime,
   }) : _transport = transport,
        _fetchTransport = fetchTransport,
        _store = store,
@@ -396,6 +396,7 @@ class InboundPipe {
        _ackOutbound = ackOutbound,
        _registry = registry,
        _clock = clock,
+       _uptime = uptime ?? (Stopwatch()..start()),
        _selfAddrProvider = selfAddrProvider,
        _heartbeatOnLog = heartbeatOnLog,
        _ackAfterDecode = ackAfterDecode ?? (() => false),
@@ -973,11 +974,7 @@ class InboundPipe {
   }
 
   /// Only runs forward, whatever happens to the device's clock.
-  Stopwatch _uptime = Stopwatch()..start();
-
-  /// Lets a test go through the waits measured by it without waiting.
-  @visibleForTesting
-  set debugUptime(Stopwatch uptime) => _uptime = uptime;
+  final Stopwatch _uptime;
   Duration? _passEndedAt;
 
   /// AM-3856 — how many sessions a parked envelope is handed over again before
