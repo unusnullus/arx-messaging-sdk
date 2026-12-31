@@ -819,32 +819,29 @@ void main() {
         expect(await record(), isNot(before));
       });
 
-      test('a text waits only so long for a restart; the restart ends when its keys come', () async {
+      test('a text and the caller wait only so long for a restart; it still ends when its keys come', () async {
         await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
         final Uint8List? before = await record();
         final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
         final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(milliseconds: 300));
-        final Future<void> restart = manager.restartUnansweredSession(bobPeerId);
+        final Future<void> restart = expectLater(
+          manager.restartUnansweredSession(bobPeerId).timeout(const Duration(seconds: 5)),
+          throwsA(isA<SessionNotEstablished>()),
+        );
         bool ready = false;
         final Future<void> send = manager.ensureSession(bobPeerId).then((_) => ready = true);
         await keys.asked();
         await Future<void>.delayed(const Duration(milliseconds: 100));
         expect(ready, isFalse);
         await send.timeout(const Duration(seconds: 5));
+        await restart;
         expect(await record(), before);
         // The next text doesn't wait once more.
         await manager.ensureSession(bobPeerId).timeout(const Duration(milliseconds: 200));
 
         keys.fetches.single.complete(await buildProvider().fetchPreKeys(bobPeerId));
-        await restart;
-        final Uint8List? restarted = await record();
-        expect(restarted, isNot(before));
-
-        final Future<void> again = manager.restartUnansweredSession(bobPeerId);
-        await keys.asked(2);
-        keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
-        await again;
-        expect(await record(), isNot(restarted));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(await record(), isNot(before));
       });
 
       test('keys that never come do not stop a later restart, and change nothing when they come after it', () async {
@@ -852,7 +849,7 @@ void main() {
         final Uint8List? before = await record();
         final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
         final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(milliseconds: 100));
-        final Future<void> first = manager.restartUnansweredSession(bobPeerId);
+        manager.restartUnansweredSession(bobPeerId).ignore();
         await manager.ensureSession(bobPeerId);
 
         final Future<void> second = manager.restartUnansweredSession(bobPeerId);
@@ -862,8 +859,57 @@ void main() {
         final Uint8List? restarted = await record();
         expect(restarted, isNot(before));
         keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
-        await first;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
         expect(await record(), restarted);
+      });
+
+      test('a restart asked for a newer session while one for the older session runs is done after it', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<void> older = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+        final Uint8List? newer = await record();
+        final Future<void> asked = Future.wait(<Future<void>>[
+          manager.restartUnansweredSession(bobPeerId),
+          manager.restartUnansweredSession(bobPeerId),
+        ]);
+        await pumpEventQueue();
+        keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await older;
+        expect(await record(), newer);
+        await keys.asked(2).timeout(const Duration(seconds: 5));
+        keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await asked;
+        expect(await record(), isNot(newer));
+        expect(keys.fetches, hasLength(2));
+      });
+
+      test('keys without a Kyber prekey that come after the session was reset do not stop the next text', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<void> restart = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        await manager.resetPeerSession(bobPeerId);
+        final RemotePreKeyData full = await buildProvider().fetchPreKeys(bobPeerId);
+        keys.fetches.single.complete(
+          RemotePreKeyData(
+            publicIdentityKey: full.publicIdentityKey,
+            publicSignedPreKey: full.publicSignedPreKey,
+            signedPreKeySignature: full.signedPreKeySignature,
+            signedPreKeyId: full.signedPreKeyId,
+            publicOneTimePreKey: full.publicOneTimePreKey,
+            oneTimePreKeyId: full.oneTimePreKeyId,
+          ),
+        );
+        await restart;
+        final Future<void> text = manager.ensureSession(bobPeerId);
+        await keys.asked(2);
+        keys.fetches.last.complete(full);
+        await text;
+        expect(await record(), isNotNull);
       });
 
       test('a text waits for one more restart at most', () async {
@@ -884,7 +930,8 @@ void main() {
         }
         await restart;
         await send;
-        expect(restarts, lessThan(5));
+        // It waited for the first two of them.
+        expect(restarts, inInclusiveRange(3, 4));
       });
 
       test('without a restart a text looks at the session first, before a setup that came later', () async {

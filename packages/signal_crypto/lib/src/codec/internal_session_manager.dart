@@ -27,9 +27,9 @@ class InternalSessionManager {
   /// Every bundle fetch spends one of the peer's one-time prekeys.
   static const Duration missingKyberRetryInterval = Duration(minutes: 10);
 
-  /// The restarts of [restartUnansweredSession], and what a text waits for: their end, but no longer than [_restartWait].
-  /// A restart that takes longer is out of here, so another one can begin; it still replaces only the session it began with.
-  final Map<String, ({Future<void> restart, Future<void> wait})> _restarts = <String, ({Future<void> restart, Future<void> wait})>{};
+  /// The restarts of [restartUnansweredSession] that are waited for. One that takes longer than [_restartWait] is out of
+  /// here, so another one can begin; it still replaces only the session it began with.
+  final Map<String, Future<void>> _restarts = <String, Future<void>>{};
 
   /// A little longer than a host usually lets its key fetch take (30 s).
   final Duration _restartWait;
@@ -89,12 +89,12 @@ class InternalSessionManager {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     // Nothing is written on a session that is being replaced, also when that began during the look at the session. No
     // third time: restarts that follow each other don't hold a text for ever.
-    Future<void>? wait = _restarts[peerId]?.wait;
-    if (wait != null) await wait;
+    Future<void>? restart = _restarts[peerId];
+    if (restart != null) await restart.catchError((Object _) {});
     bool usable = await _sessionService.hasUsableSession(address);
-    wait = _restarts[peerId]?.wait;
-    if (wait != null) {
-      await wait;
+    restart = _restarts[peerId];
+    if (restart != null) {
+      await restart.catchError((Object _) {});
       usable = await _sessionService.hasUsableSession(address);
     }
     if (usable) {
@@ -176,6 +176,7 @@ class InternalSessionManager {
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());
     }
 
+    if (start != null && await _sessionService.unansweredStart(_addressParser.parse(peerId)) != start) return;
     if (!bundle.hasKyberPreKey) _missingKyberUntil[peerId] = _now().add(missingKyberRetryInterval);
 
     try {
@@ -191,20 +192,24 @@ class InternalSessionManager {
   /// Starts again ([rebuildSession]) when the session with [peerId] was started here and never answered: when the peer
   /// starts one too, libsignal keeps the one with the higher id. One restart at a time per peer, and [ensureSession]
   /// waits for it. A session that is answered, removed or replaced meanwhile is left alone. If this throws, the session
-  /// is as before.
+  /// is as before; after [_restartWait] it throws too, but the restart may still end later.
   Future<void> restartUnansweredSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
-    final Future<void>? running = _restarts[peerId]?.restart;
-    if (running != null) return running;
-    late final Future<void> restart;
-    void remove() {
-      if (identical(_restarts[peerId]?.restart, restart)) _restarts.remove(peerId);
+    final Future<void>? running = _restarts[peerId];
+    if (running != null) {
+      final String? asked = await _sessionService.unansweredStart(address);
+      await running;
+      // Still there: the running one began with an older session.
+      if (asked == null || await _sessionService.unansweredStart(address) != asked) return;
     }
-
-    restart = _restart(address, peerId).whenComplete(remove);
-    final Future<void> wait = restart.timeout(_restartWait, onTimeout: remove).catchError((Object _) {});
-    _restarts[peerId] = (restart: restart, wait: wait);
-    await restart;
+    await (_restarts[peerId] ??= _restart(address, peerId)
+        .timeout(
+          _restartWait,
+          onTimeout: () => throw SessionNotEstablished(peerId: peerId, reason: 'the restart takes too long'),
+        )
+        .whenComplete(() {
+          _restarts.remove(peerId);
+        }));
   }
 
   Future<void> _restart(SignalProtocolAddress address, String peerId) async {
