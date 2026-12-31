@@ -92,10 +92,21 @@ void main() {
   }
 
   test('an event that arrives is handed over without a tick', () async {
-    await started();
-    transport.emit(event('e1'));
-    await waitUntil(() => received.contains('e1'));
-    expect(received, <String>['e1']);
+    const Duration tick = Duration(milliseconds: 100);
+    final FakeAsync time = FakeAsync();
+    time.run((FakeAsync async) {
+      final InboundPipe pipe = build();
+      unawaited(pipe.start(processInterval: tick));
+      async.elapse(tick * 2);
+    });
+
+    // The arrival gap uses a real stopwatch.
+    await wait(200);
+    time.run((FakeAsync async) {
+      transport.emit(event('e1'));
+      async.elapse(const Duration(milliseconds: 60));
+      expect(received, <String>['e1']);
+    });
   });
 
   test('many at once: the first starts at once, the rest goes together', () async {
@@ -177,20 +188,21 @@ void main() {
         final FakeAsync time = FakeAsync();
         time.run((FakeAsync async) {
           final InboundPipe pipe = build(gap: Duration.zero, grace: const Duration(milliseconds: 500));
-          unawaited(pipe.start(processInterval: const Duration(milliseconds: 100)));
+          const Duration tick = Duration(milliseconds: 100);
+          unawaited(pipe.start(processInterval: tick));
           async.flushMicrotasks();
           transport.emit(event('e1'));
           async.elapse(Duration.zero);
           expect(received, <String>['e1']);
+
+          async.elapse(tick); // Starts the grace period for e1.
           clock.jumped = jump;
           transport.emit(event('e2', at: 1001));
-          async.elapse(Duration.zero);
+          async.elapse(tick);
+          expect(store.inbound.map((InboundEntry e) => e.eventId), <String>['e1', 'e2']);
         });
 
-        // The grace period uses a real stopwatch. Advance the ticks separately.
-        await wait(300);
-        time.elapse(const Duration(milliseconds: 300));
-        expect(store.inbound.map((InboundEntry e) => e.eventId), <String>['e1', 'e2']);
+        // The grace period uses a real stopwatch.
         await wait(700);
         time.run((FakeAsync async) {
           async.elapse(const Duration(milliseconds: 700));
