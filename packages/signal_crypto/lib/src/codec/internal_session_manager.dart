@@ -31,7 +31,7 @@ class InternalSessionManager {
   /// here, so another one can begin; it still replaces only the session it began with.
   final Map<String, Future<void>> _restarts = <String, Future<void>>{};
 
-  /// A little longer than a host usually lets its key fetch take (30 s).
+  /// Enough for a usual key fetch (under 2 s), and no longer: a text that waits may hold a lock of the host meanwhile.
   final Duration _restartWait;
 
   final Map<String, DateTime> _missingKyberUntil = <String, DateTime>{};
@@ -57,7 +57,7 @@ class InternalSessionManager {
     LogFn? onLog,
     bool rememberRefusedIdentities = true,
     DateTime Function()? now,
-    Duration restartWait = const Duration(seconds: 35),
+    Duration restartWait = const Duration(seconds: 10),
   }) : _restartWait = restartWait,
        _rememberRefusedIdentities = rememberRefusedIdentities,
        _now = now ?? DateTime.now,

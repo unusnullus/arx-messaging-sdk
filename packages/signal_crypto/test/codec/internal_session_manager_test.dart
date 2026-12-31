@@ -184,7 +184,7 @@ void main() {
       bundleBuilder: bundleBuilder,
       addressParser: addressParser,
       eventSink: eventStream,
-      restartWait: restartWait ?? const Duration(seconds: 35),
+      restartWait: restartWait ?? const Duration(seconds: 10),
     );
   }
 
