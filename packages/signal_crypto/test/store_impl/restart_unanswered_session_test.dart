@@ -62,9 +62,13 @@ class _Keys implements PreKeyProvider {
   final _Device device;
   int served = 0;
 
+  /// Runs while the keys are on their way.
+  Future<void> Function()? meanwhile;
+
   @override
   Future<RemotePreKeyData> fetchPreKeys(String peerId) async {
     final int n = served++;
+    await meanwhile?.call();
     return RemotePreKeyData(
       publicIdentityKey: device.registration.publicIdentityKey,
       publicSignedPreKey: device.registration.publicSignedPreKey,
@@ -85,9 +89,10 @@ void main() {
   test('a restart that fails at any of its writes leaves everything as it was, and the next one works', () async {
     final _Device alice = await _Device.create();
     final _Device bob = await _Device.create();
+    final _Keys keys = _Keys(bob);
     final InternalSessionManager sessions = InternalSessionManager(
       sessionService: SignalSessionService(protocolStore: alice.store),
-      preKeyProvider: _Keys(bob),
+      preKeyProvider: keys,
       bundleBuilder: PreKeyBundleBuilder(),
       addressParser: SignalAddressParser(),
       eventSink: SignalCryptoEventStreamImpl(),
@@ -127,5 +132,14 @@ void main() {
       expect(await bob.open(await alice.seal(++n, _bob), _alice), <int>[n]);
     }
     expect(refuse, greaterThan(2), reason: 'at least one write was refused');
+
+    // Answered while the keys are fetched: nothing is written.
+    late Map<String, String> answered;
+    keys.meanwhile = () async {
+      await alice.open(await bob.seal(1, _alice), _bob);
+      answered = await alice.contents(tables);
+    };
+    await sessions.restartUnansweredSession('bob');
+    expect(await alice.contents(tables), answered);
   });
 }

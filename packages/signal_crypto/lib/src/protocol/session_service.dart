@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:signal_crypto/signal_types.dart';
@@ -57,17 +58,24 @@ class SignalSessionService {
   ///    [UntrustedIdentityException] propagates. A decrypt failure is
   ///    attacker-triggerable, so it must never drive a pinned identity to a
   ///    freshly fetched one.
+  ///
+  /// [onlyIf] is asked under the lock and in the transaction of the write; when it says no, nothing is written.
   Future<void> buildSession(
     SignalProtocolAddress address,
     PreKeyBundle preKeyBundle, {
     bool allowIdentityRotation = true,
     PeerDeviceBinding? binding,
+    Future<bool> Function()? onlyIf,
   }) {
     if (preKeyBundle is! SignalPreKeyBundle || preKeyBundle.kyberPreKey == null) {
       _onLog?.call(LogLevel.warn, 'buildSession: refused, the bundle has no Kyber prekey');
       return Future<void>.error(MissingKyberPreKeyException(address), StackTrace.current);
     }
-    Future<void> apply() => _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+    Future<void> apply() async {
+      if (onlyIf != null && !await onlyIf()) return;
+      await _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+    }
+
     final PeerIdentityGate? gate = _gate;
     if (gate == null) {
       return sessionCryptoMutex.run(address.getName(), () => runProtocolTransaction(_protocolStore, apply));
@@ -180,10 +188,12 @@ class SignalSessionService {
     return info.canEncrypt;
   }
 
-  /// Whether the session used to write to [address] was started here and never answered.
-  Future<bool> isUnanswered(SignalProtocolAddress address) async {
+  /// Names the session used to write to [address] while it was started here and never answered; otherwise null.
+  Future<String?> unansweredStart(SignalProtocolAddress address) async {
     final Uint8List? record = await _protocolStore.loadSessionBytes(address);
-    return record != null && SessionRecord.fromSerialized(record).sessionState.isUnanswered;
+    if (record == null) return null;
+    final Uint8List start = SessionRecord.fromSerialized(record).sessionState.unansweredStart;
+    return start.isEmpty ? null : base64Encode(start);
   }
 
   /// State of the session with [address], or null when there is none.

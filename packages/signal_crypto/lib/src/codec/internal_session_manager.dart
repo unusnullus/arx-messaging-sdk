@@ -30,6 +30,9 @@ class InternalSessionManager {
   /// The restarts of [restartUnansweredSession] that are running.
   final Map<String, Future<void>> _restarts = <String, Future<void>>{};
 
+  /// After this a restart gives up. The host may bound its key fetch itself, so this is longer than usual bounds (30 s).
+  final Duration _restartLimit;
+
   final Map<String, DateTime> _missingKyberUntil = <String, DateTime>{};
 
   /// How long a peer whose identity key the host refused is not asked again,
@@ -53,7 +56,9 @@ class InternalSessionManager {
     LogFn? onLog,
     bool rememberRefusedIdentities = true,
     DateTime Function()? now,
-  }) : _rememberRefusedIdentities = rememberRefusedIdentities,
+    Duration restartLimit = const Duration(seconds: 35),
+  }) : _restartLimit = restartLimit,
+       _rememberRefusedIdentities = rememberRefusedIdentities,
        _now = now ?? DateTime.now,
        _sessionService = sessionService,
        _preKeyProvider = preKeyProvider,
@@ -78,9 +83,14 @@ class InternalSessionManager {
   /// unless the host remembers refusals itself.
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
-    // Nothing is written on a session that is being replaced. Without a new one, the old one is still there.
-    await _restarts[peerId]?.catchError((Object _) {});
-    if (await _sessionService.hasUsableSession(address)) {
+    // Nothing is written on a session that is being replaced, also when that began during the look at the session.
+    // Without a new one, the old one is still there.
+    bool usable;
+    do {
+      await _restarts[peerId]?.catchError((Object _) {});
+      usable = await _sessionService.hasUsableSession(address);
+    } while (_restarts.containsKey(peerId));
+    if (usable) {
       _onLog?.call(LogLevel.debug, 'ensureSession: session already exists');
       return;
     }
@@ -144,7 +154,10 @@ class InternalSessionManager {
   /// Successful replacement shares the cipher lock through buildSession.
   /// This does not make the underlying store writes crash-atomic; cross-process
   /// coordination and durable trust enforcement remain AM-3192 prerequisites.
-  Future<void> rebuildSession(String peerId) async {
+  Future<void> rebuildSession(String peerId) => _rebuild(peerId);
+
+  /// [onlyIf]: see [SignalSessionService.buildSession]. When it says no, no event is emitted either.
+  Future<void> _rebuild(String peerId, {Future<bool> Function()? onlyIf}) async {
     _checkNotAwaitingKyber(_addressParser.parse(peerId), peerId);
     _checkNotRefused(peerId);
     _onLog?.call(LogLevel.info, 'rebuildSession: fetching bundle before reset');
@@ -158,27 +171,44 @@ class InternalSessionManager {
 
     if (!bundle.hasKyberPreKey) _missingKyberUntil[peerId] = _now().add(missingKyberRetryInterval);
 
+    bool wanted = true;
     try {
-      await _buildSessionFromBundle(peerId, bundle, allowIdentityRotation: false);
+      await _buildSessionFromBundle(
+        peerId,
+        bundle,
+        allowIdentityRotation: false,
+        onlyIf: onlyIf == null ? null : () async => wanted = await onlyIf(),
+      );
     } on PeerIdentityRefusedException catch (refusal) {
       _rememberRefusal(peerId, refusal);
       rethrow;
     }
+    if (!wanted) return;
     _eventSink.add(PeerSecureChannelReset(peerId));
     _onLog?.call(LogLevel.info, 'rebuildSession: success');
   }
 
   /// Starts again ([rebuildSession]) when the session with [peerId] was started here and never answered: when the peer
   /// starts one too, libsignal keeps the one with the higher id. One restart at a time per peer, and [ensureSession]
-  /// waits for it. If this throws, the session is as before.
+  /// waits for it. A session that is answered, removed or replaced meanwhile is left alone. If this throws, the session
+  /// is as before.
   Future<void> restartUnansweredSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     await (_restarts[peerId] ??= _restart(address, peerId));
   }
 
   Future<void> _restart(SignalProtocolAddress address, String peerId) async {
+    bool expired = false;
     try {
-      if (await _sessionService.isUnanswered(address)) await rebuildSession(peerId);
+      final String? start = await _sessionService.unansweredStart(address);
+      if (start == null) return;
+      await _rebuild(peerId, onlyIf: () async => !expired && await _sessionService.unansweredStart(address) == start).timeout(
+        _restartLimit,
+        onTimeout: () {
+          expired = true;
+          throw SessionNotEstablished(peerId: peerId, reason: 'the restart took too long');
+        },
+      );
     } finally {
       _restarts.remove(peerId);
     }
@@ -231,12 +261,23 @@ class InternalSessionManager {
   /// [SignalSessionService.buildSession]. It stays `true` for the authenticated
   /// callers ([ensureSessionWithBundle], the multi-device sibling establish) and
   /// is `false` only for the unauthenticated heal ([rebuildSession]).
-  Future<void> _buildSessionFromBundle(String peerId, RemotePreKeyData bundle, {bool allowIdentityRotation = true}) async {
+  Future<void> _buildSessionFromBundle(
+    String peerId,
+    RemotePreKeyData bundle, {
+    bool allowIdentityRotation = true,
+    Future<bool> Function()? onlyIf,
+  }) async {
     try {
       final SignalProtocolAddress address = _addressParser.parse(peerId);
       _requireKyber(address, peerId, bundle);
       final PreKeyBundle preKeyBundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: bundle);
-      await _sessionService.buildSession(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: bundle.binding);
+      await _sessionService.buildSession(
+        address,
+        preKeyBundle,
+        allowIdentityRotation: allowIdentityRotation,
+        binding: bundle.binding,
+        onlyIf: onlyIf,
+      );
       _missingKyberUntil.remove(peerId);
       _refusedIdentities.remove(peerId);
       _onLog?.call(LogLevel.info, '_buildSessionFromBundle: success');

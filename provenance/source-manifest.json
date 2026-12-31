@@ -2524,7 +2524,7 @@
       "source_path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "source_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "candidate_sha256": "50a22236bf048fe39b0102e696a1638289f0e832049316541e040c1db1141f43",
+      "candidate_sha256": "ecd64a9193d4080d267f05402ab7d5039ea045607d23076570d1a90cf2777674",
       "adaptation": null,
       "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: a refused identity key is remembered for ten minutes, without another bundle fetch. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. Start again when a session was never answered."
     },
@@ -3033,7 +3033,7 @@
       "source_path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "path": "packages/signal_crypto/lib/src/protocol/session_service.dart",
       "source_sha256": "be393cce3110d560960c9fda13930a6506bd8802fd8387cbbabe21cf60191595",
-      "candidate_sha256": "3a76bd90ebfdfa23a6115ec57cdfa431fee6f22c10faaeba15f3e5361aa0d1db",
+      "candidate_sha256": "68471bcdcb5e18f4bed726bd33d5cdfb584a84b20e40eca7ed17281ab4e8fbcd",
       "adaptation": null,
       "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). Start again when a session was never answered."
     },
@@ -3250,7 +3250,7 @@
       "source_path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "source_sha256": "c1e3ccf6e013e0ed4c77d98ca824cfd4fc47c64b6b8edc284eb90206ec8d0f81",
-      "candidate_sha256": "b77ff6b1922db655f799d30837986f7b580d0d5cf8f6d91da76002cc559eb4cd",
+      "candidate_sha256": "b70224a7a46ac5868d08978c6d63b733f9b8459f26e7dfa7faa2a0d792cb7554",
       "adaptation": null,
       "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5076: peers publish Kyber prekeys; new sessions without one are refused. Start again when a session was never answered."
     },

@@ -68,10 +68,9 @@ class SessionState {
   SessionState._(Uint8List bytes)
     : _fields = ProtoFields.parse(
         bytes,
-        bytesFields: const <int>{_localIdentity, _remoteIdentity, _senderChain},
+        bytesFields: const <int>{_localIdentity, _remoteIdentity, _senderChain, _pendingPreKey},
       ),
-      _hasSenderChain = _hasField(bytes, _senderChain),
-      isUnanswered = _hasField(bytes, _pendingPreKey);
+      _hasSenderChain = _hasField(bytes, _senderChain);
 
   static const int _localIdentity = 2;
   static const int _remoteIdentity = 3;
@@ -94,8 +93,9 @@ class SessionState {
 
   bool hasSenderChain() => _hasSenderChain;
 
-  /// True while this device started the session and the peer never answered on it.
-  final bool isUnanswered;
+  /// What this device started the session with, while the peer never answered on it; otherwise empty. Writing on the
+  /// session does not change it.
+  Uint8List get unansweredStart => _fields.bytes(_pendingPreKey);
 
   /// The sending chain's ratchet public key (`Chain.senderRatchetKey`).
   ECPublicKey getSenderRatchetKey() => Curve.decodePoint(
