@@ -63,7 +63,9 @@ class SignalSessionService {
     PreKeyBundle preKeyBundle, {
     bool allowIdentityRotation = true,
     PeerDeviceBinding? binding,
-  }) => _build(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: binding);
+  }) async {
+    await _build(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: binding);
+  }
 
   /// As [buildSession] with identity rotation forbidden, but only while the session is still the one [unansweredStart]
   /// named [start]: that is looked at under the lock and in the transaction of the write. False when it wrote nothing.

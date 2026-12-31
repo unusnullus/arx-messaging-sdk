@@ -27,8 +27,8 @@ class InternalSessionManager {
   /// Every bundle fetch spends one of the peer's one-time prekeys.
   static const Duration missingKyberRetryInterval = Duration(minutes: 10);
 
-  /// The restarts of [restartUnansweredSession] that are running, and what a text waits for: their end, but no longer
-  /// than [_restartWait].
+  /// The restarts of [restartUnansweredSession], and what a text waits for: their end, but no longer than [_restartWait].
+  /// A restart that takes longer is out of here, so another one can begin; it still replaces only the session it began with.
   final Map<String, ({Future<void> restart, Future<void> wait})> _restarts = <String, ({Future<void> restart, Future<void> wait})>{};
 
   /// A little longer than a host usually lets its key fetch take (30 s).
@@ -87,13 +87,16 @@ class InternalSessionManager {
   /// without a restart.
   Future<void> ensureSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
-    // Nothing is written on a session that is being replaced, also when that began during the look at the session.
-    Future<void>? waited;
-    bool usable;
-    do {
-      await (waited = _restarts[peerId]?.wait);
+    // Nothing is written on a session that is being replaced, also when that began during the look at the session. No
+    // third time: restarts that follow each other don't hold a text for ever.
+    Future<void>? wait = _restarts[peerId]?.wait;
+    if (wait != null) await wait;
+    bool usable = await _sessionService.hasUsableSession(address);
+    wait = _restarts[peerId]?.wait;
+    if (wait != null) {
+      await wait;
       usable = await _sessionService.hasUsableSession(address);
-    } while (_restarts.containsKey(peerId) && !identical(_restarts[peerId]?.wait, waited));
+    }
     if (usable) {
       _onLog?.call(LogLevel.debug, 'ensureSession: session already exists');
       return;
@@ -193,19 +196,20 @@ class InternalSessionManager {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     final Future<void>? running = _restarts[peerId]?.restart;
     if (running != null) return running;
-    final Future<void> restart = _restart(address, peerId);
-    final Future<void> wait = restart.timeout(_restartWait, onTimeout: () {}).catchError((Object _) {});
+    late final Future<void> restart;
+    void remove() {
+      if (identical(_restarts[peerId]?.restart, restart)) _restarts.remove(peerId);
+    }
+
+    restart = _restart(address, peerId).whenComplete(remove);
+    final Future<void> wait = restart.timeout(_restartWait, onTimeout: remove).catchError((Object _) {});
     _restarts[peerId] = (restart: restart, wait: wait);
     await restart;
   }
 
   Future<void> _restart(SignalProtocolAddress address, String peerId) async {
-    try {
-      final String? start = await _sessionService.unansweredStart(address);
-      if (start != null) await _rebuild(peerId, start: start);
-    } finally {
-      _restarts.remove(peerId);
-    }
+    final String? start = await _sessionService.unansweredStart(address);
+    if (start != null) await _rebuild(peerId, start: start);
   }
 
   /// Establishes a session for [peerId] from an already-fetched [bundle]
