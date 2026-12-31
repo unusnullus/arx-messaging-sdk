@@ -665,7 +665,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
   /// cannot be written just then: the entries wait for the next pass.
   Future<int> processInbound() => _inbound.processQueue();
 
-  /// PRD-125 §9.2.1 — Force a single best-effort catch-up fetch via
+  /// PRD-125 §9.2.1 — Force a best-effort catch-up fetch via
   /// the registered `FetchInboundTransport` (when configured).
   ///
   /// Handles the case in PRD-125 §1.4 where the iOS
@@ -675,14 +675,10 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
   /// the realtime transport flipping false → true; this method does
   /// not.
   ///
-  /// Idempotent — concurrent callers coalesce onto the same in-flight
-  /// drain via the existing `_drainInFlight` Future and the
-  /// `HttpFetchInboundTransport._inFlight` Future. Returns the number
-  /// of envelopes emitted to the inbound stream during this drain
-  /// (0 if no fetch transport is configured, the pipe is shutting
-  /// down, the pipe does not listen to its fetch stream yet — not
-  /// started, or [start] still running, AM-4279 — or the request
-  /// failed / timed out).
+  /// Calls before a request is sent share its result. Calls after it is
+  /// sent share one following fetch. Each call returns its fetch's emitted
+  /// envelope count. A caller joining pending work waits at most ten seconds
+  /// and returns 0 if its wait expires, even if the fetch is still running.
   Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) => _inbound.drainPending(timeout: timeout);
 
   /// PRD-245 — force the realtime inbound transport through a full

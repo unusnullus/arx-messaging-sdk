@@ -214,6 +214,7 @@ class InboundPipe {
   Future<FetchDrainResult>? _drainInFlight;
   Future<FetchDrainResult>? _lastDrain;
   bool _drainSent = false;
+  int? _fetchStartedBy;
   static const FetchDrainResult _notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
 
   /// AM-5356 — the time for a fetch the pipe asks for itself: a long queue on a slow line.
@@ -499,8 +500,11 @@ class InboundPipe {
     // and dispatch all happen in the existing path with no per-source
     // branching. When [_fetchTransport] is null the subscription is
     // simply not created and the fetch-recovery path is a no-op.
+    if (!_drainSent) _drainInFlight = null;
     unawaited(_fetchSub?.cancel());
     _fetchSub = _fetchTransport?.events.listen((RawInboundEvent event) {
+      // An answer counts only for the start that asked for it.
+      if (_fetchStartedBy != own || own != _starts) return;
       final Future<void> ingest = _onRawEvent(event);
       _fetchIngestInFlight.add(ingest);
       // Not `.ignore()`: an ingestion error must still surface to the zone,
@@ -615,7 +619,7 @@ class InboundPipe {
   /// when the answer is stored; a failed fetch leaves that to [_drainAfterInitialSubscription], which asks again in any case.
   Future<void> _drainBesideConnect(StreamSubscription<RawInboundEvent>? ingest, Completer<void> catchUp, Future<void> backlog) async {
     if (ingest == null) return;
-    final FetchDrainResult result = await _maybeDrainFetchTransport(reason: 'start');
+    final FetchDrainResult result = await _fetchAnew(reason: 'start');
     await _awaitFetchIngest();
     if (_stopping || !identical(_fetchSub, ingest)) return;
     // On a slow line the hold runs out before the answer is there, and the staged pass is over: this answer gets one of its own.
@@ -650,17 +654,22 @@ class InboundPipe {
     // into a new session (or into a cancelled fetch listener).
     if (_stopping || !identical(_fetchSub, ingest)) return 0;
     if (!isDelivering) _awaitsChannel = _awaitsConfirmation = true;
-    final Future<FetchDrainResult>? beforeSubscription = _lastDrain;
+    Future<FetchDrainResult>? examined = _lastDrain;
     // What the first answer brought is still on the server until its acks are there: asking now would bring it all once more.
     await early.timeout(_reconnectDrainFallback, onTimeout: () {});
-    while (identical(_lastDrain, beforeSubscription) && _drainInFlight != null) {
-      await _drainInFlight;
+    while (!_stopping && identical(_fetchSub, ingest)) {
+      final Future<FetchDrainResult>? latest = _lastDrain;
+      if (latest != null && !identical(latest, examined)) {
+        examined = latest;
+        final FetchDrainResult result = await latest;
+        if (result.isComplete && !_stopping && identical(_fetchSub, ingest)) return result.emitted;
+      } else if (_drainInFlight != null) {
+        await _drainInFlight;
+      } else {
+        return (await _maybeDrainFetchTransport(reason: 'first-connect')).emitted;
+      }
     }
-    if (_stopping || !identical(_fetchSub, ingest)) return 0;
-    // A fetch sent after subscription can also serve as the catch-up fetch.
-    final Future<FetchDrainResult>? latest = _lastDrain;
-    if (latest != null && !identical(latest, beforeSubscription)) return (await latest).emitted;
-    return (await _maybeDrainFetchTransport(reason: 'first-connect')).emitted;
+    return 0;
   }
 
   /// Fails at once while the pipe is stopped. A connection made then would have
@@ -3327,9 +3336,8 @@ class InboundPipe {
   Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit, bool isRepeat = false}) {
     final FetchInboundTransport? fetch = _fetchTransport;
     if (fetch == null || _stopping) return Future<FetchDrainResult>.value(_notAttempted);
-    // AM-4279 — the GET is destructive on read and `fetch.events` is a
-    // broadcast stream: with no ingest subscription every fetched event is
-    // dropped, and the server will not offer it again. [start] clears
+    // AM-4279 — `fetch.events` is a broadcast stream: with no ingest
+    // subscription every fetched event is dropped by the pipe. [start] clears
     // `_stopping` before it awaits `requeueInFlight` and subscribes only
     // after it, and a pipe never started has `_stopping` false too, so the
     // stop check alone let a drain through in both. What the server holds
@@ -3347,17 +3355,23 @@ class InboundPipe {
     if (!isRepeat) _cancelRepeat();
     // Calls made together can share the same request before it goes out.
     _drainSent = false;
-    final Future<FetchDrainResult> started = Future<FetchDrainResult>.microtask(() {
-      if (_stopping || !identical(_fetchSub, ingest)) return _notAttempted;
+    final int own = _starts;
+    final Future<FetchDrainResult> started = Future<FetchDrainResult>.microtask(() async {
+      if (_stopping || own != _starts || !identical(_fetchSub, ingest)) return _notAttempted;
       _drainSent = true;
-      return _runDrain(fetch: fetch, reason: reason, timeout: timeout);
+      _fetchStartedBy = own;
+      final FetchDrainResult result = await _runDrain(fetch: fetch, reason: reason, timeout: timeout);
+      // Let buffered events reach the listener before handing off to another start.
+      if (_fetchSub != null && !identical(_fetchSub, ingest)) await Future<void>.delayed(Duration.zero);
+      return result;
     });
     _lastDrain = _drainInFlight = started;
     unawaited(
       started.then((FetchDrainResult result) {
-        if (identical(_drainInFlight, started)) _drainInFlight = null;
+        if (!identical(_drainInFlight, started)) return;
+        _drainInFlight = null;
         final owed = _owesFetch;
-        if (owed != null && _drainInFlight == null) {
+        if (owed != null) {
           _owesFetch = null;
           owed.completion.complete(_maybeDrainFetchTransport(reason: owed.reason));
         } else if (reason == 'forced' && result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) {
@@ -3378,8 +3392,7 @@ class InboundPipe {
       // `stop()` mid-GET cancels it without disposing the transport, so the
       // emit loop runs to the end and the answer reads `drained` while every
       // event is dropped: `fetch.events` is a BROADCAST stream, and an `add`
-      // with nobody listening is silently discarded. The GET is destructive
-      // on read, so the server will not offer them again.
+      // with nobody listening is silently discarded.
       // See [_withIngestOutcome] for which host paths call `stop()`.
       final StreamSubscription<RawInboundEvent>? ingestAtStart = _fetchSub;
       final FetchDrainResult result = _withIngestOutcome(await fetch.drainPending(timeout: timeout), ingestAtStart: ingestAtStart);
@@ -3428,8 +3441,8 @@ class InboundPipe {
     if (ingestLive || !result.isComplete || result.emitted == 0) return result;
     return FetchDrainResult(
       // Nothing reached the inbound stream, which is what this pipe's
-      // `emitted` has always meant; the count the transport handed to its own
-      // stream is kept as `available`, i.e. what was taken from the server.
+      // `emitted` has always meant; `available` keeps the count offered by the
+      // transport.
       outcome: FetchDrainOutcome.truncated,
       available: result.emitted,
       skipped: result.skipped,
