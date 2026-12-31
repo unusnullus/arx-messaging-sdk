@@ -67,14 +67,16 @@ class SignalSessionService {
     await _build(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: binding);
   }
 
-  /// As [buildSession] with identity rotation forbidden, but only while the session is still the one [unansweredStart]
-  /// named [start]: that is looked at under the lock and in the transaction of the write. False when it wrote nothing.
+  /// As [buildSession], with identity rotation forbidden unless [allowIdentityRotation], but only while the session is
+  /// still the one [unansweredStart] named [start]: that is looked at under the lock and in the transaction of the
+  /// write. False when it wrote nothing.
   Future<bool> replaceUnansweredSession(
     SignalProtocolAddress address,
     PreKeyBundle preKeyBundle, {
     required String start,
+    bool allowIdentityRotation = false,
     PeerDeviceBinding? binding,
-  }) => _build(address, preKeyBundle, allowIdentityRotation: false, binding: binding, start: start);
+  }) => _build(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: binding, start: start);
 
   Future<bool> _build(
     SignalProtocolAddress address,

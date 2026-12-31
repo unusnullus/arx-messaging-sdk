@@ -114,6 +114,29 @@ class _AliceStore extends InMemoryProtocolStore {
   @override
   Future<void> storeSession(SignalProtocolAddress address, SessionRecord record) =>
       failSessionWrites ? Future<void>.error(StateError('disk full')) : super.storeSession(address, record);
+
+  /// Runs once, after the next time the session was read.
+  Future<void> Function()? afterRead;
+
+  @override
+  Future<Uint8List?> loadSessionBytes(SignalProtocolAddress address) async {
+    final Uint8List? record = await super.loadSessionBytes(address);
+    final Future<void> Function()? then = afterRead;
+    afterRead = null;
+    await then?.call();
+    return record;
+  }
+}
+
+/// The session that [expired] names can no longer encrypt.
+class _ExpiringSessionService extends SignalSessionService {
+  _ExpiringSessionService({required super.protocolStore});
+
+  String? expired;
+
+  @override
+  Future<bool> hasUsableSession(SignalProtocolAddress address) async =>
+      (expired == null || await unansweredStart(address) != expired) && await super.hasUsableSession(address);
 }
 
 void main() {
@@ -722,7 +745,10 @@ void main() {
         await manager.ensureSession(bobPeerId);
         final Uint8List? before = await record();
 
-        await Future.wait(<Future<void>>[manager.restartUnansweredSession(bobPeerId), manager.restartUnansweredSession(bobPeerId)]);
+        expect(
+          await Future.wait(<Future<bool>>[manager.restartUnansweredSession(bobPeerId), manager.restartUnansweredSession(bobPeerId)]),
+          <bool>[true, true],
+        );
 
         expect(provider.fetchCount, 2);
         expect(await record(), isNot(before));
@@ -867,24 +893,114 @@ void main() {
         await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
         final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
         final InternalSessionManager manager = buildManager(provider: keys);
-        final Future<void> older = manager.restartUnansweredSession(bobPeerId);
+        final Future<bool> older = manager.restartUnansweredSession(bobPeerId);
         await keys.asked();
         await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
         final Uint8List? newer = await record();
-        final Future<void> asked = Future.wait(<Future<void>>[
+        final Future<List<bool>> asked = Future.wait(<Future<bool>>[
           manager.restartUnansweredSession(bobPeerId),
           manager.restartUnansweredSession(bobPeerId),
         ]);
         await pumpEventQueue();
         keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
-        await older;
+        expect(await older, isFalse);
         expect(await record(), newer);
         await keys.asked(2).timeout(const Duration(seconds: 5));
         keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
-        await asked;
+        expect(await asked, <bool>[true, true]);
         expect(await record(), isNot(newer));
         expect(keys.fetches, hasLength(2));
       });
+
+      for (final String end in <String>['fails', 'takes too long']) {
+        test('a restart asked for a newer session begins also when the older one $end', () async {
+          await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+          final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+          final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(milliseconds: 500));
+          final Future<void> older = expectLater(manager.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+          await keys.asked();
+          await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+          final Uint8List? newer = await record();
+          final Future<bool> asked = manager.restartUnansweredSession(bobPeerId);
+          if (end == 'fails') keys.fetches.first.completeError(Exception('network error'));
+          await older;
+          await keys.asked(2).timeout(const Duration(seconds: 5));
+          keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+          expect(await asked, isTrue);
+          expect(await record(), isNot(newer));
+        });
+      }
+
+      test('with nothing to start again the answer is false, whatever becomes of a running restart', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<void> running = expectLater(manager.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+        await keys.asked();
+        await bobAnswers();
+        final Future<bool> asked = manager.restartUnansweredSession(bobPeerId);
+        await pumpEventQueue();
+        keys.fetches.single.completeError(Exception('network error'));
+        await running;
+        expect(await asked, isFalse);
+      });
+
+      test('a restart that waited for another one replaces only the session it was asked for', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<bool> older = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+        final Future<bool> asked = manager.restartUnansweredSession(bobPeerId);
+        await pumpEventQueue();
+        Uint8List? newest;
+        keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await older;
+        // The waiting one looks at its session, and then a still newer one comes.
+        aliceStore.afterRead = () async {
+          await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+          newest = await record();
+        };
+        await keys.asked(2).timeout(const Duration(seconds: 5));
+        keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        expect(await asked, isFalse);
+        expect(newest, isNotNull);
+        expect(await record(), newest);
+      });
+
+      for (final bool isRemoved in <bool>[false, true]) {
+        test(
+          'a text that replaces an expired session ${isRemoved ? 'still gets one when that is removed' : 'leaves a restarted one alone'}',
+          () async {
+            final _ExpiringSessionService sessions = _ExpiringSessionService(protocolStore: aliceStore);
+            final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+            final InternalSessionManager manager = InternalSessionManager(
+              sessionService: sessions,
+              preKeyProvider: keys,
+              bundleBuilder: bundleBuilder,
+              addressParser: addressParser,
+              eventSink: eventStream,
+            );
+            await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+            sessions.expired = await sessions.unansweredStart(bobAddr);
+            final Future<void> text = manager.ensureSession(bobPeerId);
+            await keys.asked();
+            if (isRemoved) {
+              await sessions.deleteSession(bobAddr);
+            } else {
+              final Future<bool> restart = manager.restartUnansweredSession(bobPeerId);
+              await keys.asked(2);
+              keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+              expect(await restart, isTrue);
+            }
+            final Uint8List? before = await record();
+            keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
+            await text;
+            expect(await record(), isRemoved ? isNotNull : before);
+          },
+        );
+      }
 
       test('keys without a Kyber prekey that come after the session was reset do not stop the next text', () async {
         await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
@@ -940,6 +1056,10 @@ void main() {
         final RemotePreKeyData bundle = await buildProvider().fetchPreKeys(bobPeerId);
         await Future.wait(<Future<void>>[manager.ensureSession(bobPeerId), manager.ensureSessionWithBundle(bobPeerId, bundle)]);
         expect(provider.fetchCount, 1);
+      });
+
+      test('rebuildSession answers with a plain Future<void>', () async {
+        await buildManager(provider: _FailingPreKeyProvider()).rebuildSession(bobPeerId).catchError((Object _) {});
       });
 
       test('buildSession answers with a plain Future<void>', () async {

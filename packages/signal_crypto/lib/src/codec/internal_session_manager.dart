@@ -10,6 +10,9 @@ import 'package:pipe_log/pipe_log.dart';
 import '../protocol/address_parser.dart';
 import '../protocol/session_service.dart';
 
+/// A running restart, and the session it replaces.
+typedef _Restart = ({Future<String?> start, Future<bool> done});
+
 class InternalSessionManager {
   final SignalSessionService _sessionService;
   final PreKeyProvider _preKeyProvider;
@@ -29,9 +32,9 @@ class InternalSessionManager {
 
   /// The restarts of [restartUnansweredSession] that are waited for. One that takes longer than [_restartWait] is out of
   /// here, so another one can begin; it still replaces only the session it began with.
-  final Map<String, Future<bool>> _restarts = <String, Future<bool>>{};
+  final Map<String, _Restart> _restarts = <String, _Restart>{};
 
-  /// Enough for a usual key fetch (under 2 s), and no longer: a text that waits may hold a lock of the host meanwhile.
+  /// Enough for a usual key fetch, and no longer: a text that waits may hold a lock of the host meanwhile.
   final Duration _restartWait;
 
   final Map<String, DateTime> _missingKyberUntil = <String, DateTime>{};
@@ -89,12 +92,12 @@ class InternalSessionManager {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     // Nothing is written on a session that is being replaced, also when that began during the look at the session. No
     // third time: restarts that follow each other don't hold a text for ever.
-    Future<bool>? restart = _restarts[peerId];
-    if (restart != null) await restart.catchError((Object _) => false);
+    _Restart? restart = _restarts[peerId];
+    if (restart != null) await restart.done.catchError((Object _) => false);
     bool usable = await _sessionService.hasUsableSession(address);
     restart = _restarts[peerId];
     if (restart != null) {
-      await restart.catchError((Object _) => false);
+      await restart.done.catchError((Object _) => false);
       usable = await _sessionService.hasUsableSession(address);
     }
     if (usable) {
@@ -161,7 +164,9 @@ class InternalSessionManager {
   /// Successful replacement shares the cipher lock through buildSession.
   /// This does not make the underlying store writes crash-atomic; cross-process
   /// coordination and durable trust enforcement remain AM-3192 prerequisites.
-  Future<void> rebuildSession(String peerId) => _rebuild(peerId);
+  Future<void> rebuildSession(String peerId) async {
+    await _rebuild(peerId);
+  }
 
   /// With [start], only that unanswered session is replaced: any other is left alone, without an event or an error.
   /// Whether there is a new session.
@@ -198,15 +203,15 @@ class InternalSessionManager {
   ///
   /// False when there was nothing to start again.
   Future<bool> restartUnansweredSession(String peerId) async {
-    final SignalProtocolAddress address = _addressParser.parse(peerId);
-    final Future<bool>? running = _restarts[peerId];
-    if (running != null) {
-      final String? asked = await _sessionService.unansweredStart(address);
-      final bool started = await running;
-      // Still there: the running one began with an older session.
-      if (asked == null || await _sessionService.unansweredStart(address) != asked) return started;
+    // The session that is there now is meant, also after the wait for another restart.
+    final Future<String?> start = _sessionService.unansweredStart(_addressParser.parse(peerId));
+    for (_Restart? running = _restarts[peerId]; running != null; running = _restarts[peerId]) {
+      final String? asked = await start;
+      if (asked == null) return false;
+      if (await running.start.catchError((Object _) => null) == asked) return running.done;
+      await running.done.catchError((Object _) => false);
     }
-    return _restarts[peerId] ??= _restart(address, peerId)
+    final Future<bool> done = _restart(peerId, start)
         .timeout(
           _restartWait,
           onTimeout: () => throw SessionNotEstablished(peerId: peerId, reason: 'the restart takes too long'),
@@ -214,11 +219,15 @@ class InternalSessionManager {
         .whenComplete(() {
           _restarts.remove(peerId);
         });
+    _restarts[peerId] = (start: start, done: done);
+    return done;
   }
 
-  Future<bool> _restart(SignalProtocolAddress address, String peerId) async {
-    final String? start = await _sessionService.unansweredStart(address);
-    return start != null && await _rebuild(peerId, start: start);
+  Future<bool> _restart(String peerId, Future<String?> start) async {
+    final String? asked = await start;
+    // Looked at once more before the fetch, which spends a one-time prekey of the peer.
+    if (asked == null || await _sessionService.unansweredStart(_addressParser.parse(peerId)) != asked) return false;
+    return _rebuild(peerId, start: asked);
   }
 
   /// Establishes a session for [peerId] from an already-fetched [bundle]
@@ -306,6 +315,10 @@ class InternalSessionManager {
 
   Future<void> _buildSession(String peerId) async {
     try {
+      final SignalProtocolAddress address = _addressParser.parse(peerId);
+      // A session that is there can no longer encrypt. A restart may replace it first: then the new one stays.
+      final String? expired = await _sessionService.unansweredStart(address);
+      if (expired != null && await _sessionService.hasUsableSession(address)) return;
       _onLog?.call(LogLevel.debug, '_buildSession: fetching remote pre-keys');
       final RemotePreKeyData remoteKeys = await _preKeyProvider.fetchPreKeys(peerId);
       _onLog?.call(
@@ -315,12 +328,22 @@ class InternalSessionManager {
         'oneTimePreKeyId=${remoteKeys.oneTimePreKeyId ?? 'none'} '
         'hasOneTimePreKey=${remoteKeys.publicOneTimePreKey != null}',
       );
-      final SignalProtocolAddress address = _addressParser.parse(peerId);
       // Only a fetched bundle starts the wait: it is what spends a prekey.
       if (!remoteKeys.hasKyberPreKey) _missingKyberUntil[peerId] = _now().add(missingKyberRetryInterval);
       _requireKyber(address, peerId, remoteKeys);
       final PreKeyBundle bundle = _bundleBuilder.buildFromRemoteData(peerId: peerId, data: remoteKeys);
-      await _sessionService.buildSession(address, bundle, binding: remoteKeys.binding);
+      final bool isReplaced =
+          expired != null &&
+          await _sessionService.replaceUnansweredSession(
+            address,
+            bundle,
+            start: expired,
+            allowIdentityRotation: true,
+            binding: remoteKeys.binding,
+          );
+      if (!isReplaced && (expired == null || !await _sessionService.hasUsableSession(address))) {
+        await _sessionService.buildSession(address, bundle, binding: remoteKeys.binding);
+      }
       _onLog?.call(LogLevel.info, '_buildSession: success');
     } on PeerIdentityException catch (e) {
       _onLog?.call(LogLevel.warn, '_buildSession: peer identity not admitted');
