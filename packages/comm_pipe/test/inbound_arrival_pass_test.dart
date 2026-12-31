@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
 
@@ -93,7 +94,7 @@ void main() {
   test('an event that arrives is handed over without a tick', () async {
     await started();
     transport.emit(event('e1'));
-    await wait(60);
+    await waitUntil(() => received.contains('e1'));
     expect(received, <String>['e1']);
   });
 
@@ -118,7 +119,7 @@ void main() {
     await wait(200);
     expect(store.passes, before);
     transport.emit(event('e1'));
-    await wait(60);
+    await waitUntil(() => received.contains('e1'));
     expect(received, <String>['e1']);
     expect(store.inbound.map((InboundEntry e) => e.status), everyElement(isNot(InboundEntryStatus.pending)));
   });
@@ -132,7 +133,7 @@ void main() {
     expect(store.inbound.map((InboundEntry e) => e.eventId), <String>['e2']);
     expect(received, isEmpty);
     slow.complete();
-    await wait(60);
+    await waitUntil(() => received.contains('e1') && received.contains('e2'));
     expect(received, <String>['e1', 'e2']);
   });
 
@@ -165,7 +166,7 @@ void main() {
       );
       for (int i = 0; i < 5; i++) {
         transport.emit(event('e$i', at: 1000 + i));
-        await wait(30);
+        await waitUntil(() => received.contains('e$i'));
       }
       expect(received, hasLength(5));
       expect(store.inbound, hasLength(5));
@@ -178,7 +179,7 @@ void main() {
           pipe: build(grace: const Duration(milliseconds: 500)),
         );
         transport.emit(event('e1'));
-        await wait(60);
+        await waitUntil(() => received.contains('e1'));
         expect(received, <String>['e1']);
         clock.jumped = jump;
         transport.emit(event('e2', at: 1001));
@@ -247,7 +248,7 @@ void main() {
     test('is handed over again after a restart, and then has its whole time again', () async {
       final InboundPipe pipe = await started();
       transport.emit(event('e1'));
-      await wait(60);
+      await waitUntil(() => received.contains('e1'));
       pipe.stop();
       await pipe.start(processInterval: const Duration(milliseconds: 20));
       await wait(300);
@@ -370,7 +371,7 @@ void main() {
         pipe: build(on: file, onQuarantined: (QuarantinedInboundEvent hole) => holes.add(hole.eventId)),
       );
       transport.emit(event('e1'));
-      await wait(60);
+      await waitUntil(() => received.contains('e1'));
       expect((await file.getInboundById('e1'))!.status, InboundEntryStatus.processing);
       await pipe.confirmFailed('e1', 'disk full');
       await pipe.confirmFailed('e1', 'disk full');
@@ -395,22 +396,29 @@ void main() {
     expect(store.inbound, isEmpty);
   });
 
-  test('while a pass hangs, the ticks line none up behind it', () async {
-    final Completer<void> hang = Completer<void>();
-    await started(tick: const Duration(milliseconds: 20));
-    store.holdNextClaim = hang;
-    transport.emit(event('e1'));
-    await wait(50);
-    for (int i = 2; i < 12; i++) {
-      transport.emit(event('e$i', at: 1000 + i));
-      await wait(30);
-    }
-    final int before = store.passes;
-    hang.complete();
-    await wait(15);
-    expect(store.passes - before, lessThanOrEqualTo(1));
-    await wait(200);
-    expect(received, <String>[for (int i = 1; i < 12; i++) 'e$i']);
+  test('while a pass hangs, the ticks line none up behind it', () {
+    fakeAsync((FakeAsync async) {
+      final Completer<void> hang = Completer<void>();
+      final InboundPipe pipe = build();
+      unawaited(pipe.start(processInterval: const Duration(milliseconds: 200)));
+      async.flushMicrotasks();
+
+      store.holdNextClaim = hang;
+      transport.emit(event('e1'));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(store.holdNextClaim, isNull);
+
+      for (int i = 2; i < 12; i++) {
+        transport.emit(event('e$i', at: 1000 + i));
+        async.elapse(const Duration(milliseconds: 40));
+      }
+      final int before = store.passes;
+      hang.complete();
+      async.elapse(const Duration(milliseconds: 15));
+      expect(store.passes - before, lessThanOrEqualTo(1));
+      async.elapse(const Duration(milliseconds: 150));
+      expect(received, <String>[for (int i = 1; i < 12; i++) 'e$i']);
+    });
   });
 
   test('one whose receipt is never confirmed to the transport does not slow down the others', () async {
@@ -419,7 +427,7 @@ void main() {
     transport.emit(event('e1'));
     await wait(40);
     transport.emit(event('e2', at: 1001));
-    await wait(60);
+    await waitUntil(() => received.contains('e1') && received.contains('e2'));
     expect(received, <String>['e1', 'e2']);
   });
 
@@ -481,7 +489,7 @@ void main() {
         store.inbound.add(InboundEntry(eventId: 'b$i', eventName: 'direct_message', rawData: '{}', senderAddr: 's1', timestamp: i));
       }
       transport.emit(event('e1')); // a full batch, and with it the time is over
-      await wait(60);
+      await waitUntil(() => received.length >= 100);
       expect(received, hasLength(100));
       transport.emit(event('e2', at: 1001));
       await wait(100);
@@ -541,7 +549,7 @@ void main() {
       await wait(600);
       expect(received, hasLength(10));
       transport.emit(event('later', at: 3000));
-      await wait(60);
+      await waitUntil(() => received.contains('later'));
       expect(received.last, 'later', reason: 'with the lease back, arrivals start passes again');
     });
 
@@ -583,7 +591,7 @@ void main() {
       ),
     );
     transport.emit(event('e1'));
-    await wait(60);
+    await waitUntil(() => received.contains('e1'));
     expect(received, <String>['e1']);
   });
 }

@@ -115,7 +115,7 @@ void main() {
     await pipe.start(processInterval: const Duration(hours: 1));
     expect(pipe.isHaltedForSuspend, isFalse, reason: 'start ends the halt');
     await pipe.processQueue();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await waitUntil(() => received.contains('e1') && received.contains('e2') && received.contains('e3'));
 
     // e1 may arrive twice: its durable row stays `processing` until the app
     // confirms its commit, which no handler does here, so `requeueInFlight`

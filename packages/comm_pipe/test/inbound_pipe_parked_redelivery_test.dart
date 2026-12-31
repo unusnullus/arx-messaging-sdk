@@ -180,7 +180,7 @@ void main() {
 
     final _Session third = await openSession(codec, durable: true, confirm: true);
     await third.pipe.processQueue();
-    await settle();
+    await waitUntil(() => third.received.any((Envelope e) => e.id == 'e2'));
     expect(third.received.map((Envelope e) => e.id), <String>['e2']);
     await settle();
     expect(parkedRows(), 0);
@@ -208,7 +208,7 @@ void main() {
     expect(await second.pipe.parkDecoded(second.received), 1);
     await second.pipe.start(processInterval: const Duration(hours: 1));
     await second.pipe.processQueue();
-    await settle();
+    await waitUntil(() => second.received.length >= 2);
     expect(second.received.map((Envelope e) => (e.id, e.payload['text'])), <(String, String)>[('e1', 'e1'), ('e1', 'e1')]);
     await second.close();
   });
@@ -275,7 +275,7 @@ void main() {
     clock.gate = null;
     expect(await parking, 1);
     await session.pipe.processQueue();
-    await settle();
+    await waitUntil(() => session.received.length >= 2);
     expect(session.received, hasLength(2));
     await session.close();
   });
@@ -321,7 +321,7 @@ void main() {
       beforeQuarantine: (QuarantinedInboundEvent hole) async => persisted.add(hole.eventId),
     );
     await second.pipe.processQueue();
-    await settle();
+    await waitUntil(() => second.received.length >= 2);
     expect(second.received.map((Envelope e) => e.id), <String>['e1', 'e2']);
 
     await second.pipe.confirmFailed('e1', 'disk full');
@@ -335,7 +335,7 @@ void main() {
 
     final _Session third = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
     await third.pipe.processQueue();
-    await settle();
+    await waitUntil(() => third.received.any((Envelope e) => e.id == 'e2'));
     expect(third.received.map((Envelope e) => e.id), <String>['e2'], reason: 'e2 still waits for its commit');
     expect(holes, hasLength(1));
     expect(parkedRows(), 1);
@@ -367,7 +367,7 @@ void main() {
     await second.pipe.processQueue();
     await settle();
     await second.pipe.processQueue();
-    await settle();
+    await waitUntil(() => second.received.length >= ids.length);
     expect(second.received.map((Envelope e) => e.id), ids, reason: 'the 100 still awaiting their commit must not hide the rest');
     await second.close();
   });
@@ -388,7 +388,7 @@ void main() {
     expect(noSubscriber, lessThanOrEqualTo(4), reason: 'only the start pass (and at most one forced pass) looks, not every 10 ms tick');
 
     second.listen();
-    await Future<void>.delayed(const Duration(milliseconds: 60));
+    await waitUntil(() => second.received.length >= 2);
     expect(second.received.map((Envelope e) => e.id), <String>['e1', 'e2'], reason: 'a new subscription wakes the next tick');
     await second.close();
   });
@@ -399,7 +399,7 @@ void main() {
     for (int session = 0; session < InboundPipe.kMaxParkedRedeliveries; session++) {
       final _Session next = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
       await next.pipe.processQueue();
-      await settle();
+      await waitUntil(() => next.received.length >= 2);
       expect(next.received, hasLength(2), reason: 'session $session');
       await next.close();
     }
@@ -407,7 +407,7 @@ void main() {
 
     final _Session lastTry = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
     await lastTry.pipe.processQueue();
-    await settle();
+    await waitUntil(() => lastTry.received.length >= 2);
     expect(lastTry.received, hasLength(2));
     expect(holes, hasLength(1), reason: 'before it comes once more');
     await lastTry.close();
