@@ -1931,9 +1931,9 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "source_sha256": "df9d81bd0826e5f9535537faf79c18a18fa08229f96d7b522393559aaabd2816",
-      "candidate_sha256": "dc246ad826c937799ed388d25e84d97a6bdaeddccc86f198965968674e14b40a",
+      "candidate_sha256": "67e332adb660a7fe991606be252643d9d50898961de553973b16d38251f03210",
       "adaptation": null,
-      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it. Wait for parked events to be delivered."
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it. Wait for parked events to be delivered. Verify the subscription wakes delivery before the fallback tick."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_shutdown_test.dart",

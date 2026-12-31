@@ -174,20 +174,29 @@ void main() {
 
     for (final Duration jump in const <Duration>[Duration.zero, Duration(hours: 1), Duration(hours: -1)]) {
       test('stays for its time while others arrive, then goes with a tick (the clock jumps by ${jump.inHours} h)', () async {
-        await started(
-          tick: const Duration(milliseconds: 100),
-          pipe: build(grace: const Duration(milliseconds: 500)),
-        );
-        transport.emit(event('e1'));
-        await waitUntil(() => received.contains('e1'));
-        expect(received, <String>['e1']);
-        clock.jumped = jump;
-        transport.emit(event('e2', at: 1001));
+        final FakeAsync time = FakeAsync();
+        time.run((FakeAsync async) {
+          final InboundPipe pipe = build(gap: Duration.zero, grace: const Duration(milliseconds: 500));
+          unawaited(pipe.start(processInterval: const Duration(milliseconds: 100)));
+          async.flushMicrotasks();
+          transport.emit(event('e1'));
+          async.elapse(Duration.zero);
+          expect(received, <String>['e1']);
+          clock.jumped = jump;
+          transport.emit(event('e2', at: 1001));
+          async.elapse(Duration.zero);
+        });
+
+        // The grace period uses a real stopwatch. Advance the ticks separately.
         await wait(300);
+        time.elapse(const Duration(milliseconds: 300));
         expect(store.inbound.map((InboundEntry e) => e.eventId), <String>['e1', 'e2']);
         await wait(700);
-        transport.emit(event('e3', at: 1002));
-        await wait(250);
+        time.run((FakeAsync async) {
+          async.elapse(const Duration(milliseconds: 700));
+          transport.emit(event('e3', at: 1002));
+          async.elapse(const Duration(milliseconds: 250));
+        });
         expect(store.inbound.map((InboundEntry e) => e.eventId), <String>['e3']);
       });
     }
@@ -526,31 +535,36 @@ void main() {
       expect(received, hasLength(20));
     });
 
-    test('while the other process has the lease: it asks once and leaves the rest to the tick', () async {
-      int asked = 0;
-      bool isFree = false;
-      await started(
-        tick: const Duration(milliseconds: 500),
-        pipe: build(
+    test('while the other process has the lease: it asks once and leaves the rest to the tick', () {
+      fakeAsync((FakeAsync async) {
+        const Duration tick = Duration(milliseconds: 500);
+        int asked = 0;
+        bool isFree = false;
+        final InboundPipe pipe = build(
           gap: Duration.zero,
           lease: () async {
             asked++;
             return isFree ? () {} : null;
           },
-        ),
-      );
-      for (int i = 0; i < 10; i++) {
-        transport.emit(event('e$i', at: 1000 + i));
-        await wait(10);
-      }
-      expect(asked, lessThanOrEqualTo(2), reason: 'one arrival, and a tick if it fell in here');
-      expect(received, isEmpty);
-      isFree = true;
-      await wait(600);
-      expect(received, hasLength(10));
-      transport.emit(event('later', at: 3000));
-      await waitUntil(() => received.contains('later'));
-      expect(received.last, 'later', reason: 'with the lease back, arrivals start passes again');
+        );
+        unawaited(pipe.start(processInterval: tick));
+        async.flushMicrotasks();
+        final int before = asked;
+
+        for (int i = 0; i < 10; i++) {
+          transport.emit(event('e$i', at: 1000 + i));
+          async.elapse(const Duration(milliseconds: 10));
+        }
+        expect(asked - before, 1);
+        expect(received, isEmpty);
+
+        isFree = true;
+        async.elapse(const Duration(milliseconds: 400));
+        expect(received, <String>[for (int i = 0; i < 10; i++) 'e$i']);
+        transport.emit(event('later', at: 3000));
+        async.elapse(Duration.zero);
+        expect(received.last, 'later', reason: 'with the lease back, arrivals start passes before the next tick');
+      });
     });
 
     test('while halted for a suspend, nor after a stop or a shutdown', () async {

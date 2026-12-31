@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
 
@@ -38,7 +39,7 @@ void main() {
     bool durable = false,
     bool confirm = false,
     bool listen = true,
-    Duration processInterval = const Duration(hours: 1),
+    bool start = true,
     void Function(QuarantinedInboundEvent)? onQuarantined,
     Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine,
     InboundPipeLog? onLog,
@@ -76,7 +77,7 @@ void main() {
     );
     final _Session session = _Session(store, transport, pipe);
     if (listen) session.listen(confirm: confirm);
-    await pipe.start(processInterval: processInterval);
+    if (start) await pipe.start(processInterval: const Duration(hours: 1));
     return session;
   }
 
@@ -379,18 +380,23 @@ void main() {
       _ThrowingCodec(),
       durable: true,
       listen: false,
-      processInterval: const Duration(milliseconds: 10),
+      start: false,
       onLog: (LogLevel level, String message) {
         if (message.startsWith('parked inbound event has no subscriber yet')) noSubscriber++;
       },
     );
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(noSubscriber, lessThanOrEqualTo(4), reason: 'only the start pass (and at most one forced pass) looks, not every 10 ms tick');
+    addTearDown(second.close);
+    fakeAsync((FakeAsync async) {
+      const Duration tick = Duration(milliseconds: 10);
+      unawaited(second.pipe.start(processInterval: tick));
+      async.elapse(tick * 20);
+      expect(noSubscriber, lessThanOrEqualTo(4), reason: 'idle ticks do not keep looking for a subscriber');
+      expect(second.received, isEmpty);
 
-    second.listen();
-    await waitUntil(() => second.received.length >= 2);
-    expect(second.received.map((Envelope e) => e.id), <String>['e1', 'e2'], reason: 'a new subscription wakes the next tick');
-    await second.close();
+      second.listen();
+      async.elapse(tick);
+      expect(second.received.map((Envelope e) => e.id), <String>['e1', 'e2'], reason: 'a new subscription wakes the next tick');
+    });
   });
 
   test('only the oldest parked envelope is counted, and at the cap its hole is shown', () async {
