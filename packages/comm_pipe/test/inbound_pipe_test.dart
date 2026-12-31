@@ -458,7 +458,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await pipe.processQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'ack1') && ackTransport.sentBatches.isNotEmpty);
 
       expect(received.length, 1);
       expect(ackTransport.sentBatches, isNotEmpty);
@@ -821,7 +821,7 @@ void main() {
       ]);
 
       await pipe.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await waitUntil(() => store.inbound.any((InboundEntry e) => e.eventId == 'fetched1'));
 
       expect(store.inbound.map((InboundEntry e) => e.eventId), contains('fetched1'));
       expect(fetch.drainCalls, hasLength(2));
@@ -1655,7 +1655,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await restarted.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'crash1'));
 
       expect(received.map((Envelope e) => e.id), contains('crash1'));
     });
@@ -1678,7 +1678,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await restarted.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'stuck1'));
 
       expect(received.map((Envelope e) => e.id), contains('stuck1'));
     });

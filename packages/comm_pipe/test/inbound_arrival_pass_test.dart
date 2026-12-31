@@ -96,8 +96,8 @@ void main() {
     return it;
   }
 
-  testOnOwnTime('an event that arrives is handed over without a tick', () async {
-    await started();
+  testOnOwnTime('an event that arrives after two idle ticks is handed over before the next tick', () async {
+    await started(tick: const Duration(milliseconds: 100));
     transport.emit(event('e1'));
     await wait(60);
     expect(received, <String>['e1']);
@@ -186,9 +186,11 @@ void main() {
         transport.emit(event('e1'));
         await wait(60);
         expect(received, <String>['e1']);
+        // The 300 ms tick starts the grace period for e1.
+        await wait(50);
         clock.jumped = jump;
         transport.emit(event('e2', at: 1001));
-        await wait(300);
+        await wait(100);
         expect(store.inbound.map((InboundEntry e) => e.eventId), <String>['e1', 'e2']);
         await wait(700);
         transport.emit(event('e3', at: 1002));

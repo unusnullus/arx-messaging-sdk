@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:comm_pipe/comm_pipe.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:test/test.dart';
 
@@ -38,7 +39,7 @@ void main() {
     bool durable = false,
     bool confirm = false,
     bool listen = true,
-    Duration processInterval = const Duration(hours: 1),
+    bool start = true,
     void Function(QuarantinedInboundEvent)? onQuarantined,
     Future<void> Function(QuarantinedInboundEvent)? beforeQuarantine,
     InboundPipeLog? onLog,
@@ -76,7 +77,7 @@ void main() {
     );
     final _Session session = _Session(store, transport, pipe);
     if (listen) session.listen(confirm: confirm);
-    await pipe.start(processInterval: processInterval);
+    if (start) await pipe.start(processInterval: const Duration(hours: 1));
     return session;
   }
 
@@ -180,7 +181,7 @@ void main() {
 
     final _Session third = await openSession(codec, durable: true, confirm: true);
     await third.pipe.processQueue();
-    await settle();
+    await waitUntil(() => third.received.any((Envelope e) => e.id == 'e2'));
     expect(third.received.map((Envelope e) => e.id), <String>['e2']);
     await settle();
     expect(parkedRows(), 0);
@@ -208,7 +209,7 @@ void main() {
     expect(await second.pipe.parkDecoded(second.received), 1);
     await second.pipe.start(processInterval: const Duration(hours: 1));
     await second.pipe.processQueue();
-    await settle();
+    await waitUntil(() => second.received.length >= 2);
     expect(second.received.map((Envelope e) => (e.id, e.payload['text'])), <(String, String)>[('e1', 'e1'), ('e1', 'e1')]);
     await second.close();
   });
@@ -275,7 +276,7 @@ void main() {
     clock.gate = null;
     expect(await parking, 1);
     await session.pipe.processQueue();
-    await settle();
+    await waitUntil(() => session.received.length >= 2);
     expect(session.received, hasLength(2));
     await session.close();
   });
@@ -321,7 +322,7 @@ void main() {
       beforeQuarantine: (QuarantinedInboundEvent hole) async => persisted.add(hole.eventId),
     );
     await second.pipe.processQueue();
-    await settle();
+    await waitUntil(() => second.received.length >= 2);
     expect(second.received.map((Envelope e) => e.id), <String>['e1', 'e2']);
 
     await second.pipe.confirmFailed('e1', 'disk full');
@@ -335,7 +336,7 @@ void main() {
 
     final _Session third = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
     await third.pipe.processQueue();
-    await settle();
+    await waitUntil(() => third.received.any((Envelope e) => e.id == 'e2'));
     expect(third.received.map((Envelope e) => e.id), <String>['e2'], reason: 'e2 still waits for its commit');
     expect(holes, hasLength(1));
     expect(parkedRows(), 1);
@@ -367,7 +368,7 @@ void main() {
     await second.pipe.processQueue();
     await settle();
     await second.pipe.processQueue();
-    await settle();
+    await waitUntil(() => second.received.length >= ids.length);
     expect(second.received.map((Envelope e) => e.id), ids, reason: 'the 100 still awaiting their commit must not hide the rest');
     await second.close();
   });
@@ -379,18 +380,23 @@ void main() {
       _ThrowingCodec(),
       durable: true,
       listen: false,
-      processInterval: const Duration(milliseconds: 10),
+      start: false,
       onLog: (LogLevel level, String message) {
         if (message.startsWith('parked inbound event has no subscriber yet')) noSubscriber++;
       },
     );
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(noSubscriber, lessThanOrEqualTo(4), reason: 'only the start pass (and at most one forced pass) looks, not every 10 ms tick');
+    addTearDown(second.close);
+    fakeAsync((FakeAsync async) {
+      const Duration tick = Duration(milliseconds: 10);
+      unawaited(second.pipe.start(processInterval: tick));
+      async.elapse(tick * 20);
+      expect(noSubscriber, lessThanOrEqualTo(4), reason: 'idle ticks do not keep looking for a subscriber');
+      expect(second.received, isEmpty);
 
-    second.listen();
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-    expect(second.received.map((Envelope e) => e.id), <String>['e1', 'e2'], reason: 'a new subscription wakes the next tick');
-    await second.close();
+      second.listen();
+      async.elapse(tick);
+      expect(second.received.map((Envelope e) => e.id), <String>['e1', 'e2'], reason: 'a new subscription wakes the next tick');
+    });
   });
 
   test('only the oldest parked envelope is counted, and at the cap its hole is shown', () async {
@@ -399,7 +405,7 @@ void main() {
     for (int session = 0; session < InboundPipe.kMaxParkedRedeliveries; session++) {
       final _Session next = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
       await next.pipe.processQueue();
-      await settle();
+      await waitUntil(() => next.received.length >= 2);
       expect(next.received, hasLength(2), reason: 'session $session');
       await next.close();
     }
@@ -407,7 +413,7 @@ void main() {
 
     final _Session lastTry = await openSession(_ThrowingCodec(), durable: true, onQuarantined: holes.add);
     await lastTry.pipe.processQueue();
-    await settle();
+    await waitUntil(() => lastTry.received.length >= 2);
     expect(lastTry.received, hasLength(2));
     expect(holes, hasLength(1), reason: 'before it comes once more');
     await lastTry.close();

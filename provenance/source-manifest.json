@@ -1907,9 +1907,9 @@
       "source_path": "packages/comm_pipe/test/helpers.dart",
       "path": "packages/comm_pipe/test/helpers.dart",
       "source_sha256": "2e7b4bb25289bb1393b63e12c68c90a8b92e48f8c9bdb4c1d8f5ec8c4fee7b00",
-      "candidate_sha256": "2cd0c283af70245054fe021e458fe2fa66aaf3d853060e6a38d238b590534857",
+      "candidate_sha256": "8f094008df5b9a2548e846185b9dcfa951d535266303c9b36a464c4018f33400",
       "adaptation": null,
-      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter. AM-5438: a test can act while an entry is being stored."
+      "sdk_change": "AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073: a transport can hold a deferred outbound event until released; held rows are left out of the batch query. AM-5290: Follow the rebuild parameter. AM-5438: a test can act while an entry is being stored. Add a bounded condition wait for tests."
     },
     {
       "source_path": "packages/comm_pipe/test/http_batch_outbound_transport_test.dart",
@@ -1931,9 +1931,9 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_parked_redelivery_test.dart",
       "source_sha256": "df9d81bd0826e5f9535537faf79c18a18fa08229f96d7b522393559aaabd2816",
-      "candidate_sha256": "ad6ffec02fe4fb8f0867e16ef7f44322e7297a272c07b10f73bcba83cef579ba",
+      "candidate_sha256": "67e332adb660a7fe991606be252643d9d50898961de553973b16d38251f03210",
       "adaptation": null,
-      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it."
+      "sdk_change": "AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5301: An answer that could not be stored is written later, content comes once more after the last try, and one that cannot be read holds up the others for a moment only. AM-5355: Take out what was handed over at the next pass in the tests that count on it. Wait for parked events to be delivered. Verify the subscription wakes delivery before the fallback tick."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_shutdown_test.dart",
@@ -1946,17 +1946,18 @@
       "source_path": "packages/comm_pipe/test/inbound_pipe_suspend_halt_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_suspend_halt_test.dart",
       "source_sha256": "9a8ccfe6b4cddfb91e2906b750fdc3bb3f313b98cf83ec1ffa29c7c3786eb526",
-      "candidate_sha256": "9a8ccfe6b4cddfb91e2906b750fdc3bb3f313b98cf83ec1ffa29c7c3786eb526",
-      "adaptation": null
+      "candidate_sha256": "6932d46c133221e43e870a2533d78519c1c346c3674ef3fcaefe1c2dd569472f",
+      "adaptation": null,
+      "sdk_change": "Wait for events to be delivered after restart."
     },
     {
       "source_path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "path": "packages/comm_pipe/test/inbound_pipe_test.dart",
       "source_sha256": "94046556c3f705f9206caa479abbd04184c4d4a7d221fe9c4a4e71fad1e26825",
-      "candidate_sha256": "c01246ac9b5ceb6f9d5cb4b666dcf0d24af2e4e02c296f4ba1467bd025b535aa",
+      "candidate_sha256": "911941fa79d6ca791c54f5a306ca7de7b058f78a4e0cdf6233106a907c274599",
       "adaptation": null,
       "source_commit": "061795d4e039039bf6958ddafce19ecf77a04de7",
-      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5356: A start fetches twice: beside the connection and after the subscription. AM-5664: Cover an event over the size limit."
+      "sdk_change": "AM-5032: Verify diagnostic privacy and unchanged messaging behavior. AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5423: the backlog tests wait for the events, not for a fixed time. AM-5355: Take out what was handed over at the next pass in the tests that count on it. AM-5356: A start fetches twice: beside the connection and after the subscription. AM-5664: Cover an event over the size limit. Wait for inbound events in delivery assertions."
     },
     {
       "source_path": "packages/comm_pipe/test/native_only_boundary_test.dart",

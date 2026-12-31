@@ -132,7 +132,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await pipe.processQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'fresh'));
 
       expect(asked, <String>['fresh']);
       expect(codec.decodes, hasLength(1));
@@ -157,7 +157,7 @@ void main() {
 
       isLocked = false;
       await pipe.processQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'e1'));
 
       expect(codec.decodes, hasLength(1));
       expect(received.map((Envelope e) => e.id), <String>['e1']);
@@ -173,7 +173,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await pipe.processQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'e1'));
 
       expect(received.map((Envelope e) => e.id), <String>['e1']);
       expect(asked, isEmpty);

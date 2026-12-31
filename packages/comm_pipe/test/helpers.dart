@@ -3,6 +3,16 @@ import 'dart:convert';
 
 import 'package:comm_pipe/comm_pipe.dart';
 
+Future<void> waitUntil(bool Function() condition) async {
+  final Stopwatch elapsed = Stopwatch()..start();
+  while (!condition()) {
+    if (elapsed.elapsed >= const Duration(seconds: 2)) {
+      throw TimeoutException('Test condition was not met within 2 seconds');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 /// In-memory [EventStore] for testing.
 ///
 /// Mirrors EventStoreSqlite's observable rules where a pipe test can see them
