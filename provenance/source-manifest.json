@@ -2524,7 +2524,7 @@
       "source_path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "path": "packages/signal_crypto/lib/src/codec/internal_session_manager.dart",
       "source_sha256": "900a85c4387b3f07af27b0ad0eae3266dff05dc55b62de64ddb3e46005e6d7d4",
-      "candidate_sha256": "9b28d193e7308d16182210e6a95bc51c694c630d53b9c397f1ab0d4d31f528a4",
+      "candidate_sha256": "e1556b6a6e5d5ae0142000a18b19cdb42d744cd8c5104e4b13146188e3eee0ba",
       "adaptation": null,
       "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: a refused identity key is remembered for ten minutes, without another bundle fetch. AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. Start again when a session was never answered."
     },
@@ -2562,7 +2562,7 @@
       "source_path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "path": "packages/signal_crypto/lib/src/codec/signal_codec.dart",
       "source_sha256": "841963eeb352328dfe0cdc5e311c512b075473a1f2cce463d68e9b62aca12d79",
-      "candidate_sha256": "09eac8e1e985a8a3063d0173a22d7cb317ad4f81ede4369746fd8d712cef01a2",
+      "candidate_sha256": "75bf7888b7816c6f39e1bbf2e0b470a51b9dc18e6296cbac45de878e69a59ab0",
       "adaptation": null,
       "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5032: Exclude sensitive values from diagnostic logs. AM-5036: Describe compatibility and failure scenarios without internal client or incident details. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5073: rememberRefusedIdentities, off for a host that remembers refused identity keys itself. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5664: Refuse a payload over the size limit. Start again when a session was never answered."
     },
@@ -3250,7 +3250,7 @@
       "source_path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "path": "packages/signal_crypto/test/codec/internal_session_manager_test.dart",
       "source_sha256": "c1e3ccf6e013e0ed4c77d98ca824cfd4fc47c64b6b8edc284eb90206ec8d0f81",
-      "candidate_sha256": "692d17f5c7656d1173e13e05cf0ef0c1fd26f8c5a20672efb7174f8b3b81ac9d",
+      "candidate_sha256": "5e9da15694c2b12745c9d8126ea7eb572069bc3077688ef06e8b545646ce0283",
       "adaptation": null,
       "sdk_change": "AM-1809: drop libsignal_protocol_dart; own value types, Rust-backed AM-5073/AM-5074: cover peer identity verification and replace the auto-accept expectations. AM-5076: peers publish Kyber prekeys; new sessions without one are refused. Start again when a session was never answered."
     },
@@ -3952,7 +3952,7 @@
       "source_path": "packages/signal_secure_messenger/lib/src/adapters/crypto_session_adapter.dart",
       "path": "packages/signal_secure_messenger/lib/src/adapters/crypto_session_adapter.dart",
       "source_sha256": "1a623725fdb9816c370d3310ca8da6933ee982d3a53071e7e17d575e62a8b457",
-      "candidate_sha256": "97a733d02e8dac8d01234ab3280d22bd815c86887cd7854d40fb590f74578e95",
+      "candidate_sha256": "7bc93b4206703d7b102a24fcf330adf416784b11f6f4d8423e09f6e8e9f0039c",
       "adaptation": null,
       "sdk_change": "AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). Start again when a session was never answered."
     },
@@ -4065,7 +4065,7 @@
       "source_path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "path": "packages/signal_secure_messenger/lib/src/secure_messenger_impl.dart",
       "source_sha256": "9112eee1b6a645f0cba25cd81fedfe4da3c5ef88917d502017319c45c55ff629",
-      "candidate_sha256": "60c1a65c130ae1f60985188551c5f282c715ea46f8689bdbbb103e642e98ab8f",
+      "candidate_sha256": "9d65646560a6ed01a5cc13a1bab16c5c1fe3fb9b973f5154d26da7e9f551e81a",
       "adaptation": null,
       "sdk_change": "AM-1809: remove Sender Keys (groups are sent pairwise). AM-5032: Exclude sensitive values from diagnostic logs. AM-5073/AM-5074: ask the host before trusting a new or changed peer identity key; refuse changed keys without a verifier. AM-5076: no new session without a Kyber prekey; typed refusal and comments (libsignal v0.110.0). AM-5305: No checkpoint of the key store at a pause while a write is under way in it. AM-5301: Let durable content be stored before the one-time key that decoded it is settled. AM-5372: End a start that a stop or a newer start overtook. Start again when a session was never answered."
     },

@@ -365,7 +365,7 @@ class SecureMessengerImpl
   Future<void> rebuildPeerSession(String peerId) => _session.rebuildPeerSession(peerId);
 
   @override
-  Future<void> restartUnansweredSession(String peerId) => _session.restartUnansweredSession(peerId);
+  Future<bool> restartUnansweredSession(String peerId) => _session.restartUnansweredSession(peerId);
 
   @override
   Future<void> ensureSessionWithBundle({

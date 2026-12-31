@@ -29,7 +29,7 @@ class InternalSessionManager {
 
   /// The restarts of [restartUnansweredSession] that are waited for. One that takes longer than [_restartWait] is out of
   /// here, so another one can begin; it still replaces only the session it began with.
-  final Map<String, Future<void>> _restarts = <String, Future<void>>{};
+  final Map<String, Future<bool>> _restarts = <String, Future<bool>>{};
 
   /// Enough for a usual key fetch (under 2 s), and no longer: a text that waits may hold a lock of the host meanwhile.
   final Duration _restartWait;
@@ -89,12 +89,12 @@ class InternalSessionManager {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
     // Nothing is written on a session that is being replaced, also when that began during the look at the session. No
     // third time: restarts that follow each other don't hold a text for ever.
-    Future<void>? restart = _restarts[peerId];
-    if (restart != null) await restart.catchError((Object _) {});
+    Future<bool>? restart = _restarts[peerId];
+    if (restart != null) await restart.catchError((Object _) => false);
     bool usable = await _sessionService.hasUsableSession(address);
     restart = _restarts[peerId];
     if (restart != null) {
-      await restart.catchError((Object _) {});
+      await restart.catchError((Object _) => false);
       usable = await _sessionService.hasUsableSession(address);
     }
     if (usable) {
@@ -164,7 +164,8 @@ class InternalSessionManager {
   Future<void> rebuildSession(String peerId) => _rebuild(peerId);
 
   /// With [start], only that unanswered session is replaced: any other is left alone, without an event or an error.
-  Future<void> _rebuild(String peerId, {String? start}) async {
+  /// Whether there is a new session.
+  Future<bool> _rebuild(String peerId, {String? start}) async {
     _checkNotAwaitingKyber(_addressParser.parse(peerId), peerId);
     _checkNotRefused(peerId);
     _onLog?.call(LogLevel.info, 'rebuildSession: fetching bundle before reset');
@@ -176,45 +177,48 @@ class InternalSessionManager {
       throw SessionNotEstablished(peerId: peerId, reason: e.toString());
     }
 
-    if (start != null && await _sessionService.unansweredStart(_addressParser.parse(peerId)) != start) return;
+    if (start != null && await _sessionService.unansweredStart(_addressParser.parse(peerId)) != start) return false;
     if (!bundle.hasKyberPreKey) _missingKyberUntil[peerId] = _now().add(missingKyberRetryInterval);
 
     try {
-      if (!await _buildSessionFromBundle(peerId, bundle, allowIdentityRotation: false, start: start)) return;
+      if (!await _buildSessionFromBundle(peerId, bundle, allowIdentityRotation: false, start: start)) return false;
     } on PeerIdentityRefusedException catch (refusal) {
       _rememberRefusal(peerId, refusal);
       rethrow;
     }
     _eventSink.add(PeerSecureChannelReset(peerId));
     _onLog?.call(LogLevel.info, 'rebuildSession: success');
+    return true;
   }
 
   /// Starts again ([rebuildSession]) when the session with [peerId] was started here and never answered: when the peer
   /// starts one too, libsignal keeps the one with the higher id. One restart at a time per peer, and [ensureSession]
   /// waits for it. A session that is answered, removed or replaced meanwhile is left alone. If this throws, the session
   /// is as before; after [_restartWait] it throws too, but the restart may still end later.
-  Future<void> restartUnansweredSession(String peerId) async {
+  ///
+  /// False when there was nothing to start again.
+  Future<bool> restartUnansweredSession(String peerId) async {
     final SignalProtocolAddress address = _addressParser.parse(peerId);
-    final Future<void>? running = _restarts[peerId];
+    final Future<bool>? running = _restarts[peerId];
     if (running != null) {
       final String? asked = await _sessionService.unansweredStart(address);
-      await running;
+      final bool started = await running;
       // Still there: the running one began with an older session.
-      if (asked == null || await _sessionService.unansweredStart(address) != asked) return;
+      if (asked == null || await _sessionService.unansweredStart(address) != asked) return started;
     }
-    await (_restarts[peerId] ??= _restart(address, peerId)
+    return _restarts[peerId] ??= _restart(address, peerId)
         .timeout(
           _restartWait,
           onTimeout: () => throw SessionNotEstablished(peerId: peerId, reason: 'the restart takes too long'),
         )
         .whenComplete(() {
           _restarts.remove(peerId);
-        }));
+        });
   }
 
-  Future<void> _restart(SignalProtocolAddress address, String peerId) async {
+  Future<bool> _restart(SignalProtocolAddress address, String peerId) async {
     final String? start = await _sessionService.unansweredStart(address);
-    if (start != null) await _rebuild(peerId, start: start);
+    return start != null && await _rebuild(peerId, start: start);
   }
 
   /// Establishes a session for [peerId] from an already-fetched [bundle]

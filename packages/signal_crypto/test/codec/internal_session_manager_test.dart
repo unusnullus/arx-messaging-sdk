@@ -733,13 +733,13 @@ void main() {
       test('an answered session and no session are left alone', () async {
         final _FakePreKeyProvider provider = buildProvider();
         final InternalSessionManager manager = buildManager(provider: provider);
-        await manager.restartUnansweredSession(bobPeerId);
+        expect(await manager.restartUnansweredSession(bobPeerId), isFalse);
         expect(await record(), isNull);
 
         await manager.ensureSession(bobPeerId);
         await bobAnswers();
         final Uint8List? before = await record();
-        await manager.restartUnansweredSession(bobPeerId);
+        expect(await manager.restartUnansweredSession(bobPeerId), isFalse);
         expect(await record(), before);
         expect(provider.fetchCount, 1);
       });
