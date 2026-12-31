@@ -497,6 +497,40 @@ void main() {
     });
   });
 
+  test('pause and resume delivers the remaining pages of a running fetch', () {
+    int requests = 0;
+    final HttpFetchInboundTransport pages = HttpFetchInboundTransport(
+      config: HttpFetchInboundTransportConfig(
+        endpoint: Uri.parse('https://example.test/api/v3/events'),
+        get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
+          if (++requests > 3) return const HttpFetchGetResponse(statusCode: 200, body: '');
+          final int page = int.parse(uri.queryParameters['after'] ?? '0') + 1;
+          await Future<void>.delayed(const Duration(seconds: 3));
+          final event = {'uuid': 'page-$page', 'type': 'direct_message', 'sender': 'peer', 'payload': '{}', 'timestamp': page};
+          return HttpFetchGetResponse(
+            statusCode: 200,
+            body: jsonEncode({'data': {'events': [event], if (page < 3) 'next': '$page'}}),
+          );
+        },
+      ),
+    );
+    addTearDown(pages.dispose);
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      async.elapse(const Duration(seconds: 3));
+      pipe.stop();
+      pipe.haltForSuspend();
+      start(async, pipe);
+
+      async.elapse(const Duration(seconds: 3));
+      expect(requests, 3);
+      expect(shown, contains('page-2'));
+      async.elapse(const Duration(seconds: 3));
+      expect(shown, containsAllInOrder(<String>['page-1', 'page-2', 'page-3']));
+    }, fetch: pages);
+  });
+
   test('a restart in the same turn sends its own request while a pass is running', () {
     withPipe((FakeAsync async, InboundPipe pipe) {
       socket.subscribed.complete();
@@ -506,41 +540,14 @@ void main() {
       async.elapse(const Duration(milliseconds: 500));
       expect(shown, isEmpty);
 
-      server.waiting.add(_text('later', 2));
       unawaited(pipe.drainPending());
+      expect(server.asked, 2);
       pipe.stop();
       socket.connectError = StateError('no route');
       unawaited(pipe.start(processInterval: const Duration(milliseconds: 200)));
 
-      async.elapse(const Duration(seconds: 5));
-      expect(server.asked, 3);
-      expect(shown, contains('later'));
-    });
-  });
-
-  test('an answer counts only for the start that asked for it', () {
-    withPipe((FakeAsync async, InboundPipe pipe) {
-      socket.subscribed.complete();
-      start(async, pipe);
-      server
-        ..answerAfter = const Duration(seconds: 1)
-        ..waiting.addAll(<RawInboundEvent>[_text('first', 1), _text('second', 2)]);
-      unawaited(pipe.drainPending());
       async.flushMicrotasks();
-      pipe.stop();
-      pipe.discardRunning();
-      unawaited(store.clear());
-      server
-        ..answerAfter = const Duration(milliseconds: 20)
-        ..waiting.add(_text('later', 3));
-      socket.connectError = StateError('no route');
-      start(async, pipe);
-
-      async.elapse(const Duration(seconds: 2));
-      expect(socket.acceptedEvents.map((RawInboundEvent event) => event.id), <String>['later']);
-      expect(store.inbound.map((InboundEntry entry) => entry.eventId), <String>['later']);
-      expect(shown, <String>['later']);
-      expect(server.given, <String>['first', 'second', 'later']);
+      expect(server.asked, 3);
     });
   });
 

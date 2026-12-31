@@ -214,7 +214,6 @@ class InboundPipe {
   Future<FetchDrainResult>? _drainInFlight;
   Future<FetchDrainResult>? _lastDrain;
   bool _drainSent = false;
-  int? _fetchStartedBy;
   static const FetchDrainResult _notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
 
   /// AM-5356 — the time for a fetch the pipe asks for itself: a long queue on a slow line.
@@ -503,8 +502,6 @@ class InboundPipe {
     if (!_drainSent) _drainInFlight = null;
     unawaited(_fetchSub?.cancel());
     _fetchSub = _fetchTransport?.events.listen((RawInboundEvent event) {
-      // An answer counts only for the start that asked for it.
-      if (_fetchStartedBy != own || own != _starts) return;
       final Future<void> ingest = _onRawEvent(event);
       _fetchIngestInFlight.add(ingest);
       // Not `.ignore()`: an ingestion error must still surface to the zone,
@@ -619,7 +616,7 @@ class InboundPipe {
   /// when the answer is stored; a failed fetch leaves that to [_drainAfterInitialSubscription], which asks again in any case.
   Future<void> _drainBesideConnect(StreamSubscription<RawInboundEvent>? ingest, Completer<void> catchUp, Future<void> backlog) async {
     if (ingest == null) return;
-    final FetchDrainResult result = await _fetchAnew(reason: 'start');
+    final FetchDrainResult result = await _maybeDrainFetchTransport(reason: 'start');
     await _awaitFetchIngest();
     if (_stopping || !identical(_fetchSub, ingest)) return;
     // On a slow line the hold runs out before the answer is there, and the staged pass is over: this answer gets one of its own.
@@ -3355,15 +3352,10 @@ class InboundPipe {
     if (!isRepeat) _cancelRepeat();
     // Calls made together can share the same request before it goes out.
     _drainSent = false;
-    final int own = _starts;
-    final Future<FetchDrainResult> started = Future<FetchDrainResult>.microtask(() async {
-      if (_stopping || own != _starts || !identical(_fetchSub, ingest)) return _notAttempted;
+    final Future<FetchDrainResult> started = Future<FetchDrainResult>.microtask(() {
+      if (_stopping || !identical(_fetchSub, ingest)) return _notAttempted;
       _drainSent = true;
-      _fetchStartedBy = own;
-      final FetchDrainResult result = await _runDrain(fetch: fetch, reason: reason, timeout: timeout);
-      // Let buffered events reach the listener before handing off to another start.
-      if (_fetchSub != null && !identical(_fetchSub, ingest)) await Future<void>.delayed(Duration.zero);
-      return result;
+      return _runDrain(fetch: fetch, reason: reason, timeout: timeout);
     });
     _lastDrain = _drainInFlight = started;
     unawaited(
