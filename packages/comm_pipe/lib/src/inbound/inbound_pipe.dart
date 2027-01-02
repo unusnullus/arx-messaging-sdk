@@ -138,6 +138,7 @@ class InboundPipe {
     _knownTaken.clear();
     _refusedNotKept.clear();
     _unansweredParked.clear();
+    _parkedWork.clear();
     _parkedAwaitingSweep.clear();
     _handedOverAt.clear();
     _hasArrived = false;
@@ -381,6 +382,7 @@ class InboundPipe {
     Future<Set<String>> Function(List<String> eventIds)? whichHandledElsewhere,
     Future<bool> Function(String eventId)? beforeDecode,
     FutureOr<bool> Function(EventType type, Map<String, dynamic> payload, String? sender)? mayKeepDecoded,
+    bool Function(EventType)? signalParkedInboundWork,
     Future<void Function()?> Function()? acquireDecodeLease,
     Duration drainBudget = const Duration(seconds: 3),
     Duration startCatchUpWait = const Duration(milliseconds: 1500),
@@ -408,6 +410,7 @@ class InboundPipe {
        _whichHandledElsewhere = whichHandledElsewhere,
        _beforeDecode = beforeDecode,
        _mayKeepDecoded = mayKeepDecoded,
+       _signalParkedInboundWork = signalParkedInboundWork,
        _acquireDecodeLease = acquireDecodeLease,
        _drainBudget = drainBudget,
        _startCatchUpWait = startCatchUpWait,
@@ -998,6 +1001,9 @@ class InboundPipe {
   /// AM-5301 — those of [_parkedInHand] that were handed over again and have no answer yet, in their order.
   final Set<String> _unansweredParked = <String>{};
 
+  final bool Function(EventType)? _signalParkedInboundWork;
+  final Map<String, Object> _parkedWork = <String, Object>{};
+
   /// AM-5301 — the one whose try this process has counted; see [_countOldestParked].
   String? _countedParked;
 
@@ -1012,7 +1018,9 @@ class InboundPipe {
   /// yet has its answer, and must not take the count away from one behind it that ends the process each time.
   Future<void> _countOldestParked(DecodedInboundParkingStore parking) async {
     if (_countedParked != null || _unansweredParked.isEmpty) return;
-    await parking.markParkedRedelivered(_countedParked = _unansweredParked.first);
+    final String oldest = _unansweredParked.first;
+    if (_parkedWork.containsKey(oldest)) return;
+    await parking.markParkedRedelivered(_countedParked = oldest);
   }
 
   /// AM-5301 — answers of the host the store could not take ([DecodedInboundParkingStore.markParkedAnswered]). Without them the tries that
@@ -1044,6 +1052,9 @@ class InboundPipe {
   void _leftTheHost(Iterable<String> eventIds) {
     _parkedInHand.removeAll(eventIds);
     _unansweredParked.removeAll(eventIds);
+    for (final String eventId in eventIds) {
+      _parkedWork.remove(eventId);
+    }
     _owedAnswers.removeAll(eventIds);
   }
 
@@ -1963,12 +1974,17 @@ class InboundPipe {
 
   /// AM-5301 — whether a parked envelope is still there: another process may have cleared the store. `null` when that cannot be read
   /// now: a later pass hands it over from there.
-  Future<bool?> _isStillParked(String eventId) async {
+  Future<bool?> _isStillParked(String eventId, {bool Function()? isOver}) async {
     try {
-      if (await _parking!.getParkedInboundById(eventId) != null) return true;
-      _log(LogLevel.info, 'kept inbound event gone before its hand-over: eventId=$eventId');
+      final ParkedInboundEntry? parked = await _parking!.getParkedInboundById(eventId);
+      if (parked != null) {
+        if (!parked.isReadable) throw const FormatException('unreadable');
+        return true;
+      }
+      _log(LogLevel.info, 'kept inbound event is gone: eventId=$eventId');
       return false;
     } catch (error) {
+      if (isOver?.call() == true) return null;
       _parkedInHand.remove(eventId);
       _mayFindParked = true;
       _maybeHasWork = _waitsForTick = true;
@@ -2051,7 +2067,7 @@ class InboundPipe {
 
   /// AM-5301 — the one way of a parked envelope to the host, for one that was just parked and for one that comes again. Returns whether
   /// anybody took it; else it waits for the next one to listen.
-  bool _handOverParked(ParkedInboundEntry entry, EventType type, {required bool isRetry}) {
+  bool _handOverParked(ParkedInboundEntry entry, EventType type, {required bool isRetry, Future<void> Function()? beginWork}) {
     final int deliveredTo = _dispatch(
       Envelope(
         id: entry.eventId,
@@ -2062,6 +2078,7 @@ class InboundPipe {
         awaitsDurableCommit: entry.awaitsDurableCommit,
         isKept: entry.awaitsDurableCommit,
         isRetry: isRetry,
+        onBeginParkedWork: beginWork,
       ),
     );
     if (deliveredTo == 0) {
@@ -2108,7 +2125,7 @@ class InboundPipe {
   /// pass; one handed over is settled by the host's commit confirmation (or by
   /// the next pass's sweep when nothing waits on it).
   ///
-  /// AM-5301 — only the oldest one is counted, once per process. The host takes
+  /// AM-5301 — without a begin signal, only the oldest one is counted, once per process. The host takes
   /// them in order, so when the process ended it was the oldest it was at; the
   /// others only waited behind it. So a few ends in a row give up on that one at
   /// most, never on those that waited.
@@ -2234,7 +2251,51 @@ class InboundPipe {
     // The host's answers can be missing: a full disk takes none. So content comes once more, as soon as its hole can be written down.
     final bool isLastTry = entry.awaitsDurableCommit && entry.redeliveries == kMaxParkedRedeliveries;
     final bool isAtLimit = !isLastTry && entry.redeliveries >= kMaxParkedRedeliveries;
-    if (isLastTry && type != null) {
+    bool signalsWork = false;
+    Type? selectorError;
+    if (!isAtLimit && entry.awaitsDurableCommit && type != null) {
+      try {
+        signalsWork = _signalParkedInboundWork?.call(type) ?? false;
+      } catch (error) {
+        selectorError = error.runtimeType;
+      }
+    }
+    final String? ackTo = type?.ack == EventAck.needsAck ? entry.senderAddr : null;
+    final Object? work = signalsWork ? Object() : null;
+    bool isInactive() => isOver() || !identical(_parkedWork[entry.eventId], work);
+    Future<void>? began;
+    Future<void> countTry() async {
+      bool? stillParked = await _isStillParked(entry.eventId, isOver: isInactive);
+      if (isLastTry && stillParked == true && !isInactive()) {
+        if (!await _showParkedHole(parking, entry, 'never settled', isInactive) || isInactive()) {
+          throw StateError('Could not prepare the parked inbound try.');
+        }
+        stillParked = await _isStillParked(entry.eventId, isOver: isInactive);
+      }
+      if (isInactive()) throw StateError('The parked inbound delivery is no longer active.');
+      if (stillParked != true) {
+        _leftTheHost(<String>[entry.eventId]);
+        throw StateError('Could not look up the parked inbound delivery.');
+      }
+      try {
+        await parking.markParkedRedelivered(entry.eventId);
+      } catch (error) {
+        if (isLastTry) rethrow;
+        _log(LogLevel.warn, 'parked inbound try could not be recorded: ${error.runtimeType}');
+      }
+      if (isInactive()) throw StateError('The parked inbound delivery is no longer active.');
+      if (isLastTry && ackTo != null) unawaited(sendAck(entry.eventId, ackTo));
+    }
+
+    Future<void> beginWork() async {
+      if (isInactive()) throw StateError('The parked inbound delivery is no longer active.');
+      return began ??= countTry().onError((Object error, StackTrace stack) {
+        began = null;
+        Error.throwWithStackTrace(error, stack);
+      });
+    }
+
+    if (isLastTry && type != null && !signalsWork) {
       // Once in a process, also when it fails: the host would write the hole down again and again.
       _parkedInHand.add(entry.eventId);
       if (!await _showParkedHole(parking, entry, 'never settled', isOver) || isOver()) return false;
@@ -2244,7 +2305,7 @@ class InboundPipe {
       if (isOver() || _haltedForSuspend) return null;
       if (isThere != true) return isThere;
     }
-    if (isAtLimit || type == null || !_handOverParked(entry, type, isRetry: true)) {
+    if (isAtLimit || type == null || !_handOverParked(entry, type, isRetry: true, beginWork: signalsWork ? beginWork : null)) {
       // One that ends the process each time, or that is a week old and nobody listens for. The app may have been closed all that time, so
       // not before there was a chance to listen.
       if (isAtLimit || (nowMs - (_startedAtMs ?? nowMs) >= _listenGraceMs && nowMs - entry.parkedAt > _quarantineTtlMs)) {
@@ -2260,14 +2321,15 @@ class InboundPipe {
       }
       return false;
     }
+    if (selectorError != null) _log(LogLevel.warn, 'parked inbound work selector failed: $selectorError');
     _unansweredParked.add(entry.eventId);
+    if (work != null) _parkedWork[entry.eventId] = work;
     // AM-5301 — the process may have ended before the ACK of its decode went out, and a copy the server sends again is
     // dropped by its id without one. The server takes a second ACK as the first.
-    final String? sender = entry.senderAddr;
-    if (type.ack == EventAck.needsAck && sender != null) {
-      unawaited(sendAck(entry.eventId, sender));
+    if (ackTo != null && (!signalsWork || !isLastTry)) {
+      unawaited(sendAck(entry.eventId, ackTo));
     }
-    await _countOldestParked(parking);
+    if (!signalsWork) await _countOldestParked(parking);
     return true;
   }
 
@@ -3001,6 +3063,7 @@ class InboundPipe {
     if (parked == null) return false;
     // It has its answer, whatever can be written now.
     _unansweredParked.remove(eventId);
+    _parkedWork.remove(eventId);
     if (isAgain && _countedParked == eventId) _countedParked = null;
     if (isAgain) {
       try {
@@ -3282,6 +3345,7 @@ class InboundPipe {
 
   void dispose() {
     stop();
+    _parkedWork.clear();
     _owedAnswersTimer?.cancel();
     _dispatcher.dispose();
   }

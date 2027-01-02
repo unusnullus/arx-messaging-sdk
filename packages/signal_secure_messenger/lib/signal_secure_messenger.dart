@@ -108,6 +108,7 @@ export 'package:comm_pipe/comm_pipe.dart'
         OutboundEnvelope,
         OutboundPipe,
         OutboundTransport,
+        ParkedInboundWork,
         Priority,
         RawInboundEvent,
         RecipientResult,

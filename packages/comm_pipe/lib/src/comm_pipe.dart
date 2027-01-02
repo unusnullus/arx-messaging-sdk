@@ -240,6 +240,10 @@ class CommPipeConfig {
   /// a healthy chain can never be nacked/deleted in a crash window.
   final Future<bool> Function(String eventId)? wasContentCommitted;
 
+  /// Selects durable parked redeliveries whose tries count when the host begins work.
+  /// When opting in, select all durable types the host can keep.
+  final bool Function(EventType)? signalParkedInboundWork;
+
   const CommPipeConfig({
     this.batchIntervalMs = 500,
     this.batchMaxSize = 100,
@@ -268,6 +272,7 @@ class CommPipeConfig {
     this.whichHandledElsewhere,
     this.beforeDecode,
     this.mayKeepDecoded,
+    this.signalParkedInboundWork,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
     this.settleEncoded,
@@ -413,6 +418,7 @@ class CommPipe implements CheckedInboundQueueSettlement, DecodedInboundParking, 
       whichHandledElsewhere: config.whichHandledElsewhere,
       beforeDecode: config.beforeDecode,
       mayKeepDecoded: config.mayKeepDecoded,
+      signalParkedInboundWork: config.signalParkedInboundWork,
       acquireDecodeLease: config.acquireDecodeLease,
     );
 

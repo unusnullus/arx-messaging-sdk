@@ -250,6 +250,7 @@ abstract final class SecureMessengerDI {
         whichHandledElsewhere: config.whichHandledElsewhere,
         beforeDecode: config.beforeDecode,
         mayKeepDecoded: config.mayKeepDecoded,
+        signalParkedInboundWork: config.signalParkedInboundWork,
         acquireDecodeLease: config.acquireDecodeLease,
         acquireEncodeLease: config.acquireEncodeLease,
         settleEncoded: writeThroughOf(resolvedProtocolStore),
