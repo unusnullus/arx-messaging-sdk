@@ -877,11 +877,15 @@ void main() {
     });
 
     test('the time limit is for all pages together: a page gets what is left, and what came is handed on', () async {
+      // Far more than the pages need: a machine that stalls does not come near it. The second page says itself that its time is up.
+      const Duration limit = Duration(minutes: 1);
       final HttpFetchInboundTransport transport = HttpFetchInboundTransport(
         config: HttpFetchInboundTransportConfig(
           endpoint: endpoint,
+          timeout: limit * 2,
           get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
             getter.calls.add((uri: uri, headers: headers, timeout: timeout));
+            if (getter.calls.length > 1) throw TimeoutException(null, timeout);
             await Future<void>.delayed(const Duration(milliseconds: 300));
             return page(1000, uri);
           },
@@ -891,7 +895,7 @@ void main() {
       transport.events.listen((RawInboundEvent event) => handedOn.add(event.id));
       addTearDown(transport.dispose);
 
-      final FetchDrainResult result = await transport.drainPending(timeout: const Duration(milliseconds: 500));
+      final FetchDrainResult result = await transport.drainPending(timeout: limit);
       await pumpEventQueue();
       expect(result.outcome, FetchDrainOutcome.timedOut);
       expect(result.errorKind, 'overallLimit');
@@ -899,7 +903,7 @@ void main() {
       expect(result.emitted, 50);
       expect(handedOn, ids(50));
       expect(getter.calls, hasLength(2));
-      expect(getter.calls[1].timeout, lessThan(const Duration(milliseconds: 201)));
+      expect(getter.calls[1].timeout, lessThan(limit - const Duration(milliseconds: 299)));
     });
 
     test('a page that fails by its own limit is no end by the overall one, however late that is seen', () async {

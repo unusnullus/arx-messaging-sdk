@@ -29,6 +29,7 @@ export 'src/logging/secure_messenger_log_config.dart';
 // Default console logging (level filter + stdout) — same idea as comm_pipe pipe_factory
 export 'src/logging/messenger_console_log.dart';
 export 'src/logging/stdout_long_write.dart';
+export 'src/unanswered_session_restart.dart';
 
 // Unified logging types (shared by comm_pipe, signal_crypto, and this package)
 export 'package:pipe_log/pipe_log.dart';
@@ -108,6 +109,7 @@ export 'package:comm_pipe/comm_pipe.dart'
         OutboundEnvelope,
         OutboundPipe,
         OutboundTransport,
+        ParkedInboundWork,
         Priority,
         RawInboundEvent,
         RecipientResult,

@@ -167,7 +167,7 @@ abstract interface class SecureMessenger {
   /// Stream of connection state changes.
   Stream<CommPipeConnectionState> onConnectionState();
 
-  /// PRD-125 §9.2.2 — Force a single best-effort catch-up fetch via
+  /// PRD-125 §9.2.2 — Force a best-effort catch-up fetch via
   /// the registered fetch transport (HTTP `GET /api/v3/events`).
   ///
   /// **Why this exists.** The real-time transport on iOS can keep
@@ -189,12 +189,12 @@ abstract interface class SecureMessenger {
   /// during this drain. Returns 0 when no fetch transport is
   /// configured, the messenger is shutting down, the messenger is not
   /// started or still starting (nothing would receive what the fetch
-  /// reads, AM-4279), or the request failed / timed out.
+  /// reads, AM-4279), or the fetch emitted no envelopes.
   ///
-  /// Idempotent: concurrent callers coalesce onto the same in-flight
-  /// drain so two near-simultaneous invocations (e.g. CallKit ring
-  /// and lifecycle-resume hook firing on the same VoIP wake) issue
-  /// a single HTTP roundtrip.
+  /// Calls before a request is sent share its result. Calls after it is
+  /// sent share one following fetch. A caller joining pending work waits
+  /// at most ten seconds and returns 0 if its wait expires, even if the
+  /// fetch is still running.
   Future<int> drainPending({Duration timeout = const Duration(seconds: 5)});
 
   /// PRD-245 — force the realtime transport through a full disconnect/connect

@@ -27,6 +27,8 @@ class CryptoSessionAdapter {
     return _codec.rebuildPeerSession(peerId);
   }
 
+  Future<bool> restartUnansweredSession(String peerId) => _codec.restartUnansweredSession(peerId);
+
   /// PRD-153D — proactively establish a session with [peerId] from an already
   /// fetched pre-key bundle (a sibling device's `signal_identities` entry).
   /// Idempotent: no-op if a session already exists. The app passes the raw

@@ -31,6 +31,7 @@ class PeerIdentityGate {
     required PeerIdentitySource source,
     required bool allowReplacement,
     required Future<T> Function() apply,
+    Future<T?> Function()? useCurrent,
     PeerDeviceBinding? binding,
   }) async {
     _Approval? approval;
@@ -42,6 +43,10 @@ class PeerIdentityGate {
         step = await sessionCryptoMutex.run(
           address.getName(),
           () => runProtocolTransaction(store, () async {
+            if (useCurrent != null) {
+              final T? current = await useCurrent();
+              if (current != null) return _Step<T>.done(current);
+            }
             final IdentityKey? pinned = await store.getIdentity(address);
             final bool changed = pinned != null && pinned != identityKey;
             if (changed && !allowReplacement) {

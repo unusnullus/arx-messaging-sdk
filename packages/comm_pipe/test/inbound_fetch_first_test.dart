@@ -82,6 +82,23 @@ void main() {
     });
   });
 
+  test('a start after stop fetches again when the connection is unavailable', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.connectError = StateError('no route');
+      server.answerAfter = const Duration(seconds: 1);
+      start(async, pipe);
+      expect(server.asked, 1);
+
+      pipe.stop();
+      server.waiting.add(_text('later', 1));
+      start(async, pipe);
+      async.elapse(const Duration(seconds: 3));
+
+      expect(server.asked, 2);
+      expect(shown, <String>['later']);
+    });
+  });
+
   test('a failed connection does not end the hold before the early answer is stored', () {
     withPipe((FakeAsync async, InboundPipe pipe) {
       socket.connectError = StateError('no route');
@@ -132,18 +149,207 @@ void main() {
       server.answerAfter = const Duration(seconds: 1);
       unawaited(pipe.start(processInterval: const Duration(milliseconds: 200)));
       async.flushMicrotasks();
-      unawaited(pipe.drainPending());
+      int? count;
+      unawaited(pipe.drainPending().then((int value) => count = value));
       async.elapse(const Duration(milliseconds: 500));
-      expect(server.asked, 1, reason: 'what the app asks right after a start joins the early one');
+      expect(server.asked, 1);
       server.waiting.add(_text('gap', 1));
       socket.subscribed.complete();
       async.elapse(const Duration(milliseconds: 400));
       expect(server.asked, 1);
       async.elapse(const Duration(seconds: 3));
       expect(server.asked, 2);
+      expect(count, 1);
       expect(shown, <String>['gap']);
     });
   });
+
+  test('startup fetches again after a later request fails', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      server.answerAfter = const Duration(seconds: 1);
+      start(async, pipe);
+      socket.subscribed.complete();
+      async.flushMicrotasks();
+      server
+        ..answerAfter = const Duration(milliseconds: 20)
+        ..failures = 1
+        ..failureKind = 'notJson'
+        ..waiting.add(_text('gap', 1));
+      unawaited(pipe.drainPending());
+
+      async.elapse(const Duration(seconds: 1));
+      expect(server.asked, 3);
+      expect(shown, <String>['gap']);
+    });
+  });
+
+  test('requests after an answer was selected share one following fetch', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      expect(server.asked, 2);
+
+      server
+        ..answerAfter = const Duration(seconds: 1)
+        ..waiting.add(_text('first', 1));
+      unawaited(pipe.drainPending());
+      async.elapse(const Duration(milliseconds: 100));
+      expect(server.waiting, isEmpty);
+      server.waiting.addAll(<RawInboundEvent>[_text('later-a', 2), _text('later-b', 3)]);
+      final List<int> counts = <int>[];
+      unawaited(pipe.drainPending().then(counts.add));
+      unawaited(pipe.drainPending().then(counts.add));
+
+      async.elapse(const Duration(seconds: 1));
+      expect(counts, isEmpty);
+      expect(server.asked, 4);
+      async.elapse(const Duration(seconds: 2));
+      expect(counts, <int>[2, 2]);
+      expect(shown, <String>['first', 'later-a', 'later-b']);
+      expect(server.asked, 4);
+    });
+  });
+
+  test('a reconnect shares the long limit of a queued fetch', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 1);
+      unawaited(pipe.drainPending());
+      async.elapse(const Duration(milliseconds: 100));
+
+      socket.emitConnectionEvent(InboundTransportConnectionState.connecting);
+      socket.emitConnectionEvent(InboundTransportConnectionState.connected);
+      async.flushMicrotasks();
+      server
+        ..answerAfter = const Duration(seconds: 7)
+        ..waiting.add(_text('later', 1));
+      int? count;
+      unawaited(pipe.drainPending().then((int value) => count = value));
+      socket.emit(const RawInboundEvent(id: 'ok', name: 'pusher:subscription_succeeded', data: '{}', senderAddr: 'server', timestamp: 1));
+
+      async.elapse(const Duration(seconds: 8));
+      expect(shown, <String>['later']);
+      expect(count, 1);
+      expect(server.asked, 4);
+    });
+  });
+
+  test('a queued fetch survives a connection change seen only by polling', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 2);
+      unawaited(pipe.drainPending());
+      async.flushMicrotasks();
+      server.waiting.add(_text('later', 1));
+      unawaited(pipe.drainPending());
+
+      socket.setConnected(false);
+      async.elapse(const Duration(milliseconds: 300));
+      socket.setConnected(true);
+      async.elapse(const Duration(seconds: 4));
+      expect(server.asked, 4);
+      expect(shown, <String>['later']);
+    });
+  });
+
+  test('reconnects seen by polling share one fetch after the request already sent', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 2);
+
+      void reconnect() {
+        socket.setConnected(false);
+        async.elapse(const Duration(milliseconds: 200));
+        socket.setConnected(true);
+        async.elapse(const Duration(milliseconds: 200));
+      }
+
+      reconnect();
+      expect(server.asked, 3);
+      server.waiting.add(_text('later', 1));
+      reconnect();
+      reconnect();
+      expect(server.asked, 3);
+
+      async.elapse(const Duration(seconds: 5));
+      expect(server.asked, 4);
+      expect(shown, <String>['later']);
+    });
+  });
+
+  test('a queued fetch returns its count while the socket tries to connect again', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server.answerAfter = const Duration(seconds: 1);
+      unawaited(pipe.drainPending());
+      async.flushMicrotasks();
+
+      socket.setConnected(false);
+      socket.emitConnectionEvent(InboundTransportConnectionState.disconnected);
+      async.elapse(const Duration(milliseconds: 300));
+      server.waiting.add(_text('later', 1));
+      int? count;
+      unawaited(pipe.drainPending().then((int value) => count = value));
+      socket.emitConnectionEvent(InboundTransportConnectionState.connecting);
+      async.elapse(const Duration(seconds: 2));
+      expect(count, 1);
+      expect(server.asked, 4);
+      expect(shown, <String>['later']);
+    });
+  });
+
+  test('a queued fetch brings the remaining page after the first reaches its limit', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server
+        ..answerAfter = const Duration(seconds: 5)
+        ..pageSize = 2
+        ..waiting.addAll(<RawInboundEvent>[_text('first', 1), _text('second', 2), _text('rest', 3)]);
+      int? first;
+      unawaited(pipe.drainPending().then((int value) => first = value));
+      async.flushMicrotasks();
+      server
+        ..answerAfter = const Duration(milliseconds: 20)
+        ..pageSize = null;
+      int? next;
+      unawaited(pipe.drainPending().then((int value) => next = value));
+
+      socket.emitConnectionEvent(InboundTransportConnectionState.disconnected);
+      async.elapse(const Duration(seconds: 6));
+      expect(first, 2);
+      expect(next, 1);
+      expect(shown, <String>['first', 'second', 'rest']);
+      expect(server.asked, 4);
+    });
+  });
+
+  for (final (String action, void Function(InboundPipe) cancel) in <(String, void Function(InboundPipe))>[
+    ('a stop', (InboundPipe pipe) => pipe.stop()),
+    ('a suspend', (InboundPipe pipe) => pipe.haltForSuspend()),
+  ]) {
+    test('$action cancels a following fetch', () {
+      withPipe((FakeAsync async, InboundPipe pipe) {
+        socket.subscribed.complete();
+        start(async, pipe);
+        server.answerAfter = const Duration(seconds: 1);
+        unawaited(pipe.drainPending());
+        async.elapse(const Duration(milliseconds: 100));
+        int? count;
+        unawaited(pipe.drainPending().then((int value) => count = value));
+
+        cancel(pipe);
+        async.flushMicrotasks();
+        expect(count, 0);
+        async.elapse(const Duration(seconds: 2));
+        expect(server.asked, 3);
+      });
+    });
+  }
 
   test('the same text in both answers is shown once', () {
     withPipe((FakeAsync async, InboundPipe pipe) {
@@ -308,6 +514,94 @@ void main() {
     });
   });
 
+  test('pause and resume delivers the remaining pages of a running fetch', () {
+    int requests = 0;
+    final HttpFetchInboundTransport pages = HttpFetchInboundTransport(
+      config: HttpFetchInboundTransportConfig(
+        endpoint: Uri.parse('https://example.test/api/v3/events'),
+        get: ({required Uri uri, required Map<String, String> headers, required Duration timeout}) async {
+          if (++requests > 3) return const HttpFetchGetResponse(statusCode: 200, body: '');
+          final int page = int.parse(uri.queryParameters['after'] ?? '0') + 1;
+          await Future<void>.delayed(const Duration(seconds: 3));
+          final event = {'uuid': 'page-$page', 'type': 'direct_message', 'sender': 'peer', 'payload': '{}', 'timestamp': page};
+          return HttpFetchGetResponse(
+            statusCode: 200,
+            body: jsonEncode({'data': {'events': [event], if (page < 3) 'next': '$page'}}),
+          );
+        },
+      ),
+    );
+    addTearDown(pages.dispose);
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      async.elapse(const Duration(seconds: 3));
+      pipe.stop();
+      pipe.haltForSuspend();
+      start(async, pipe);
+
+      async.elapse(const Duration(seconds: 3));
+      expect(requests, 3);
+      expect(shown, contains('page-2'));
+      async.elapse(const Duration(seconds: 3));
+      expect(shown, containsAllInOrder(<String>['page-1', 'page-2', 'page-3']));
+    }, fetch: pages);
+  });
+
+  test('a restart in the same turn sends its own request while a pass is running', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      store.perText = const Duration(seconds: 1);
+      socket.emit(_text('processing', 1));
+      async.elapse(const Duration(milliseconds: 500));
+      expect(shown, isEmpty);
+
+      unawaited(pipe.drainPending());
+      expect(server.asked, 2);
+      pipe.stop();
+      socket.connectError = StateError('no route');
+      unawaited(pipe.start(processInterval: const Duration(milliseconds: 200)));
+
+      async.flushMicrotasks();
+      expect(server.asked, 3);
+    });
+  });
+
+  test('an answer after the joined wait and a stop is fetched again on restart', () {
+    withPipe((FakeAsync async, InboundPipe pipe) {
+      socket.subscribed.complete();
+      start(async, pipe);
+      server
+        ..keeps = true
+        ..answerAfter = const Duration(seconds: 8);
+      unawaited(pipe.drainPending(timeout: const Duration(seconds: 9)));
+      async.flushMicrotasks();
+      server
+        ..answerAfter = const Duration(seconds: 3)
+        ..waiting.add(_text('later', 1));
+      int? count;
+      unawaited(pipe.drainPending().then((int value) {
+        count = value;
+        pipe.stop();
+      }));
+      async.elapse(const Duration(seconds: 12));
+      expect(count, 0);
+      expect(server.asked, 4);
+      expect(server.given, <String>['later']);
+      expect(store.inbound, isEmpty);
+      expect(socket.acceptedEvents, isEmpty);
+      expect(shown, isEmpty);
+
+      server
+        ..keeps = false
+        ..answerAfter = const Duration(milliseconds: 20);
+      start(async, pipe);
+      expect(server.given, <String>['later', 'later']);
+      expect(shown, <String>['later']);
+    });
+  });
+
   group('AM-5356: how long a fetch may take', () {
     late _Timed timed;
 
@@ -377,17 +671,21 @@ void main() {
       });
     });
 
-    test('after a network change: the first call joins a fetch that hangs, the second one is new', () {
+    test('the joined wait covers both the earlier fetch and the following one', () {
       started((FakeAsync async, InboundPipe pipe) {
-        timed.answers.add((const Duration(seconds: 10), 0, null));
+        timed.answers.addAll(<(Duration, int, String?)>[
+          (const Duration(seconds: 8), 0, null),
+          (const Duration(seconds: 3), 1, null),
+        ]);
         unawaited(pipe.drainPending(timeout: const Duration(minutes: 2)));
         async.elapse(const Duration(milliseconds: 100));
-        unawaited(() async {
-          await pipe.drainPending();
-          await pipe.drainPending();
-        }());
-        async.elapse(const Duration(seconds: 11));
-        expect(timed.limits, <Duration>[const Duration(minutes: 2), const Duration(seconds: 5)]);
+        int? count;
+        unawaited(pipe.drainPending().then((int value) => count = value));
+        async.elapse(const Duration(milliseconds: 9900));
+        expect(count, isNull);
+        async.elapse(const Duration(milliseconds: 200));
+        expect(count, 0);
+        expect(timed.limits, <Duration>[const Duration(minutes: 2), const Duration(minutes: 2)]);
       });
     });
   });
@@ -443,6 +741,8 @@ class _Server implements FetchInboundTransport {
   int asked = 0;
   void Function()? onAsked;
   int failures = 0;
+  String? failureKind;
+  int? pageSize;
 
   /// The acks are late: the next answer holds the same texts again.
   bool keeps = false;
@@ -455,20 +755,26 @@ class _Server implements FetchInboundTransport {
   Future<FetchDrainResult> drainPending({Duration timeout = const Duration(seconds: 10)}) async {
     asked++;
     onAsked?.call();
+    if (answerAfter > timeout) {
+      await Future<void>.delayed(timeout);
+      return const FetchDrainResult(outcome: FetchDrainOutcome.timedOut, errorKind: 'overallLimit');
+    }
     final bool fails = failures > 0;
     if (fails) failures--;
-    final List<RawInboundEvent> answer = List<RawInboundEvent>.of(waiting);
-    if (!fails && !keeps) waiting.clear();
+    final List<RawInboundEvent> answer = waiting.take(pageSize ?? waiting.length).toList();
+    final bool hasMore = answer.length < waiting.length;
+    if (!fails && !keeps) waiting.removeRange(0, answer.length);
     await Future<void>.delayed(answerAfter);
-    if (fails) return const FetchDrainResult(outcome: FetchDrainOutcome.transportError);
+    if (fails) return FetchDrainResult(outcome: FetchDrainOutcome.transportError, errorKind: failureKind);
     for (final RawInboundEvent event in answer) {
       given.add(event.id);
       _events.add(event);
     }
     return FetchDrainResult(
-      outcome: answer.isEmpty ? FetchDrainOutcome.empty : FetchDrainOutcome.drained,
+      outcome: hasMore ? FetchDrainOutcome.timedOut : (answer.isEmpty ? FetchDrainOutcome.empty : FetchDrainOutcome.drained),
       emitted: answer.length,
       available: answer.length,
+      errorKind: hasMore ? 'overallLimit' : null,
     );
   }
 

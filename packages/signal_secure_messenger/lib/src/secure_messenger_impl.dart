@@ -18,6 +18,7 @@ import 'types/secure_channel_event.dart';
 import 'types/secure_messenger_suspend_outcome.dart';
 import 'types/signal_event_types.dart';
 import 'post_quantum_key_lifecycle.dart';
+import 'unanswered_session_restart.dart';
 
 /// Composes [CommPipe] with all crypto adapters into a single facade.
 ///
@@ -30,7 +31,8 @@ class SecureMessengerImpl
         DecodedInboundParking,
         KeptInboundRetry,
         RecipientScopedDeliveryTracking,
-        PostQuantumKeyLifecycle {
+        PostQuantumKeyLifecycle,
+        UnansweredSessionRestart {
   final CommPipe _commPipe;
   final CryptoRegistrationAdapter _registration;
   final CryptoPreKeyAdapter _preKeys;
@@ -361,6 +363,9 @@ class SecureMessengerImpl
 
   @override
   Future<void> rebuildPeerSession(String peerId) => _session.rebuildPeerSession(peerId);
+
+  @override
+  Future<bool> restartUnansweredSession(String peerId) => _session.restartUnansweredSession(peerId);
 
   @override
   Future<void> ensureSessionWithBundle({

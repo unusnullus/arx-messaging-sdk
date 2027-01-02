@@ -6,6 +6,7 @@ import 'fixtures/test_event_types.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';
+import 'own_time.dart';
 
 /// AM-4279 — a store whose `requeueInFlight` waits, to hold [InboundPipe.start]
 /// between clearing its stop flag and subscribing to the fetch stream.
@@ -458,7 +459,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await pipe.processQueue();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'ack1') && ackTransport.sentBatches.isNotEmpty);
 
       expect(received.length, 1);
       expect(ackTransport.sentBatches, isNotEmpty);
@@ -821,7 +822,7 @@ void main() {
       ]);
 
       await pipe.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await waitUntil(() => store.inbound.any((InboundEntry e) => e.eventId == 'fetched1'));
 
       expect(store.inbound.map((InboundEntry e) => e.eventId), contains('fetched1'));
       expect(fetch.drainCalls, hasLength(2));
@@ -1655,7 +1656,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await restarted.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'crash1'));
 
       expect(received.map((Envelope e) => e.id), contains('crash1'));
     });
@@ -1678,7 +1679,7 @@ void main() {
       dispatcher.subscribe(EventChannel.message).listen(received.add);
 
       await restarted.start(processInterval: const Duration(hours: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await waitUntil(() => received.any((Envelope e) => e.id == 'stuck1'));
 
       expect(received.map((Envelope e) => e.id), contains('stuck1'));
     });
@@ -1744,17 +1745,19 @@ void main() {
         expect(countingStore.inbound.where((InboundEntry e) => e.status == InboundEntryStatus.pending), isEmpty);
       });
 
-      test('the 30-tick forced safety pass still runs and sweeps dispatched rows', () async {
+      testOnOwnTime('the forced pass sweeps on tick 30', () async {
         final InboundPipe gated = buildGatedPipe();
+        const Duration interval = Duration(milliseconds: 30);
+        await gated.start(processInterval: interval);
+        const Duration step = Duration(milliseconds: 1);
+        await Future<void>.delayed(interval + step);
+        final int initialSweeps = countingStore.deleteDispatchedCalls;
 
-        // 30 ms ticks put the forced pass at ~0.9 s.
-        await gated.start(processInterval: const Duration(milliseconds: 30));
-        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await Future<void>.delayed(interval * 29 - step * 2);
+        expect(countingStore.deleteDispatchedCalls, initialSweeps);
 
-        final int sweepsAfterSettle = countingStore.deleteDispatchedCalls;
-        await Future<void>.delayed(const Duration(milliseconds: 1200));
-
-        expect(countingStore.deleteDispatchedCalls, greaterThan(sweepsAfterSettle));
+        await Future<void>.delayed(step * 2);
+        expect(countingStore.deleteDispatchedCalls, initialSweeps + 1);
       });
 
       test('reconnect edge triggers a fetch drain while the tick is idle', () async {

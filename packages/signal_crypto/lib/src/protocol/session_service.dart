@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:signal_crypto/signal_types.dart';
@@ -62,15 +63,53 @@ class SignalSessionService {
     PreKeyBundle preKeyBundle, {
     bool allowIdentityRotation = true,
     PeerDeviceBinding? binding,
+  }) async {
+    await _build(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation, binding: binding);
+  }
+
+  /// Builds a session if the address still needs one at the write boundary.
+  Future<bool> buildSessionIfNeeded(SignalProtocolAddress address, PreKeyBundle preKeyBundle, {PeerDeviceBinding? binding}) =>
+      _build(address, preKeyBundle, allowIdentityRotation: true, binding: binding, onlyIfNeeded: true);
+
+  /// As [buildSession] with identity rotation forbidden, but only while the session is still the one [unansweredStart]
+  /// named [start]: that is looked at under the lock and in the transaction of the write. False when it wrote nothing.
+  Future<bool> replaceUnansweredSession(
+    SignalProtocolAddress address,
+    PreKeyBundle preKeyBundle, {
+    required String start,
+    PeerDeviceBinding? binding,
+  }) => _build(address, preKeyBundle, allowIdentityRotation: false, binding: binding, start: start);
+
+  Future<bool> _build(
+    SignalProtocolAddress address,
+    PreKeyBundle preKeyBundle, {
+    required bool allowIdentityRotation,
+    PeerDeviceBinding? binding,
+    String? start,
+    bool onlyIfNeeded = false,
   }) {
     if (preKeyBundle is! SignalPreKeyBundle || preKeyBundle.kyberPreKey == null) {
       _onLog?.call(LogLevel.warn, 'buildSession: refused, the bundle has no Kyber prekey');
-      return Future<void>.error(MissingKyberPreKeyException(address), StackTrace.current);
+      return Future<bool>.error(MissingKyberPreKeyException(address), StackTrace.current);
     }
-    Future<void> apply() => _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+    Future<bool> apply() async {
+      if (start != null && await unansweredStart(address) != start) return false;
+      await _buildSessionLocked(address, preKeyBundle, allowIdentityRotation: allowIdentityRotation);
+      return true;
+    }
+
+    Future<bool?> readCurrent() async {
+      if (await hasUsableSession(address)) return false;
+      return null;
+    }
+
+    final Future<bool?> Function()? useCurrent = onlyIfNeeded ? readCurrent : null;
     final PeerIdentityGate? gate = _gate;
     if (gate == null) {
-      return sessionCryptoMutex.run(address.getName(), () => runProtocolTransaction(_protocolStore, apply));
+      return sessionCryptoMutex.run(
+        address.getName(),
+        () => runProtocolTransaction(_protocolStore, useCurrent == null ? apply : () async => await useCurrent() ?? await apply()),
+      );
     }
     return gate.run(
       address: address,
@@ -79,6 +118,7 @@ class SignalSessionService {
       source: PeerIdentitySource.outboundBundle,
       allowReplacement: allowIdentityRotation,
       apply: apply,
+      useCurrent: useCurrent,
     );
   }
 
@@ -178,6 +218,14 @@ class SignalSessionService {
       _onLog?.call(LogLevel.info, 'hasUsableSession: stored session cannot encrypt (unanswered and too old)');
     }
     return info.canEncrypt;
+  }
+
+  /// Names the session used to write to [address] while it was started here and never answered; otherwise null.
+  Future<String?> unansweredStart(SignalProtocolAddress address) async {
+    final Uint8List? record = await _protocolStore.loadSessionBytes(address);
+    if (record == null) return null;
+    final Uint8List start = SessionRecord.fromSerialized(record).sessionState.unansweredStart;
+    return start.isEmpty ? null : base64Encode(start);
   }
 
   /// State of the session with [address], or null when there is none.
