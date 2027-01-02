@@ -111,6 +111,7 @@ abstract final class CommPipeDI {
         whichHandledElsewhere: config.whichHandledElsewhere,
         beforeDecode: config.beforeDecode,
         mayKeepDecoded: config.mayKeepDecoded,
+        signalParkedInboundWork: config.signalParkedInboundWork,
         acquireDecodeLease: config.acquireDecodeLease,
       ),
     );

@@ -134,6 +134,13 @@ class SecureMessengerConfig {
   /// `null` (the default) or an error keeps nothing.
   final FutureOr<bool> Function(EventType type, Map<String, dynamic> payload, String? sender)? mayKeepDecoded;
 
+  /// Selects durable parked redeliveries whose tries count when the host begins work.
+  /// When opting in, select all durable types the host can keep.
+  /// A parked retry can wait indefinitely until work begins.
+  /// Await `beginParkedInboundWork()` as the handler's first statement.
+  /// If the future fails, stop that conversation's queue or call begin again before proceeding.
+  final bool Function(EventType)? signalParkedInboundWork;
+
   /// AM-4509 (PRD-329 D7) — forwarded verbatim into `CommPipeConfig.acquireDecodeLease`: the host's lease around a decode
   /// pass, so the push handler and the app never advance the Signal ratchet at once. Returns the release callback, or `null`
   /// when the other process holds the lease (the pass is skipped and retried). `null` (the default) means no lease is needed.
@@ -215,6 +222,7 @@ class SecureMessengerConfig {
     this.whichHandledElsewhere,
     this.beforeDecode,
     this.mayKeepDecoded,
+    this.signalParkedInboundWork,
     this.acquireDecodeLease,
     this.acquireEncodeLease,
     this.shouldResyncPreKeys,

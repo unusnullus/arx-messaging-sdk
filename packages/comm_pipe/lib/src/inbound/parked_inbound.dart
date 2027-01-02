@@ -163,3 +163,10 @@ abstract interface class KeptInboundRetry {
   /// reports it as failed. Never throws.
   Future<bool> retryKeptInbound(String eventId, String reason);
 }
+
+/// Parking store that can count a try only for the redelivery count the caller read.
+abstract interface class ConditionalParkedRedeliveryStore implements DecodedInboundParkingStore {
+  Future<bool> countParkedRedelivery(String eventId, {required int expectedRedeliveries});
+
+  Future<bool> deleteParkedAtCount(String eventId, {required int expectedRedeliveries});
+}

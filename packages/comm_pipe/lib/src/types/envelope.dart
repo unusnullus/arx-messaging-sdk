@@ -3,6 +3,8 @@ import 'event_type.dart';
 /// Universal wrapper around a communication event — used for both inbound
 /// and outbound payloads.
 class Envelope {
+  static final _parkedWork = Expando<Future<void> Function()>();
+
   /// Unique identifier for this event instance.
   final String id;
 
@@ -63,10 +65,22 @@ class Envelope {
     this.awaitsDurableCommit = false,
     this.isKept = false,
     this.isRetry = false,
-  });
+    Future<void> Function()? onBeginParkedWork,
+  }) {
+    if (onBeginParkedWork != null) _parkedWork[this] = onBeginParkedWork;
+  }
 
   @override
   String toString() =>
       'Envelope(id: $id, type: $type, sender: $sender, '
       'recipients: $recipients, timestamp: $timestamp)';
+}
+
+extension ParkedInboundWork on Envelope {
+  /// Call and await this as the handler's first statement.
+  /// Returns null when no signal is needed. A parked retry can wait indefinitely until work begins.
+  /// If the future fails, stop that conversation's queue or call begin again before proceeding.
+  /// During suspend, the drain waits for begun work until the host confirms it
+  /// or gives it back, within the drain timeout.
+  Future<void>? beginParkedInboundWork() => Envelope._parkedWork[this]?.call();
 }

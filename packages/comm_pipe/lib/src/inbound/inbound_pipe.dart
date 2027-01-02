@@ -138,6 +138,7 @@ class InboundPipe {
     _knownTaken.clear();
     _refusedNotKept.clear();
     _unansweredParked.clear();
+    _clearParkedWork();
     _parkedAwaitingSweep.clear();
     _handedOverAt.clear();
     _hasArrived = false;
@@ -197,7 +198,7 @@ class InboundPipe {
   static const String _kConfirmation = 'pusher:subscription_succeeded';
 
   /// AM-5699 — one more fetch is due after the one under way; see [_fetchAnew].
-  bool _owesFetch = false;
+  ({Completer<FetchDrainResult> completion, String reason})? _owesFetch;
 
   /// AM-5699 — the waits before a fetch that failed is repeated, each up to half shorter or longer: when the server fails, it fails for all
   /// at once, and they must not all be back in the same second.
@@ -211,24 +212,15 @@ class InboundPipe {
   /// AM-5699 — [start] found no connection: the first one that comes later is caught up on like a reconnect.
   bool _startedWithoutConnection = false;
 
-  // PRD-CP-38 — re-entrancy guard for [_maybeDrainFetchTransport].
-  // The fetch transport itself coalesces concurrent calls, but this
-  // belt-and-braces field prevents an in-flight drain from being
-  // re-queued while it is still running (e.g. when the auto-trigger
-  // fires both on first-connect and on the next [processQueue] tick).
-  //
-  // PRD-125 §9.2.1 — promoted from `bool` to `Future<int>?` so the
-  // public [drainPending] API can coalesce a concurrent forced caller
-  // onto the in-flight drain and return the same emitted count rather
-  // than a no-op `0`. Existing internal callers continue to use
-  // `unawaited(...)` and observe identical behaviour.
   Future<FetchDrainResult>? _drainInFlight;
+  Future<FetchDrainResult>? _lastDrain;
+  bool _drainSent = false;
+  static const FetchDrainResult _notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
 
   /// AM-5356 — the time for a fetch the pipe asks for itself: a long queue on a slow line.
   static const Duration kOwnFetchLimit = Duration(minutes: 2);
 
-  /// AM-5356 — how long a caller of [drainPending] waits for a fetch that runs already. As long as one page may take, so that a fetch
-  /// that hangs has failed by then, and the caller's next one is new.
+  /// AM-5356 — how long [drainPending] waits when a fetch is already running.
   static const Duration _kJoinedWait = Duration(seconds: 10);
 
   /// PRD-235 IT-2b — when this returns true, a `needsAck` event is ACKed only
@@ -381,12 +373,14 @@ class InboundPipe {
     Future<Set<String>> Function(List<String> eventIds)? whichHandledElsewhere,
     Future<bool> Function(String eventId)? beforeDecode,
     FutureOr<bool> Function(EventType type, Map<String, dynamic> payload, String? sender)? mayKeepDecoded,
+    bool Function(EventType)? signalParkedInboundWork,
     Future<void Function()?> Function()? acquireDecodeLease,
     Duration drainBudget = const Duration(seconds: 3),
     Duration startCatchUpWait = const Duration(milliseconds: 1500),
     Duration reconnectDrainFallback = const Duration(seconds: 5),
     Duration arrivalGap = const Duration(milliseconds: 250),
     Duration handOverGrace = const Duration(seconds: 1),
+    Stopwatch? uptime,
   }) : _transport = transport,
        _fetchTransport = fetchTransport,
        _store = store,
@@ -395,6 +389,7 @@ class InboundPipe {
        _ackOutbound = ackOutbound,
        _registry = registry,
        _clock = clock,
+       _uptime = uptime ?? (Stopwatch()..start()),
        _selfAddrProvider = selfAddrProvider,
        _heartbeatOnLog = heartbeatOnLog,
        _ackAfterDecode = ackAfterDecode ?? (() => false),
@@ -408,6 +403,7 @@ class InboundPipe {
        _whichHandledElsewhere = whichHandledElsewhere,
        _beforeDecode = beforeDecode,
        _mayKeepDecoded = mayKeepDecoded,
+       _signalParkedInboundWork = signalParkedInboundWork,
        _acquireDecodeLease = acquireDecodeLease,
        _drainBudget = drainBudget,
        _startCatchUpWait = startCatchUpWait,
@@ -508,6 +504,7 @@ class InboundPipe {
     // and dispatch all happen in the existing path with no per-source
     // branching. When [_fetchTransport] is null the subscription is
     // simply not created and the fetch-recovery path is a no-op.
+    if (!_drainSent) _drainInFlight = null;
     unawaited(_fetchSub?.cancel());
     _fetchSub = _fetchTransport?.events.listen((RawInboundEvent event) {
       final Future<void> ingest = _onRawEvent(event);
@@ -526,6 +523,7 @@ class InboundPipe {
     // (and recorded as the first, not as a reconnect).
     unawaited(_connectionEventsSub?.cancel());
     _cancelReconnectDrain();
+    _cancelOwedFetch();
     _realtimeEstablished = false;
     _realtimeInterrupted = false;
     _startedWithoutConnection = false;
@@ -623,7 +621,7 @@ class InboundPipe {
   /// when the answer is stored; a failed fetch leaves that to [_drainAfterInitialSubscription], which asks again in any case.
   Future<void> _drainBesideConnect(StreamSubscription<RawInboundEvent>? ingest, Completer<void> catchUp, Future<void> backlog) async {
     if (ingest == null) return;
-    final FetchDrainResult result = await _maybeDrainFetchTransport(reason: 'start');
+    final FetchDrainResult result = await _fetchAnew(reason: 'start');
     await _awaitFetchIngest();
     if (_stopping || !identical(_fetchSub, ingest)) return;
     // On a slow line the hold runs out before the answer is there, and the staged pass is over: this answer gets one of its own.
@@ -658,14 +656,22 @@ class InboundPipe {
     // into a new session (or into a cancelled fetch listener).
     if (_stopping || !identical(_fetchSub, ingest)) return 0;
     if (!isDelivering) _awaitsChannel = _awaitsConfirmation = true;
+    Future<FetchDrainResult>? examined = _lastDrain;
     // What the first answer brought is still on the server until its acks are there: asking now would bring it all once more.
     await early.timeout(_reconnectDrainFallback, onTimeout: () {});
-    // A fetch under way may have been answered before the subscription: never join it here.
-    while (_drainInFlight != null) {
-      await _drainInFlight;
+    while (!_stopping && identical(_fetchSub, ingest)) {
+      final Future<FetchDrainResult>? latest = _lastDrain;
+      if (latest != null && !identical(latest, examined)) {
+        examined = latest;
+        final FetchDrainResult result = await latest;
+        if (result.isComplete && !_stopping && identical(_fetchSub, ingest)) return result.emitted;
+      } else if (_drainInFlight != null) {
+        await _drainInFlight;
+      } else {
+        return (await _maybeDrainFetchTransport(reason: 'first-connect')).emitted;
+      }
     }
-    if (_stopping || !identical(_fetchSub, ingest)) return 0;
-    return (await _maybeDrainFetchTransport(reason: 'first-connect')).emitted;
+    return 0;
   }
 
   /// Fails at once while the pipe is stopped. A connection made then would have
@@ -701,6 +707,7 @@ class InboundPipe {
 
   void _beginStop() {
     _stopping = true;
+    _cancelOwedFetch();
     _clearMomentary();
     _releaseStartCatchUp(); // AM-2666 — a held start-time drain never runs after stop
     _heartbeat?.stop(); // PRD-CP-43
@@ -738,32 +745,31 @@ class InboundPipe {
   /// than for the rest of the batch.
   void haltForSuspend() {
     _haltedForSuspend = true;
+    _cancelOwedFetch();
     _clearMomentary();
   }
 
   /// Whether [haltForSuspend] is in effect.
   bool get isHaltedForSuspend => _haltedForSuspend;
 
-  /// Awaits the in-flight [processQueue] pass, bounded by [timeout].
+  /// Awaits the in-flight pass and begun parked work, bounded by [timeout].
   ///
   /// Unlike [shutdown] this neither disposes the fetch transport nor spins:
   /// it exists for the suspension edge, where overrunning the OS window is
   /// itself the failure mode. A timeout is not an error — the row stays
   /// `processing` and [requeueInFlight] re-delivers it.
   ///
-  /// Returns `true` when no pass was running or it finished in time, `false`
-  /// when [timeout] elapsed first.
+  /// Returns `true` when pending work finishes in time, `false` when [timeout] elapsed first.
   Future<bool> drainForSuspend({Duration timeout = const Duration(seconds: 2)}) async {
     _clearMomentary();
-    if (!_processing) {
-      return true;
-    }
-    final Completer<void>? done = _processingDone;
-    if (done == null) {
-      return true;
-    }
+    final Completer<void>? pass = _processingDone;
+    final List<Future<void>> pending = <Future<void>>[
+      if (pass != null) pass.future,
+      for (final Completer<void> done in _parkedWorkDone.values) done.future,
+    ];
+    if (pending.isEmpty) return true;
     try {
-      await done.future.timeout(timeout);
+      await Future.wait(pending).timeout(timeout);
       return true;
     } on TimeoutException {
       return false;
@@ -796,6 +802,7 @@ class InboundPipe {
   /// when [grace] elapsed first.
   Future<bool> shutdown({Duration grace = kDefaultShutdownGrace}) async {
     _stopping = true;
+    _cancelOwedFetch();
     _clearMomentary();
     _releaseStartCatchUp(); // AM-2666
     _heartbeat?.stop(); // PRD-CP-43
@@ -972,7 +979,7 @@ class InboundPipe {
   }
 
   /// Only runs forward, whatever happens to the device's clock.
-  final Stopwatch _uptime = Stopwatch()..start();
+  final Stopwatch _uptime;
   Duration? _passEndedAt;
 
   /// AM-3856 — how many sessions a parked envelope is handed over again before
@@ -998,6 +1005,10 @@ class InboundPipe {
   /// AM-5301 — those of [_parkedInHand] that were handed over again and have no answer yet, in their order.
   final Set<String> _unansweredParked = <String>{};
 
+  final bool Function(EventType)? _signalParkedInboundWork;
+  final Map<String, Object> _parkedWork = <String, Object>{};
+  final Map<Object, Completer<void>> _parkedWorkDone = <Object, Completer<void>>{};
+
   /// AM-5301 — the one whose try this process has counted; see [_countOldestParked].
   String? _countedParked;
 
@@ -1012,7 +1023,9 @@ class InboundPipe {
   /// yet has its answer, and must not take the count away from one behind it that ends the process each time.
   Future<void> _countOldestParked(DecodedInboundParkingStore parking) async {
     if (_countedParked != null || _unansweredParked.isEmpty) return;
-    await parking.markParkedRedelivered(_countedParked = _unansweredParked.first);
+    final String oldest = _unansweredParked.first;
+    if (_parkedWork.containsKey(oldest)) return;
+    await parking.markParkedRedelivered(_countedParked = oldest);
   }
 
   /// AM-5301 — answers of the host the store could not take ([DecodedInboundParkingStore.markParkedAnswered]). Without them the tries that
@@ -1040,10 +1053,21 @@ class InboundPipe {
     });
   }
 
+  void _clearParkedWork() {
+    for (final Completer<void> done in _parkedWorkDone.values) {
+      done.complete();
+    }
+    _parkedWorkDone.clear();
+    _parkedWork.clear();
+  }
+
   /// AM-5301 — the host has [eventIds] no longer: saved, given up or given back.
   void _leftTheHost(Iterable<String> eventIds) {
     _parkedInHand.removeAll(eventIds);
     _unansweredParked.removeAll(eventIds);
+    for (final String eventId in eventIds) {
+      _parkedWorkDone.remove(_parkedWork.remove(eventId))?.complete();
+    }
     _owedAnswers.removeAll(eventIds);
   }
 
@@ -1066,7 +1090,7 @@ class InboundPipe {
   void _observeReconnectEdge() {
     final bool isRealtimeConnected = _transport.isConnected;
     if (isRealtimeConnected && !_wasRealtimeConnected && !_stopping) {
-      unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+      unawaited(_fetchAnew(reason: 'reconnect'));
     }
     _wasRealtimeConnected = isRealtimeConnected;
   }
@@ -1115,7 +1139,7 @@ class InboundPipe {
     _reconnectDrainTimer?.cancel();
     _reconnectDrainTimer = Timer(_reconnectDrainFallback, () {
       _reconnectDrainTimer = null;
-      if (!_stopping) _fetchAnew(reason: 'reconnect');
+      if (!_stopping) unawaited(_fetchAnew(reason: 'reconnect'));
     });
   }
 
@@ -1125,14 +1149,18 @@ class InboundPipe {
     final bool isUnconfirmed = _awaitsConfirmation && !isConfirmation;
     _cancelReconnectDrain();
     _awaitsConfirmation = isUnconfirmed;
-    if (!_stopping) _fetchAnew(reason: 'reconnect');
+    if (!_stopping) unawaited(_fetchAnew(reason: 'reconnect'));
   }
 
   void _cancelReconnectDrain() {
     _reconnectDrainTimer?.cancel();
     _reconnectDrainTimer = null;
     _awaitsChannel = _awaitsConfirmation = false;
-    _owesFetch = false;
+  }
+
+  void _cancelOwedFetch() {
+    _owesFetch?.completion.complete(_notAttempted);
+    _owesFetch = null;
   }
 
   /// AM-5699 — [result] was a failure: asks again by itself, unless another fetch comes before that or the pipe stops.
@@ -1154,12 +1182,11 @@ class InboundPipe {
 
   /// [_maybeDrainFetchTransport] for what may be newer than the answer to a fetch under way: it does not join that one but follows it, once
   /// however often it is asked for meanwhile.
-  void _fetchAnew({required String reason}) {
-    if (_drainInFlight != null) {
-      _owesFetch = true;
-      return;
+  Future<FetchDrainResult> _fetchAnew({required String reason, Duration timeout = kOwnFetchLimit}) {
+    if (_drainInFlight != null && _drainSent && _fetchSub != null && !_stopping) {
+      return (_owesFetch ??= (completion: Completer<FetchDrainResult>(), reason: reason)).completion.future;
     }
-    unawaited(_maybeDrainFetchTransport(reason: reason));
+    return _maybeDrainFetchTransport(reason: reason, timeout: timeout);
   }
 
   /// PRD-229 B2 — gated periodic tick. Skips the store pass (and its
@@ -1963,12 +1990,17 @@ class InboundPipe {
 
   /// AM-5301 — whether a parked envelope is still there: another process may have cleared the store. `null` when that cannot be read
   /// now: a later pass hands it over from there.
-  Future<bool?> _isStillParked(String eventId) async {
+  Future<bool?> _isStillParked(String eventId, {bool Function()? isOver, int? expectedRedeliveries}) async {
     try {
-      if (await _parking!.getParkedInboundById(eventId) != null) return true;
-      _log(LogLevel.info, 'kept inbound event gone before its hand-over: eventId=$eventId');
+      final ParkedInboundEntry? parked = await _parking!.getParkedInboundById(eventId);
+      if (parked != null) {
+        if (!parked.isReadable) throw const FormatException('unreadable');
+        return expectedRedeliveries == null || parked.redeliveries == expectedRedeliveries;
+      }
+      _log(LogLevel.info, 'kept inbound event is gone: eventId=$eventId');
       return false;
     } catch (error) {
+      if (isOver?.call() == true) return null;
       _parkedInHand.remove(eventId);
       _mayFindParked = true;
       _maybeHasWork = _waitsForTick = true;
@@ -2051,7 +2083,7 @@ class InboundPipe {
 
   /// AM-5301 — the one way of a parked envelope to the host, for one that was just parked and for one that comes again. Returns whether
   /// anybody took it; else it waits for the next one to listen.
-  bool _handOverParked(ParkedInboundEntry entry, EventType type, {required bool isRetry}) {
+  bool _handOverParked(ParkedInboundEntry entry, EventType type, {required bool isRetry, Future<void> Function()? beginWork}) {
     final int deliveredTo = _dispatch(
       Envelope(
         id: entry.eventId,
@@ -2062,6 +2094,7 @@ class InboundPipe {
         awaitsDurableCommit: entry.awaitsDurableCommit,
         isKept: entry.awaitsDurableCommit,
         isRetry: isRetry,
+        onBeginParkedWork: beginWork,
       ),
     );
     if (deliveredTo == 0) {
@@ -2108,7 +2141,7 @@ class InboundPipe {
   /// pass; one handed over is settled by the host's commit confirmation (or by
   /// the next pass's sweep when nothing waits on it).
   ///
-  /// AM-5301 — only the oldest one is counted, once per process. The host takes
+  /// AM-5301 — without a begin signal, only the oldest one is counted, once per process. The host takes
   /// them in order, so when the process ended it was the oldest it was at; the
   /// others only waited behind it. So a few ends in a row give up on that one at
   /// most, never on those that waited.
@@ -2201,9 +2234,9 @@ class InboundPipe {
       if (entry.redeliveries < kMaxParkedRedeliveries) {
         await parking.markParkedRedelivered(entry.eventId);
       } else if (entry.awaitsDurableCommit) {
-        await _giveUpParked(parking, entry, 'cannot be read', isOver);
+        await _giveUpParked(parking, entry, 'cannot be read', isOver, atLimit: true);
       } else {
-        await parking.deleteParked(entry.eventId);
+        await _deleteParkedAtCount(parking, entry);
       }
     } catch (error) {
       _log(LogLevel.error, 'unreadable parked event not settled: eventId=${entry.eventId} error=${error.runtimeType}');
@@ -2234,7 +2267,67 @@ class InboundPipe {
     // The host's answers can be missing: a full disk takes none. So content comes once more, as soon as its hole can be written down.
     final bool isLastTry = entry.awaitsDurableCommit && entry.redeliveries == kMaxParkedRedeliveries;
     final bool isAtLimit = !isLastTry && entry.redeliveries >= kMaxParkedRedeliveries;
-    if (isLastTry && type != null) {
+    bool signalsWork = false;
+    Type? selectorError;
+    if (!isAtLimit && entry.awaitsDurableCommit && type != null) {
+      try {
+        signalsWork = _signalParkedInboundWork?.call(type) ?? false;
+      } catch (error) {
+        selectorError = error.runtimeType;
+      }
+    }
+    final String? ackTo = type?.ack == EventAck.needsAck ? entry.senderAddr : null;
+    final Object? work = signalsWork ? Object() : null;
+    bool isInactive() => isOver() || !identical(_parkedWork[entry.eventId], work);
+    Future<void>? began;
+    Never requestNewDelivery() {
+      if (!isInactive()) {
+        _leftTheHost(<String>[entry.eventId]);
+        _mayFindParked = _maybeHasWork = _waitsForTick = true;
+      }
+      throw StateError('The parked inbound delivery needs to be read again.');
+    }
+
+    Future<void> countTry() async {
+      Future<bool?> readTry() => _isStillParked(entry.eventId, isOver: isInactive, expectedRedeliveries: entry.redeliveries);
+      bool? stillParked = await readTry();
+      if (isLastTry && stillParked == true && !isInactive()) {
+        if (!await _showParkedHole(parking, entry, 'never settled', isInactive) || isInactive()) {
+          throw StateError('Could not prepare the parked inbound try.');
+        }
+        stillParked = await readTry();
+      }
+      if (isInactive()) throw StateError('The parked inbound delivery is no longer active.');
+      if (stillParked != true) requestNewDelivery();
+      bool counted = true;
+      if (_haltedForSuspend) throw StateError('The inbound pipe is halted for suspend.');
+      try {
+        if (parking is ConditionalParkedRedeliveryStore) {
+          counted = await parking.countParkedRedelivery(entry.eventId, expectedRedeliveries: entry.redeliveries);
+        } else {
+          await parking.markParkedRedelivered(entry.eventId);
+        }
+      } catch (error) {
+        if (isLastTry) rethrow;
+        _log(LogLevel.warn, 'parked inbound try could not be recorded: ${error.runtimeType}');
+      }
+      if (isInactive()) throw StateError('The parked inbound delivery is no longer active.');
+      if (!counted) requestNewDelivery();
+      if (isLastTry && ackTo != null) unawaited(sendAck(entry.eventId, ackTo));
+    }
+
+    Future<void> beginWork() async {
+      if (isInactive()) throw StateError('The parked inbound delivery is no longer active.');
+      if (began case final Future<void> current) return current;
+      _parkedWorkDone[work!] = Completer<void>();
+      return began = countTry().onError((Object error, StackTrace stack) {
+        began = null;
+        _parkedWorkDone.remove(work)?.complete();
+        Error.throwWithStackTrace(error, stack);
+      });
+    }
+
+    if (isLastTry && type != null && !signalsWork) {
       // Once in a process, also when it fails: the host would write the hole down again and again.
       _parkedInHand.add(entry.eventId);
       if (!await _showParkedHole(parking, entry, 'never settled', isOver) || isOver()) return false;
@@ -2244,7 +2337,7 @@ class InboundPipe {
       if (isOver() || _haltedForSuspend) return null;
       if (isThere != true) return isThere;
     }
-    if (isAtLimit || type == null || !_handOverParked(entry, type, isRetry: true)) {
+    if (isAtLimit || type == null || !_handOverParked(entry, type, isRetry: true, beginWork: signalsWork ? beginWork : null)) {
       // One that ends the process each time, or that is a week old and nobody listens for. The app may have been closed all that time, so
       // not before there was a chance to listen.
       if (isAtLimit || (nowMs - (_startedAtMs ?? nowMs) >= _listenGraceMs && nowMs - entry.parkedAt > _quarantineTtlMs)) {
@@ -2253,21 +2346,24 @@ class InboundPipe {
         _parkedInHand.add(entry.eventId);
         // The host shows the hole of content given up, as for one it failed to commit.
         if (entry.awaitsDurableCommit) {
-          await _giveUpParked(parking, entry, 'never settled', isOver);
+          await _giveUpParked(parking, entry, 'never settled', isOver, atLimit: isAtLimit);
+        } else if (isAtLimit) {
+          await _deleteParkedAtCount(parking, entry);
         } else {
           await parking.deleteParked(entry.eventId);
         }
       }
       return false;
     }
+    if (selectorError != null) _log(LogLevel.warn, 'parked inbound work selector failed: $selectorError');
     _unansweredParked.add(entry.eventId);
+    if (work != null) _parkedWork[entry.eventId] = work;
     // AM-5301 — the process may have ended before the ACK of its decode went out, and a copy the server sends again is
     // dropped by its id without one. The server takes a second ACK as the first.
-    final String? sender = entry.senderAddr;
-    if (type.ack == EventAck.needsAck && sender != null) {
-      unawaited(sendAck(entry.eventId, sender));
+    if (ackTo != null && (!signalsWork || !isLastTry)) {
+      unawaited(sendAck(entry.eventId, ackTo));
     }
-    await _countOldestParked(parking);
+    if (!signalsWork) await _countOldestParked(parking);
     return true;
   }
 
@@ -3001,6 +3097,7 @@ class InboundPipe {
     if (parked == null) return false;
     // It has its answer, whatever can be written now.
     _unansweredParked.remove(eventId);
+    _parkedWorkDone.remove(_parkedWork.remove(eventId))?.complete();
     if (isAgain && _countedParked == eventId) _countedParked = null;
     if (isAgain) {
       try {
@@ -3027,10 +3124,31 @@ class InboundPipe {
     return true;
   }
 
+  Future<bool> _deleteParkedAtCount(DecodedInboundParkingStore parking, ParkedInboundEntry entry) async {
+    if (parking is! ConditionalParkedRedeliveryStore) {
+      await parking.deleteParked(entry.eventId);
+      return true;
+    }
+    if (await parking.deleteParkedAtCount(entry.eventId, expectedRedeliveries: entry.redeliveries)) return true;
+    _leftTheHost(<String>[entry.eventId]);
+    _mayFindParked = _maybeHasWork = _waitsForTick = true;
+    return false;
+  }
+
   /// AM-5301 — deletes [parked] once the host has its hole; false when it could not be handed that.
-  Future<bool> _giveUpParked(DecodedInboundParkingStore parking, ParkedInboundEntry parked, String reason, bool Function() isOver) async {
+  Future<bool> _giveUpParked(
+    DecodedInboundParkingStore parking,
+    ParkedInboundEntry parked,
+    String reason,
+    bool Function() isOver, {
+    bool atLimit = false,
+  }) async {
     if (!await _showParkedHole(parking, parked, reason, isOver)) return false;
-    await parking.deleteParked(parked.eventId);
+    if (atLimit) {
+      if (!await _deleteParkedAtCount(parking, parked)) return false;
+    } else {
+      await parking.deleteParked(parked.eventId);
+    }
     _leftTheHost(<String>[parked.eventId]);
     return true;
   }
@@ -3263,13 +3381,15 @@ class InboundPipe {
     // TTL sweep has since purged — flooded the Talker ring with N copies of the
     // same payload. One short line per ACK, at info, with no payload.
     int stale = 0;
+    final int? generation = _ackOutbound.acknowledgementGeneration;
     for (final eventId in ackMessage.acknowledgedEventUuids) {
+      if (generation != _ackOutbound.acknowledgementGeneration) break;
       final bool existsInStore = await _ackOutbound.hasPersistedEvent(eventId, recipientAddr: senderAddr);
       if (!existsInStore) {
         stale++;
         continue;
       }
-      await _ackOutbound.onDelivered(eventId, recipientAddr: senderAddr);
+      await _ackOutbound.onDelivered(eventId, recipientAddr: senderAddr, acknowledgementGeneration: generation);
     }
     if (stale > 0) {
       _log(
@@ -3282,6 +3402,7 @@ class InboundPipe {
 
   void dispose() {
     stop();
+    _clearParkedWork();
     _owedAnswersTimer?.cancel();
     _dispatcher.dispose();
   }
@@ -3302,17 +3423,12 @@ class InboundPipe {
   /// AM-4279), or the underlying `GET /api/v3/events` request failed /
   /// timed out.
   ///
-  /// Idempotent: a concurrent forced or auto-trigger drain is
-  /// coalesced onto the in-flight Future via [_drainInFlight], so
-  /// two near-simultaneous callers (e.g. CallKit ring + lifecycle
-  /// resume in the same wake) issue a single HTTP roundtrip.
+  /// Calls before a request is sent share its result. Calls after it is
+  /// sent share one following fetch and wait up to [_kJoinedWait].
   Future<int> drainPending({Duration timeout = const Duration(seconds: 5)}) async {
     final bool joins = _drainInFlight != null;
-    final Future<FetchDrainResult> drain = _maybeDrainFetchTransport(reason: 'forced', timeout: timeout);
-    if (joins) return drain.then((FetchDrainResult result) => result.emitted).timeout(_kJoinedWait, onTimeout: () => 0);
-    final FetchDrainResult result = await drain;
-    // The caller's time was over in the middle of a long queue: the rest doesn't wait for the next occasion.
-    if (result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) unawaited(_maybeDrainFetchTransport(reason: 'rest'));
+    final Future<FetchDrainResult> drain = _fetchAnew(reason: 'forced', timeout: timeout);
+    final FetchDrainResult result = await (joins ? drain.timeout(_kJoinedWait, onTimeout: () => _notAttempted) : drain);
     return result.emitted;
   }
 
@@ -3329,20 +3445,18 @@ class InboundPipe {
   /// dimension. Keep it a LOW-CARDINALITY label: never interpolate a call
   /// uuid, event id, chat id or any other per-occurrence value into it.
   Future<FetchDrainResult> _maybeDrainFetchTransport({required String reason, Duration timeout = kOwnFetchLimit, bool isRepeat = false}) {
-    const FetchDrainResult notAttempted = FetchDrainResult(outcome: FetchDrainOutcome.notAttempted);
     final FetchInboundTransport? fetch = _fetchTransport;
-    if (fetch == null) return Future<FetchDrainResult>.value(notAttempted);
-    if (_stopping) return Future<FetchDrainResult>.value(notAttempted);
-    // AM-4279 — the GET is destructive on read and `fetch.events` is a
-    // broadcast stream: with no ingest subscription every fetched event is
-    // dropped, and the server will not offer it again. [start] clears
+    if (fetch == null || _stopping) return Future<FetchDrainResult>.value(_notAttempted);
+    // AM-4279 — `fetch.events` is a broadcast stream: with no ingest
+    // subscription every fetched event is dropped by the pipe. [start] clears
     // `_stopping` before it awaits `requeueInFlight` and subscribes only
     // after it, and a pipe never started has `_stopping` false too, so the
     // stop check alone let a drain through in both. What the server holds
     // stays there for [start]'s first-connect drain or the next one asked.
-    if (_fetchSub == null) {
+    final StreamSubscription<RawInboundEvent>? ingest = _fetchSub;
+    if (ingest == null) {
       _log(LogLevel.info, 'fetch drain skipped (fetch stream not listened to yet): reason=$reason');
-      return Future<FetchDrainResult>.value(notAttempted);
+      return Future<FetchDrainResult>.value(_notAttempted);
     }
     final Future<FetchDrainResult>? pending = _drainInFlight;
     if (pending != null) {
@@ -3350,14 +3464,24 @@ class InboundPipe {
       return pending;
     }
     if (!isRepeat) _cancelRepeat();
-    final Future<FetchDrainResult> started = _runDrain(fetch: fetch, reason: reason, timeout: timeout);
-    _drainInFlight = started;
+    // Calls made together can share the same request before it goes out.
+    _drainSent = false;
+    final Future<FetchDrainResult> started = Future<FetchDrainResult>.microtask(() {
+      if (_stopping || !identical(_fetchSub, ingest)) return _notAttempted;
+      _drainSent = true;
+      return _runDrain(fetch: fetch, reason: reason, timeout: timeout);
+    });
+    _lastDrain = _drainInFlight = started;
     unawaited(
       started.then((FetchDrainResult result) {
-        if (identical(_drainInFlight, started)) _drainInFlight = null;
-        if (_owesFetch && _drainInFlight == null) {
-          _owesFetch = false;
-          unawaited(_maybeDrainFetchTransport(reason: 'reconnect'));
+        if (!identical(_drainInFlight, started)) return;
+        _drainInFlight = null;
+        final owed = _owesFetch;
+        if (owed != null) {
+          _owesFetch = null;
+          owed.completion.complete(_maybeDrainFetchTransport(reason: owed.reason));
+        } else if (reason == 'forced' && result.errorKind == 'overallLimit' && result.emitted + result.skipped > 0) {
+          unawaited(_maybeDrainFetchTransport(reason: 'rest'));
         } else {
           _repeatLater(result);
         }
@@ -3374,8 +3498,7 @@ class InboundPipe {
       // `stop()` mid-GET cancels it without disposing the transport, so the
       // emit loop runs to the end and the answer reads `drained` while every
       // event is dropped: `fetch.events` is a BROADCAST stream, and an `add`
-      // with nobody listening is silently discarded. The GET is destructive
-      // on read, so the server will not offer them again.
+      // with nobody listening is silently discarded.
       // See [_withIngestOutcome] for which host paths call `stop()`.
       final StreamSubscription<RawInboundEvent>? ingestAtStart = _fetchSub;
       final FetchDrainResult result = _withIngestOutcome(await fetch.drainPending(timeout: timeout), ingestAtStart: ingestAtStart);
@@ -3424,8 +3547,8 @@ class InboundPipe {
     if (ingestLive || !result.isComplete || result.emitted == 0) return result;
     return FetchDrainResult(
       // Nothing reached the inbound stream, which is what this pipe's
-      // `emitted` has always meant; the count the transport handed to its own
-      // stream is kept as `available`, i.e. what was taken from the server.
+      // `emitted` has always meant; `available` keeps the count offered by the
+      // transport.
       outcome: FetchDrainOutcome.truncated,
       available: result.emitted,
       skipped: result.skipped,

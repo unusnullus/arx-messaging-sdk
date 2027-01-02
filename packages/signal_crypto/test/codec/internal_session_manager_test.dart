@@ -9,6 +9,8 @@ import 'package:signal_crypto/src/codec/internal_session_manager.dart';
 import 'package:signal_crypto/testing.dart';
 import 'package:test/test.dart';
 
+import '../support/fake_identity_verifier.dart';
+
 typedef _Kyber = ({Uint8List record, SignalKyberPreKey public});
 
 final Map<String, _Kyber> _kyberByIdentity = <String, _Kyber>{};
@@ -80,10 +82,49 @@ class _DelayedPreKeyProvider implements PreKeyProvider {
   }
 }
 
+/// Answers when the test does: each fetch waits in [fetches].
+class _ManualPreKeyProvider implements PreKeyProvider {
+  final List<Completer<RemotePreKeyData>> fetches = <Completer<RemotePreKeyData>>[];
+
+  Future<void> asked([int times = 1]) async {
+    while (fetches.length < times) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+  }
+
+  @override
+  Future<RemotePreKeyData> fetchPreKeys(String peerId) {
+    fetches.add(Completer<RemotePreKeyData>());
+    return fetches.last.future;
+  }
+}
+
 class _FailingPreKeyProvider implements PreKeyProvider {
   @override
   Future<RemotePreKeyData> fetchPreKeys(String peerId) async {
     throw Exception('network error');
+  }
+}
+
+class _AliceStore extends InMemoryProtocolStore {
+  _AliceStore({required super.identityKeyPair, required super.localAddressId});
+
+  bool failSessionWrites = false;
+
+  @override
+  Future<void> storeSession(SignalProtocolAddress address, SessionRecord record) =>
+      failSessionWrites ? Future<void>.error(StateError('disk full')) : super.storeSession(address, record);
+
+  /// Runs once, after the next time the session was read.
+  Future<void> Function()? afterRead;
+
+  @override
+  Future<Uint8List?> loadSessionBytes(SignalProtocolAddress address) async {
+    final Uint8List? record = await super.loadSessionBytes(address);
+    final Future<void> Function()? then = afterRead;
+    afterRead = null;
+    await then?.call();
+    return record;
   }
 }
 
@@ -93,7 +134,7 @@ void main() {
   const int oneTimePreKeyId = 31337;
   const String bobPeerId = 'bob';
 
-  late InMemoryProtocolStore aliceStore;
+  late _AliceStore aliceStore;
   late InMemoryProtocolStore bobStore;
   late IdentityKeyPair bobIdentity;
   late ECKeyPair bobSignedPreKeyPair;
@@ -106,7 +147,7 @@ void main() {
   late SignalCryptoEventStreamImpl eventStream;
 
   setUp(() async {
-    aliceStore = InMemoryProtocolStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: generateRegistrationId(false));
+    aliceStore = _AliceStore(identityKeyPair: generateIdentityKeyPair(), localAddressId: generateRegistrationId(false));
 
     bobIdentity = generateIdentityKeyPair();
     bobSignedPreKeyPair = Curve.generateKeyPair();
@@ -132,7 +173,14 @@ void main() {
     eventStream.dispose();
   });
 
-  InternalSessionManager buildManager({PreKeyProvider? provider}) {
+  _FakePreKeyProvider buildProvider() => _FakePreKeyProvider(
+    identity: bobIdentity,
+    signedPreKeyPair: bobSignedPreKeyPair,
+    signedPreKeySignature: bobSignedPreKeySignature,
+    oneTimePreKeyPair: bobOneTimePreKeyPair,
+  );
+
+  InternalSessionManager buildManager({PreKeyProvider? provider, Duration? restartWait}) {
     return InternalSessionManager(
       sessionService: sessionService,
       preKeyProvider:
@@ -148,6 +196,7 @@ void main() {
       bundleBuilder: bundleBuilder,
       addressParser: addressParser,
       eventSink: eventStream,
+      restartWait: restartWait ?? const Duration(seconds: 10),
     );
   }
 
@@ -662,6 +711,456 @@ void main() {
       await manager.deleteSession(siblingA);
       expect(await sessionService.hasSession(addressParser.parse(siblingA)), isFalse);
       expect(await sessionService.hasSession(addressParser.parse(siblingB)), isTrue);
+    });
+
+    group('restartUnansweredSession', () {
+      final SignalProtocolAddress bobAddr = SignalAddressParser().parse(bobPeerId);
+      final SignalProtocolAddress aliceAddr = SignalAddressParser().parse('alice');
+
+      Future<Uint8List> toBob(int n) =>
+          SignalEncryptionService(protocolStore: aliceStore).encryptBytes(Uint8List.fromList(<int>[n]), bobAddr);
+      Future<Uint8List?> record() => aliceStore.loadSessionBytes(bobAddr);
+      Future<void> bobAnswers() async {
+        await SignalDecryptionService(protocolStore: bobStore).decryptBytes(await toBob(1), aliceAddr);
+        final Uint8List answer = await SignalEncryptionService(
+          protocolStore: bobStore,
+        ).encryptBytes(Uint8List.fromList(<int>[2]), aliceAddr);
+        await SignalDecryptionService(protocolStore: aliceStore).decryptBytes(answer, bobAddr);
+      }
+
+      test('an unanswered session is started again once for calls at the same time; the peer reads the new one', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: _DelayedPreKeyProvider(inner: provider));
+        await manager.ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+
+        expect(
+          await Future.wait(<Future<bool>>[manager.restartUnansweredSession(bobPeerId), manager.restartUnansweredSession(bobPeerId)]),
+          <bool>[true, true],
+        );
+
+        expect(provider.fetchCount, 2);
+        expect(await record(), isNot(before));
+        final DecryptionResult read = await SignalDecryptionService(protocolStore: bobStore).decryptBytes(await toBob(1), aliceAddr);
+        expect(read.bytes, <int>[1]);
+      });
+
+      test('an answered session and no session are left alone', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: provider);
+        expect(await manager.restartUnansweredSession(bobPeerId), isFalse);
+        expect(await record(), isNull);
+
+        await manager.ensureSession(bobPeerId);
+        await bobAnswers();
+        final Uint8List? before = await record();
+        expect(await manager.restartUnansweredSession(bobPeerId), isFalse);
+        expect(await record(), before);
+        expect(provider.fetchCount, 1);
+      });
+
+      test('ensureSession waits for a restart, also for one that fails', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: _DelayedPreKeyProvider(inner: provider));
+        await manager.ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+        unawaited(manager.restartUnansweredSession(bobPeerId));
+        await manager.ensureSession(bobPeerId);
+        final Uint8List? restarted = await record();
+        expect(restarted, isNot(before));
+
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager failing = buildManager(provider: keys);
+        final Future<void> failed = expectLater(failing.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+        bool ready = false;
+        final Future<void> send = failing.ensureSession(bobPeerId).then((_) => ready = true);
+        await keys.asked();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(ready, isFalse);
+        keys.fetches.single.completeError(Exception('network error'));
+        await send;
+        await failed;
+        expect(await record(), restarted);
+      });
+
+      test('ensureSession that began just before a restart waits for it too', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: _DelayedPreKeyProvider(inner: provider));
+        await manager.ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+        final Future<void> send = manager.ensureSession(bobPeerId);
+        final Future<void> restart = manager.restartUnansweredSession(bobPeerId);
+        await send;
+        expect(await record(), isNot(before));
+        await restart;
+      });
+
+      final Map<String, Future<void> Function()> changes = <String, Future<void> Function()>{
+        'is answered': bobAnswers,
+        'is removed': () => sessionService.deleteSession(bobAddr),
+        'is replaced': () async {
+          await sessionService.deleteSession(bobAddr);
+          await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        },
+      };
+      for (final MapEntry<String, Future<void> Function()> change in changes.entries) {
+        test('a session that ${change.key} while the keys are fetched is left alone', () async {
+          await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+          final List<CryptoEvent> events = <CryptoEvent>[];
+          final StreamSubscription<CryptoEvent> listening = eventStream.events.listen(events.add);
+          addTearDown(listening.cancel);
+          final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+          final Future<void> restart = buildManager(provider: keys).restartUnansweredSession(bobPeerId);
+          await keys.asked();
+          await change.value();
+          final Uint8List? now = await record();
+          keys.fetches.single.complete(await buildProvider().fetchPreKeys(bobPeerId));
+          await restart;
+          await pumpEventQueue();
+          expect(await record(), now);
+          expect(events, isEmpty);
+        });
+      }
+
+      test('a text written while the keys are fetched does not stop the restart', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final Future<void> restart = buildManager(provider: keys).restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        await toBob(1);
+        final Uint8List? before = await record();
+        keys.fetches.single.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await restart;
+        expect(await record(), isNot(before));
+      });
+
+      test('a text and the caller wait only so long for a restart; it still ends when its keys come', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(milliseconds: 300));
+        final Future<void> restart = expectLater(
+          manager.restartUnansweredSession(bobPeerId).timeout(const Duration(seconds: 5)),
+          throwsA(isA<SessionNotEstablished>()),
+        );
+        bool ready = false;
+        final Future<void> send = manager.ensureSession(bobPeerId).then((_) => ready = true);
+        await keys.asked();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(ready, isFalse);
+        await send.timeout(const Duration(seconds: 5));
+        await restart;
+        expect(await record(), before);
+        // The next text doesn't wait once more.
+        await manager.ensureSession(bobPeerId).timeout(const Duration(milliseconds: 200));
+
+        keys.fetches.single.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(await record(), isNot(before));
+      });
+
+      test('keys that never come do not stop a later restart, and change nothing when they come after it', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(milliseconds: 100));
+        manager.restartUnansweredSession(bobPeerId).ignore();
+        await manager.ensureSession(bobPeerId);
+
+        final Future<void> second = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked(2).timeout(const Duration(seconds: 5));
+        keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await second;
+        final Uint8List? restarted = await record();
+        expect(restarted, isNot(before));
+        keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(await record(), restarted);
+      });
+
+      test('a restart asked for a newer session while one for the older session runs is done after it', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<bool> older = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+        final Uint8List? newer = await record();
+        final Future<List<bool>> asked = Future.wait(<Future<bool>>[
+          manager.restartUnansweredSession(bobPeerId),
+          manager.restartUnansweredSession(bobPeerId),
+        ]);
+        await pumpEventQueue();
+        keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        expect(await older, isFalse);
+        expect(await record(), newer);
+        await keys.asked(2).timeout(const Duration(seconds: 5));
+        keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        expect(await asked, <bool>[true, true]);
+        expect(await record(), isNot(newer));
+        expect(keys.fetches, hasLength(2));
+      });
+
+      for (final String end in <String>['fails', 'takes too long']) {
+        test('a restart asked for a newer session begins also when the older one $end', () async {
+          await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+          final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+          final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(seconds: 2));
+          final Future<void> older = expectLater(manager.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+          await keys.asked();
+          await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+          final Uint8List? newer = await record();
+          // Asked later, so that some of its own time is left.
+          await Future<void>.delayed(const Duration(seconds: 1));
+          final Future<bool> asked = manager.restartUnansweredSession(bobPeerId);
+          if (end == 'fails') keys.fetches.first.completeError(Exception('network error'));
+          await older;
+          await keys.asked(2).timeout(const Duration(seconds: 5));
+          keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+          expect(await asked, isTrue);
+          expect(await record(), isNot(newer));
+        });
+      }
+
+      test('with nothing to start again the answer is false, whatever becomes of a running restart', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<void> running = expectLater(manager.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+        await keys.asked();
+        await bobAnswers();
+        final Future<bool> asked = manager.restartUnansweredSession(bobPeerId);
+        await pumpEventQueue();
+        keys.fetches.single.completeError(Exception('network error'));
+        await running;
+        expect(await asked, isFalse);
+      });
+
+      test('a joining call takes no longer than a restart, also when its own look at the session hangs', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys, restartWait: const Duration(milliseconds: 500));
+        final Future<bool> running = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        aliceStore.afterRead = () => Completer<void>().future;
+        final Future<bool> joining = manager.restartUnansweredSession(bobPeerId);
+        keys.fetches.single.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        expect(await running, isTrue);
+        await expectLater(joining.timeout(const Duration(seconds: 5)), throwsA(isA<SessionNotEstablished>()));
+      });
+
+      test('a restart that waited for another one replaces only the session it was asked for', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<bool> older = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+        final Future<bool> asked = manager.restartUnansweredSession(bobPeerId);
+        await pumpEventQueue();
+        Uint8List? newest;
+        keys.fetches.first.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        await older;
+        // The waiting one looks at its session, and then a still newer one comes.
+        aliceStore.afterRead = () async {
+          await buildManager(provider: buildProvider()).rebuildSession(bobPeerId);
+          newest = await record();
+        };
+        await keys.asked(2).timeout(const Duration(seconds: 5));
+        keys.fetches.last.complete(await buildProvider().fetchPreKeys(bobPeerId));
+        expect(await asked, isFalse);
+        expect(newest, isNotNull);
+        expect(await record(), newest);
+      });
+
+      test('keys without a Kyber prekey that come after the session was reset do not stop the next text', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<void> restart = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked();
+        await manager.resetPeerSession(bobPeerId);
+        final RemotePreKeyData full = await buildProvider().fetchPreKeys(bobPeerId);
+        keys.fetches.single.complete(
+          RemotePreKeyData(
+            publicIdentityKey: full.publicIdentityKey,
+            publicSignedPreKey: full.publicSignedPreKey,
+            signedPreKeySignature: full.signedPreKeySignature,
+            signedPreKeyId: full.signedPreKeyId,
+            publicOneTimePreKey: full.publicOneTimePreKey,
+            oneTimePreKeyId: full.oneTimePreKeyId,
+          ),
+        );
+        await restart;
+        final Future<void> text = manager.ensureSession(bobPeerId);
+        await keys.asked(2);
+        keys.fetches.last.complete(full);
+        await text;
+        expect(await record(), isNotNull);
+      });
+
+      test('an ordinary build keeps a usable session installed while it fetched', () async {
+        sessionService = SignalSessionService(protocolStore: aliceStore, identityVerifier: FakeIdentityVerifier());
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Future<void> ordinary = manager.ensureSession(bobPeerId);
+        await keys.asked();
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+
+        final Future<bool> restart = manager.restartUnansweredSession(bobPeerId);
+        await keys.asked(2);
+        final RemotePreKeyData bundle = await buildProvider().fetchPreKeys(bobPeerId);
+        keys.fetches.last.complete(bundle);
+        expect(await restart, isTrue);
+        final Uint8List? current = await record();
+
+        keys.fetches.first.complete(bundle);
+        await ordinary;
+        expect(await record(), current);
+      });
+
+      test('both restart waits share the send deadline', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final _ManualPreKeyProvider keys = _ManualPreKeyProvider();
+        final InternalSessionManager manager = buildManager(provider: keys);
+        final Matcher restartError = throwsA(isA<SessionNotEstablished>());
+        final Future<void> first = expectLater(manager.restartUnansweredSession(bobPeerId), restartError);
+        await keys.asked();
+        final Zone testZone = Zone.current;
+        final List<void Function()> deadlines = <void Function()>[];
+        bool ready = false;
+        final Future<void> send = runZoned(
+          () => manager.ensureSession(bobPeerId).then<void>((_) => ready = true),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (Zone self, ZoneDelegate parent, Zone zone, Duration duration, void Function() callback) {
+              if (duration != const Duration(seconds: 10)) return parent.createTimer(zone, duration, callback);
+              final Timer timer = parent.createTimer(zone, duration, callback);
+              addTearDown(timer.cancel);
+              deadlines.add(() {
+                timer.cancel();
+                zone.run(callback);
+              });
+              return timer;
+            },
+          ),
+        );
+        await pumpEventQueue();
+        expect(ready, isFalse);
+
+        final Completer<void> second = Completer<void>();
+        aliceStore.afterRead = () async {
+          unawaited(testZone.run(() => expectLater(manager.restartUnansweredSession(bobPeerId), restartError)).then(second.complete));
+          await keys.asked(2);
+        };
+        keys.fetches.first.completeError(StateError('first request ended'));
+        await first;
+        await keys.asked(2);
+        await pumpEventQueue();
+        expect(ready, isFalse);
+
+        try {
+          for (final void Function() deadline in deadlines) {
+            deadline();
+          }
+          await send.timeout(const Duration(seconds: 3));
+          expect(deadlines, hasLength(1));
+        } finally {
+          keys.fetches.last.completeError(StateError('second request ended'));
+          await second.future;
+          await send;
+        }
+      });
+
+      test('a text waits for one more restart at most', () async {
+        final InternalSessionManager manager = buildManager(provider: _DelayedPreKeyProvider(inner: buildProvider()));
+        await manager.ensureSession(bobPeerId);
+        bool ready = false;
+        int restarts = 0;
+        Future<void> next() {
+          restarts++;
+          return manager.restartUnansweredSession(bobPeerId);
+        }
+
+        Future<void> restart = next();
+        final Future<void> send = manager.ensureSession(bobPeerId).then((_) => ready = true);
+        while (!ready && restarts < 10) {
+          await restart;
+          restart = next();
+        }
+        await restart;
+        await send;
+        // It waited for the first two of them.
+        expect(restarts, inInclusiveRange(3, 4));
+      });
+
+      test('without a restart a text looks at the session first, before a setup that came later', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        final InternalSessionManager manager = buildManager(provider: provider);
+        final RemotePreKeyData bundle = await buildProvider().fetchPreKeys(bobPeerId);
+        await Future.wait(<Future<void>>[manager.ensureSession(bobPeerId), manager.ensureSessionWithBundle(bobPeerId, bundle)]);
+        expect(provider.fetchCount, 1);
+      });
+
+      test('rebuildSession answers with a plain Future<void>', () async {
+        await buildManager(provider: _FailingPreKeyProvider()).rebuildSession(bobPeerId).catchError((Object _) {});
+      });
+
+      test('buildSession answers with a plain Future<void>', () async {
+        final PreKeyBundle bundle = bundleBuilder.buildFromRemoteData(
+          peerId: bobPeerId,
+          data: await buildProvider().fetchPreKeys(bobPeerId),
+        );
+        aliceStore.failSessionWrites = true;
+        await sessionService.buildSession(bobAddr, bundle).catchError((Object _) {});
+        expect(await record(), isNull);
+      });
+
+      test('a session answered while the host judges the key is left alone', () async {
+        await buildManager(provider: buildProvider()).ensureSession(bobPeerId);
+        final FakeIdentityVerifier verifier = FakeIdentityVerifier();
+        Uint8List? answered;
+        verifier.onJudge = (_) async {
+          await bobAnswers();
+          answered = await record();
+        };
+        final InternalSessionManager manager = InternalSessionManager(
+          sessionService: SignalSessionService(protocolStore: aliceStore, identityVerifier: verifier),
+          preKeyProvider: buildProvider(),
+          bundleBuilder: bundleBuilder,
+          addressParser: addressParser,
+          eventSink: eventStream,
+        );
+        await manager.restartUnansweredSession(bobPeerId);
+        expect(await record(), answered);
+      });
+
+      test('a failed key fetch or a failed write keeps the session, and the next call tries again', () async {
+        final _FakePreKeyProvider provider = buildProvider();
+        await buildManager(provider: provider).ensureSession(bobPeerId);
+        final Uint8List? before = await record();
+        await expectLater(
+          buildManager(provider: _FailingPreKeyProvider()).restartUnansweredSession(bobPeerId),
+          throwsA(isA<SessionNotEstablished>()),
+        );
+        expect(await record(), before);
+
+        final InternalSessionManager manager = buildManager(provider: provider);
+        aliceStore.failSessionWrites = true;
+        await expectLater(manager.restartUnansweredSession(bobPeerId), throwsA(isA<SessionNotEstablished>()));
+        expect(await record(), before);
+        aliceStore.failSessionWrites = false;
+        await manager.restartUnansweredSession(bobPeerId);
+        final Uint8List? restarted = await record();
+        expect(restarted, isNot(before));
+
+        // Once it is answered, neither of them does anything.
+        await bobAnswers();
+        final Uint8List? answered = await record();
+        aliceStore.failSessionWrites = true;
+        await manager.restartUnansweredSession(bobPeerId);
+        await buildManager(provider: _FailingPreKeyProvider()).restartUnansweredSession(bobPeerId);
+        expect(await record(), answered);
+      });
     });
   });
 }
